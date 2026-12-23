@@ -11,7 +11,6 @@ import {
   troops,
 } from '../catalog'
 import { clamp, dist, tilt } from '../world'
-import { capacity } from '../economy'
 import { artillery } from '../combat'
 import { type Art, sprite, oval } from './terrain'
 import { artFor } from './sprites'
@@ -175,8 +174,8 @@ export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: 
   trail(g, p, tick, pace)
   g.translate(Math.cos(angle) * lunge, Math.sin(angle) * lunge)
   if (p.kind === 'worker') {
-    g.scale(side * width, 1)
-    villager(g, b, p, tick, (p.cargo?.amount ?? 0) / capacity(f), walk, pace)
+    g.scale(-side * width, 1)
+    villager(g, b, p, art, z, tick, walk, pace)
     return
   }
   const cell = troops.findIndex((k) => k === p.kind)
