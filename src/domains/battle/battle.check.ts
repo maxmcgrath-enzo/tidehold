@@ -15,6 +15,8 @@ import {
   stats,
   stances,
   heroes,
+  neutral,
+  speed,
   pieceName,
   type Battle,
 } from './catalog'
@@ -914,6 +916,83 @@ test('a house calls one hero, who gains levels, uses a power and returns with th
   assert.equal(call(), undefined)
   step(b, 260)
   assert.equal(find(b, 'hero').hp, hp + 70)
+})
+
+test('every map has mirrored camps on dry ground away from towns, and the campaign and duels have none', () => {
+  assert.ok(![start(), campaign(0)].some((b) => b.pieces.some((p) => p.side === neutral)))
+  for (const size of [2, 4, 8])
+    for (let map = 0; map < 3; map++)
+      for (const start of ['Town', 'Imperial'] as const) {
+        const b = multiplayer(Array(size).fill(0), map, start)
+        const leaders = b.pieces.filter((p) => p.item !== undefined)
+        assert.equal(leaders.filter((p) => p.kind === 'bandit').length, size)
+        assert.equal(leaders.filter((p) => p.kind === 'dragon').length, 1)
+        for (const p of b.pieces.filter((p) => p.side === neutral)) {
+          assert.ok(!water(p, b) && b.pieces.every((q) => q.side === neutral || dist(p, q) > 200))
+          const twin = (q: { x: number; y: number }) => dist(q, { x: W - p.x, y: worldHeight(b) - p.y }) < 110
+          assert.ok(p.kind === 'dragon' || b.pieces.some((q) => q.kind === p.kind && twin(q)))
+        }
+      }
+})
+
+test('creatures fight intruders near their camp, return, recover and never count as a commander', () => {
+  const b = multiplayer([0, 0])
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  const wolf = spawn(b, neutral, 'wolf', { x: 900, y: 900 })
+  wolf.stance = 'Defensive'
+  const house = spawn(b, 0, 'house', { x: 980, y: 900 })
+  const scout = spawn(b, 0, 'scout', { x: 1040, y: 900 })
+  scout.stance = 'Passive'
+  step(b, 40)
+  assert.ok(scout.hp < stats.scout.hp)
+  command(b, 0, { type: 'order', ids: [scout.id], order: { type: 'move', to: { x: 1500, y: 900 } } })
+  wolf.hp = 30
+  step(b, 120)
+  assert.ok(dist(wolf, { x: 900, y: 900 }) < 31 && wolf.hp > 30)
+  assert.equal(house.hp, stats.house.hp)
+  const archer = spawn(b, 0, 'archer', { x: 1125, y: 900 })
+  command(b, 0, { type: 'order', ids: [archer.id], order: { type: 'target', id: wolf.id } })
+  step(b, 60)
+  assert.ok(archer.hp < stats.archer.hp)
+  wolf.hp = 1
+  spawn(b, 0, 'sword', { x: wolf.x + 20, y: wolf.y })
+  step(b, 20)
+  assert.ok(!b.pieces.includes(wolf))
+  assert.equal(b.factions[0].kills, 0)
+  assert.equal(b.winner, undefined)
+})
+
+test('a hero gains experience and up to four lasting items from camps, the same after a JSON copy', () => {
+  const b = multiplayer([0, 0])
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  const hero = spawn(b, 0, 'hero', { x: 900, y: 900 })
+  const [hp, power, pace] = [maxHp(b, hero), damage(b, hero), speed(b, hero)]
+  const troll = spawn(b, neutral, 'troll', { x: 930, y: 900 })
+  Object.assign(troll, { item: 4, hp: 60, stance: 'Defensive' })
+  const dragon = spawn(b, neutral, 'dragon', { x: 1050, y: 1000 })
+  Object.assign(dragon, { hp: 40, stance: 'Defensive' })
+  const copy: Battle = JSON.parse(JSON.stringify(b))
+  step(b, 200)
+  for (let i = 0; i < 200; i++) step(Object.assign(copy, JSON.parse(JSON.stringify(copy))))
+  assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(b)))
+  assert.equal(b.factions[0].valor, 16)
+  assert.deepEqual(b.factions[0].items, [4])
+  assert.equal(maxHp(b, hero), hp + 2 * 70 + 140)
+  b.items = [0, 1, 7, 2].map((item) => ({ x: hero.x, y: hero.y, item }))
+  step(b, 5)
+  assert.deepEqual(b.factions[0].items, [4, 0, 1, 7])
+  assert.equal(b.items.length, 1)
+  assert.ok(damage(b, hero) >= power + 18 && speed(b, hero) > pace)
+  hero.hp = 0
+  step(b)
+  assert.equal(b.factions[0].items!.length, 4)
+})
+
+test('computers clear camps near their town, take the item and still attack', () => {
+  const b = createBattle({ map: 0, difficulty: 'Standard' })
+  step(b, 4000)
+  assert.ok(b.factions[1].items?.length)
+  assert.ok(b.factions[1].raid)
 })
 
 function multiplayer(teams: number[], map = 0, start: (typeof starts)[number] = 'Town') {

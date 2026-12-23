@@ -1,6 +1,8 @@
 import {
   allied,
+  banner,
   colors,
+  items,
   type Battle,
   type Building,
   type Point,
@@ -243,7 +245,7 @@ export class Field {
       sel = v.selected.includes(p.id),
       hover = v.hover === p.id
     const friendly = allied(b, p.side, this.side),
-      color = colors[p.side]
+      color = banner(p.side)
     if (!isUnit && p.kind !== 'farm' && p.kind !== 'wall') {
       oval(g, x, y, r * 1.15, '#98724751', 0.7)
       oval(g, x, y, r * 1.04, '#d0aa685a', 0.66)
@@ -418,6 +420,19 @@ export class Field {
       g.fillText(s.contested ? 'Contested' : owner === undefined ? 'River shrine' : '+2 gold/s', x, y - 119)
       g.shadowBlur = 0
     }
+    for (const i of b.items ?? []) {
+      if (!visible(b, this.side, i)) continue
+      const y = i.y * tilt
+      g.drawImage(this.shadow, i.x - 32, y - 20, 64, 40)
+      sprite(g, this.art.creatures[0], 5, i.x, y + 14, 50)
+      g.font = 'bold 13px Source'
+      g.textAlign = 'center'
+      g.lineWidth = 3
+      g.strokeStyle = '#142132'
+      g.fillStyle = '#ffda89'
+      g.strokeText(items[i.item].name, i.x, y - 42)
+      g.fillText(items[i.item].name, i.x, y - 42)
+    }
     for (const p of this.things) {
       if (p.x < start.x - 180 || p.x > end.x + 180 || p.y < start.y - 130 || p.y > end.y + 360) continue
       if ('kind' in p) {
@@ -517,7 +532,7 @@ export class Field {
         if (p.hit && b.tick - p.hit < 18 && p.side === this.side)
           oval(m, p.x / 10, p.y / 10, 9 + (b.tick - p.hit), '#ff7229', 1, true)
         const r = p.kind === 'hall' ? 11 : isTroop(p.kind) ? 4 : 7
-        m.fillStyle = colors[p.side]
+        m.fillStyle = banner(p.side)
         m.fillRect(p.x / 10 - r / 2, p.y / 10 - r / 2, r, r)
       }
     miniRallies(m, flags)

@@ -39,6 +39,7 @@
 .portrait,
 .queue,
 .objective,
+.items,
 .counts {
   display: flex;
   align-items: center;
@@ -256,6 +257,17 @@
   display: block;
   color: #dedbcf;
   margin-top: 3px;
+}
+.items {
+  gap: 4px;
+  margin-top: 4px;
+}
+.items span {
+  display: flex;
+  padding: 3px;
+  color: var(--gold);
+  background: #080d13;
+  border: 1px solid #a88d5569;
 }
 .bar {
   height: 5px;

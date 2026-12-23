@@ -1,4 +1,4 @@
-import { type Battle, type Piece, charging, canExplore, isTroop, stats, troops } from '../catalog'
+import { type Battle, type Piece, charging, canExplore, factionOf, isTroop, stats, troops } from '../catalog'
 import { tilt } from '../world'
 import { capacity } from '../economy'
 import { artillery } from '../combat'
@@ -77,7 +77,7 @@ function attack(g: Brush, p: Piece, z: number, angle: number, progress: number, 
 }
 
 export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: number) {
-  const f = b.factions[p.side]
+  const f = factionOf(b, p.side)
   const facing = p.facing || (p.side ? -1 : 1)
   const after = tick - (p.fired ?? -100)
   const chargingHit = p.charged === p.fired && after < 4
@@ -102,7 +102,7 @@ export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: 
   g.scale(-facing, 1)
   if ((after < 2.4 || (!close && prep > 0.45)) && pose > 0 && pose < 6 && a.sheet === 'army')
     sprite(g, art.assault[p.side], pose, 0, 0, z)
-  else sprite(g, art[a.sheet][p.side], a.index, 0, 0, z)
+  else sprite(g, art[a.sheet][Math.max(0, p.side)], a.index, 0, 0, z)
   g.restore()
   if (p.windup || after < 7) {
     g.translate(0, -z * 0.48)

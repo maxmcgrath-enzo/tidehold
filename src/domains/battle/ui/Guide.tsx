@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { advances, resources, stats, troops, buildings } from '../catalog'
+import { items, maxItems, advances, resources, stats, troops, buildings } from '../catalog'
 export function Guide() {
   const [tab, set] = useState(0)
   return (
@@ -76,6 +76,13 @@ export function Guide() {
               <b>Heroes</b> · Call one hero at the Town Hall from the Guild Age. Kills near your hero give
               experience. Each level adds health and damage, and makes the power stronger. Press V to use the power
               and J to find your hero. A fallen hero comes back at the Town Hall with the same level.
+            </p>
+            <p>
+              <b>Creature camps</b> · Wild creatures guard camps near the towns and in the middle of the map. They
+              attack troops who come close, but they do not go far. Kills near your hero give experience. The
+              strongest creature drops an item. Walk your hero over it to take it. A hero carries up to {maxItems}{' '}
+              items and keeps them after a fall. Camps do not come back. The items are{' '}
+              {items.map((i) => i.name + ' (' + i.text + ')').join(', ')}.
             </p>
             <p>
               <b>Garrison</b> · Right-click your hall, citadel or tower with soldiers to send them inside. They

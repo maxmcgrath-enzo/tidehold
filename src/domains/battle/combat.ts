@@ -1,6 +1,9 @@
 import {
   allied,
   braced,
+  creatures,
+  factionOf,
+  neutral,
   charging,
   eliminate,
   heroes,
@@ -27,7 +30,7 @@ import { dist, trace } from './world'
 
 export const inRange = (b: Battle, p: Piece, t: Piece) => dist(p, t) <= reach(b, p) + stats[t.kind].radius
 export const artillery = (k: Kind) => k === 'catapult' || k === 'trebuchet'
-export const blast = (k: Kind) => (k === 'catapult' ? 87 : k === 'trebuchet' ? 62 : 0)
+export const blast = (k: Kind) => (k === 'catapult' ? 87 : k === 'trebuchet' ? 62 : k === 'dragon' ? 50 : 0)
 export const reload = (b: Battle, p: Piece) =>
   stats[p.kind].reload / (isBow(p.kind) && b.factions[p.side].house === 2 ? 1.2 : 1)
 const position = ({ x, y }: Point) => ({ x, y })
@@ -36,9 +39,12 @@ function hit(b: Battle, side: Side, t: Piece, amount: number) {
   t.wound = Math.ceil(amount)
   t.hp -= t.wound
   t.hit = b.tick
-  report(b, t.side, t, 'Under attack' + (b.options.players ? ' by ' + b.options.players[side].name : ''), 'attack')
+  const { players } = b.options
+  const by = side === neutral ? ' by wild creatures' : players ? ' by ' + players[side].name : ''
+  if (t.side !== neutral) report(b, t.side, t, 'Under attack' + by, 'attack')
   if (t.hp > 0) return
-  b.factions[side].kills++
+  if (side !== neutral && t.side !== neutral) b.factions[side].kills++
+  if (t.item !== undefined) (b.items ??= []).push({ ...position(t), item: t.item })
   learn(b, side, t)
   trace(b, { ...position(t), tick: b.tick, type: isTroop(t.kind) ? 'fallen' : 'ruin', size: stats[t.kind].size })
   if (t.kind === 'hall') {
@@ -46,12 +52,14 @@ function hit(b: Battle, side: Side, t: Piece, amount: number) {
   }
 }
 
+export const worth = (k: Kind) =>
+  k in creatures ? creatures[k as keyof typeof creatures] : k === 'hero' ? 6 : isTroop(k) ? 1 : 3
 function learn(b: Battle, side: Side, fallen: Piece) {
   const hero = b.pieces.find((p) => p.side === side && p.kind === 'hero' && p.hp > 0)
   if (!hero || dist(hero, fallen) > 420) return
   const f = b.factions[side]
   const level = heroLevel(f)
-  f.valor = (f.valor ?? 0) + (fallen.kind === 'hero' ? 6 : isTroop(fallen.kind) ? 1 : 3)
+  f.valor = (f.valor ?? 0) + worth(fallen.kind)
   if (heroLevel(f) === level) return
   hero.hp = maxHp(b, hero)
   report(b, side, hero, pieceName(b, hero) + ' reached level ' + heroLevel(f))
@@ -61,7 +69,7 @@ export function unleash(b: Battle, p: Piece) {
   const f = b.factions[p.side]
   const { radius, harm, mend, stun, inspire } = heroes[f.house]
   const scale = powerScale(f)
-  p.ready = b.tick + recharge
+  p.ready = b.tick + recharge(f)
   trace(b, { ...position(p), tick: b.tick, type: 'power', size: radius, side: p.side, healing: !harm })
   for (const t of b.pieces) {
     if (t.hp <= 0 || t.sheltered || dist(p, t) > radius + stats[t.kind].radius) continue
@@ -151,7 +159,7 @@ function release(b: Battle, p: Piece, target: Piece | Point, prepared: number) {
   }
   const speed = artillery(kind) ? 370 : kind === 'gunner' ? 1400 : 800
   const ticks = Math.max(2, Math.ceil((dist(p, to) * 1000) / (speed * stepMs)))
-  if (!artillery(kind) && q?.velocity && b.factions[side].research.includes('ballistics')) {
+  if (!artillery(kind) && q?.velocity && factionOf(b, side).research.includes('ballistics')) {
     to.x += q.velocity.x * ticks
     to.y += q.velocity.y * ticks
   }
@@ -172,6 +180,7 @@ function impact(b: Battle, s: Shot) {
   if (radius) trace(b, { ...s.to, tick: b.tick, type: 'impact', size: radius })
   for (const t of b.pieces) {
     if (t.hp <= 0 || allied(b, t.side, s.side) || t.sheltered || (!radius && t.id !== s.target)) continue
+    if (s.side === neutral && !isTroop(t.kind)) continue
     const gap = dist(s.to, t) - stats[t.kind].radius
     if (gap > (radius || 24)) continue
     const scale = radius && gap > radius * 0.27 ? 0.5 : 1
