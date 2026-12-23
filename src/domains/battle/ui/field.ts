@@ -1,6 +1,8 @@
 import {
   allied,
+  banner,
   colors,
+  items,
   type Battle,
   type Building,
   type Point,
@@ -8,6 +10,7 @@ import {
   type Side,
   reach,
   maxHp,
+  heroLevel,
   charging,
   shrineOwner,
   captureTicks,
@@ -17,6 +20,7 @@ import {
 import {
   worldWidth,
   worldHeight,
+  visible,
   tilt,
   river,
   home,
@@ -30,7 +34,7 @@ import {
   type Deposit,
 } from '../world'
 import { drawRallies, miniRallies } from './rally'
-import { actor, impact } from './battleMotion'
+import { actor, falling, glide, impact, mourn, type Pose } from './battleMotion'
 import { Cutaway, resource, structure } from './worksites'
 import { capacity, preparation } from '../economy'
 import { blast, reload } from '../combat'
@@ -41,6 +45,7 @@ export type Target = Piece | Deposit
 export type View = {
   selected: number[]
   hover?: number
+  hint?: 'Move' | 'Attack' | 'Gather' | 'Build' | 'Repair' | 'Guard' | 'Heal' | 'Drop off' | 'Garrison'
   cursor: Point
   box?: Point
   placing?: Building
@@ -53,6 +58,17 @@ export type View = {
 }
 export function size(p: Target) {
   return 'kind' in p ? stats[p.kind].size : p.size
+}
+// True if a selection box from a to z touches the body of a unit that stands at the given point.
+export function touches(p: Target, at: Point, a: Point, z: Point) {
+  const r = size(p),
+    feet = at.y * tilt + base(p)
+  return (
+    at.x + r * 0.25 >= Math.min(a.x, z.x) &&
+    at.x - r * 0.25 <= Math.max(a.x, z.x) &&
+    feet >= Math.min(a.y, z.y) * tilt &&
+    feet - r * 0.8 <= Math.max(a.y, z.y) * tilt
+  )
 }
 function base(p: Target) {
   return 'kind' in p && !isTroop(p.kind)
@@ -75,15 +91,20 @@ export class Field {
   dots: CanvasRenderingContext2D
   center: Point
   zoom = 1
+  // The zoom that the wheel asked for, and the world point that stays in place on the way there.
+  goal = 1
+  focus?: Point
+  lastTime = 0
   w = 0
   h = 0
   things: Target[] = []
   memory: Sightings = new Map()
+  lodgers = new Map<number, number>()
   battle?: Battle
   lastTick = -1
   side: Side
   art: Art
-  pos = new Map<number, Point & { tick: number }>()
+  pos = new Map<number, Pose>()
   sparks = Array.from({ length: 115 }, (_, i) => {
     const rng = random(i * 1723)
     return { y: rng(), x: rng() * 160 - 80 }
@@ -96,7 +117,7 @@ export class Field {
     this.dots = canvas(W / 10, H / 10)
     this.g = main.getContext('2d')!
     this.mini = mini.getContext('2d')!
-    this.mini.setTransform(3600 / W, 0, 0, 2880 / H, 0, 0)
+    this.mini.setTransform(3600 / W, 0, 0, (mini.height * 10) / H, 0, 0)
     this.art = art
     this.side = side
     this.center = home(side, b)
@@ -104,6 +125,7 @@ export class Field {
     if (b.options.start === 'Stronghold' || b.options.start === 'Imperial')
       this.zoom = Math.max(0.6, Math.min(this.zoom, innerHeight / 880))
     this.zoom *= 0.82
+    this.goal = this.zoom
     this.ground = terrain(b, art)
     this.resize()
     this.dots.drawImage(this.ground, 0, 0, W / 10, H / 10)
@@ -134,6 +156,7 @@ export class Field {
     this.g.canvas.height = Math.round(this.h * dpr)
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0)
     this.scale(1)
+    this.approach(Infinity)
   }
   point(x: number, y: number) {
     return {
@@ -148,8 +171,14 @@ export class Field {
     this.center = { x: clamp(x, dx, W - dx), y: clamp(y, dy, this.height - dy) }
   }
   scale(amount: number, point?: Point) {
-    const prev = this.zoom
-    this.zoom = clamp(this.zoom * amount, Math.max(0.4, this.w / this.width, this.h / this.height / tilt), 2)
+    this.goal = clamp(this.goal * amount, Math.max(0.4, this.w / this.width, this.h / this.height / tilt), 2)
+    this.focus = point
+  }
+  approach(elapsed: number) {
+    const prev = this.zoom,
+      point = this.focus
+    const near = Math.abs(this.goal / prev - 1) < 0.001
+    this.zoom = near ? this.goal : prev * (this.goal / prev) ** (1 - Math.exp(-elapsed / 60))
     if (!point) this.pan(this.center.x, this.center.y)
     else
       this.pan(
@@ -157,21 +186,29 @@ export class Field {
         point.y + ((this.center.y - point.y) * prev) / this.zoom,
       )
   }
-  pick(at: Point) {
+  // Where the player sees a piece, which is a little behind its position in the match.
+  drawn(p: Target): Point {
+    const at = this.pos.get(p.id)
+    return at && Math.hypot(at.x - p.x, at.y - p.y) < 60 ? at : p
+  }
+  inBox(p: Target, a: Point, z: Point) {
+    return touches(p, this.drawn(p), a, z)
+  }
+  // A preferred target wins over everything else below the mouse, such as a tree or a building behind it.
+  pick(at: Point, prefer: (p: Target) => boolean) {
     let hit: Target | undefined,
       score = Infinity
     for (const p of this.things) {
       const logs = 'key' in p && p.key === 'wood' && this.battle && !preparation(this.battle, p)
       const r = logs ? 66 : size(p)
-      const troop = 'kind' in p && isTroop(p.kind)
-      const loc = (troop && this.pos.get(p.id)) || p
-      const dx = (loc.x - at.x) / (r * 0.42),
-        dy = ((loc.y - at.y) * tilt + (logs ? 26 : base(p)) - r * 0.43) / (r * 0.51)
-      const d = dx * dx + dy * dy
-      const s = troop ? d * 0.6 - (d < 0.83 ? 0.5 : 0) : d
-      if (s < 1.15 && s < score) {
+      const { x, y } = this.drawn(p)
+      const dx = (x - at.x) / (r * 0.42),
+        dy = ((y - at.y) * tilt + (logs ? 26 : base(p)) - r * 0.43) / (r * 0.51)
+      const s = (dx * dx + dy * dy) * ('kind' in p && isTroop(p.kind) ? 0.6 : 1)
+      const rank = s - (prefer(p) ? 2 : 0)
+      if (s < 1.15 && rank < score) {
         hit = p
-        score = s
+        score = rank
       }
     }
     return hit
@@ -184,6 +221,9 @@ export class Field {
       p.y - ('key' in p ? (p.key === 'wood' && !b.taken[p.id] ? 0 : 85) : p.kind === 'farm' ? 55 : 0)
     this.things = things.sort((a, b) => depth(a) - depth(b))
     this.battle = b
+    this.lodgers.clear()
+    for (const p of b.pieces)
+      if (p.inside && p.side === this.side) this.lodgers.set(p.inside, (this.lodgers.get(p.inside) ?? 0) + 1)
     this.nearby = units.filter((p) => p.side === this.side && isTroop(p.kind))
     const f = this.fog,
       s = this.seen
@@ -215,19 +255,15 @@ export class Field {
       st = stats[p.kind],
       isUnit = isTroop(p.kind),
       r = st.radius
-    const loc = this.pos.get(p.id) ?? { x: p.x, y: p.y, tick }
-    // Glide at a constant speed to arrive a little after the next tick, at any frame rate.
-    const part = clamp((tick - loc.tick) / (b.tick + 1.2 - loc.tick), 0, 1)
-    loc.x += (p.x - loc.x) * part
-    loc.y += (p.y - loc.y) * part
-    loc.tick = tick
+    const loc = glide(this.pos.get(p.id), b, p, tick)
     this.pos.set(p.id, loc)
     const x = loc.x,
       y = loc.y * tilt,
-      sel = v.selected.includes(p.id),
+      boxed = v.box && isUnit && p.side === this.side && this.inBox(p, v.box, v.cursor),
+      sel = boxed || v.selected.includes(p.id),
       hover = v.hover === p.id
     const friendly = allied(b, p.side, this.side),
-      color = colors[p.side]
+      color = banner(p.side)
     if (!isUnit && p.kind !== 'farm' && p.kind !== 'wall') {
       oval(g, x, y, r * 1.15, '#98724751', 0.7)
       oval(g, x, y, r * 1.04, '#d0aa685a', 0.66)
@@ -270,12 +306,12 @@ export class Field {
     const z = p.kind === 'trebuchet' && p.deployed ? 146 : st.size
     g.save()
     g.translate(x, y + base(p))
-    if (isUnit) actor(g, b, p, this.art, z, tick)
+    if (isUnit) actor(g, b, p, this.art, z, tick, loc)
     else if (p.kind === 'farm') structure(g, b, p, this.art, z, tick)
     else
       this.cutaway.draw(g, x, y + base(p), z, this.nearby, (ctx) => {
         ctx.save()
-        structure(ctx, b, p, this.art, z, tick)
+        structure(ctx, b, p.progress < 1 ? { ...p, progress: loc.progress } : p, this.art, z, tick)
         ctx.restore()
       })
     g.restore()
@@ -311,17 +347,41 @@ export class Field {
     }
     if (p.healed && b.tick - p.healed < 9) {
       g.fillStyle = '#adff95'
-      const top = y - z - 12 - (b.tick - p.healed) * 2
+      const top = y - z - 12 - (tick - p.healed) * 2
       g.fillRect(x - 2, top - 6, 4, 12)
       g.fillRect(x - 6, top - 2, 12, 4)
     }
-    if (p.setup || p.scout || p.caravan?.loaded) {
+    if ((p.warded ?? 0) > b.tick) {
+      g.strokeStyle = '#a9e4ffcc'
+      g.lineWidth = 2.5
+      g.beginPath()
+      g.ellipse(x, y - z / 2 + 6, 21, z / 2 + 8, 0, 0, Math.PI * 2)
+      g.stroke()
+    }
+    const lodgers = this.lodgers.get(p.id)
+    const stunned = (p.stunned ?? 0) > b.tick
+    const hero = p.kind === 'hero'
+    if (p.setup || p.scout || p.caravan?.loaded || lodgers || stunned || hero) {
       g.fillStyle = '#142132ed'
       g.fillRect(x - 26, y - z - 32, 52, 17)
       g.font = 'bold 12px Source'
       g.fillStyle = '#ffda89'
       g.textAlign = 'center'
-      g.fillText(p.setup ? Math.ceil(p.setup / 10) + 's' : p.scout ? 'Scout' : 'Gold', x, y - z - 19)
+      g.fillText(
+        stunned
+          ? 'Stunned'
+          : hero
+            ? 'Level ' + heroLevel(b.factions[p.side])
+            : p.setup
+              ? Math.ceil(p.setup / 10) + 's'
+              : p.scout
+                ? 'Scout'
+                : lodgers
+                  ? lodgers + ' inside'
+                  : 'Gold',
+        x,
+        y - z - 19,
+      )
     }
     const cap = maxHp(b, p)
     if (sel || hover || (p.progress > 0 && p.hp < cap - 0.1) || p.training > 0) {
@@ -330,7 +390,7 @@ export class Field {
       g.fillStyle = '#151a1e'
       g.fillRect(x - width / 2 - 1, top - 1, width + 2, 6)
       g.fillStyle = p.progress < 1 ? '#ebba59' : color
-      g.fillRect(x - width / 2, top, width * (p.progress < 1 ? p.progress : p.hp / cap), 4)
+      g.fillRect(x - width / 2, top, width * (p.progress < 1 ? loc.progress : clamp(loc.hp / cap, 0, 1)), 4)
     }
     if (sel && friendly && p.order?.type === 'bombard') crosshair(g, p.order.to, blast(p.kind))
     if ((sel || hover || charging(p)) && (p.windup || p.cargo || charging(p) || (p.cooldown > 0 && p.fired))) {
@@ -352,7 +412,12 @@ export class Field {
     const W = this.width,
       H = this.height
     const tick = b.tick + fraction
-    if (this.lastTick !== b.tick || this.battle !== b) this.refresh(b)
+    if (this.lastTick !== b.tick || this.battle !== b) {
+      this.refresh(b)
+      mourn(b, this.pos)
+    }
+    if (this.zoom !== this.goal) this.approach(time - this.lastTime)
+    this.lastTime = time
     const g = this.g
     const start = this.point(0, 0),
       end = this.point(this.w, this.h)
@@ -360,7 +425,7 @@ export class Field {
     g.scale(this.zoom, this.zoom)
     g.translate(-start.x, -start.y * tilt)
     g.drawImage(this.ground, 0, 0)
-    remains(g, b, this.side, this.art)
+    remains(g, b, this.side, this.art, tick)
     for (const s of this.sparks) {
       const y = (s.y * H + time * 0.016) % H
       g.fillStyle = 'rgba(199,249,255,' + (0.32 + 0.27 * Math.sin(y / 17)) + ')'
@@ -386,7 +451,22 @@ export class Field {
       g.fillText(s.contested ? 'Contested' : owner === undefined ? 'River shrine' : '+2 gold/s', x, y - 119)
       g.shadowBlur = 0
     }
+    for (const i of b.items ?? []) {
+      if (!visible(b, this.side, i)) continue
+      const y = i.y * tilt
+      g.drawImage(this.shadow, i.x - 32, y - 20, 64, 40)
+      sprite(g, this.art.creatures[0], 5, i.x, y + 14, 50)
+      g.font = 'bold 13px Source'
+      g.textAlign = 'center'
+      g.lineWidth = 3
+      g.strokeStyle = '#142132'
+      g.fillStyle = '#ffda89'
+      g.strokeText(items[i.item].name, i.x, y - 42)
+      g.fillText(items[i.item].name, i.x, y - 42)
+    }
+    const fallen = [...this.pos.values()].filter((q) => q.fell !== undefined).sort((a, z) => a.y - z.y)
     for (const p of this.things) {
+      while (fallen[0]?.y < p.y) falling(g, b, fallen.shift()!, this.art, tick)
       if (p.x < start.x - 180 || p.x > end.x + 180 || p.y < start.y - 130 || p.y > end.y + 360) continue
       if ('kind' in p) {
         const past = this.memory.get(p.id)
@@ -413,6 +493,7 @@ export class Field {
         } else resource(g, b, p, this.art, tick)
       }
     }
+    for (const q of fallen) falling(g, b, q, this.art, tick)
     effects(g, b, this.side, fraction)
     g.drawImage(this.fog.canvas, 0, 0, W, H * tilt)
     orderMarkers(g, b, this.nearby, v.selected, this.zoom, tick)
@@ -441,6 +522,22 @@ export class Field {
       g.strokeStyle = '#fff4bc'
       g.lineWidth = 1.4 / this.zoom
       g.strokeRect(x, y, w, h)
+    }
+    if (v.hint === 'Move') {
+      g.lineWidth = 1.6 / this.zoom
+      oval(g, at.x, at.y * tilt, 11 / this.zoom, '#ffffa8b0', 0.6, true)
+    } else if (v.hint) {
+      const size = 1 / this.zoom
+      g.save()
+      g.translate(at.x + 16 * size, at.y * tilt + 20 * size)
+      g.scale(size, size)
+      g.font = 'bold 13px Source'
+      g.textAlign = 'left'
+      g.fillStyle = '#142132ed'
+      g.fillRect(0, 0, g.measureText(v.hint).width + 12, 19)
+      g.fillStyle = v.hint === 'Attack' ? '#ff8a72' : '#ffda89'
+      g.fillText(v.hint, 6, 14)
+      g.restore()
     }
     if (v.ping) {
       const t = (time - v.ping.start) / 690
@@ -481,7 +578,7 @@ export class Field {
         if (p.hit && b.tick - p.hit < 18 && p.side === this.side)
           oval(m, p.x / 10, p.y / 10, 9 + (b.tick - p.hit), '#ff7229', 1, true)
         const r = p.kind === 'hall' ? 11 : isTroop(p.kind) ? 4 : 7
-        m.fillStyle = colors[p.side]
+        m.fillStyle = banner(p.side)
         m.fillRect(p.x / 10 - r / 2, p.y / 10 - r / 2, r, r)
       }
     miniRallies(m, flags)

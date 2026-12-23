@@ -14,6 +14,13 @@ import {
   houses,
   shrineOwner,
   stats,
+  stances,
+  heroes,
+  neutral,
+  creatures,
+  speed,
+  pieceName,
+  maps,
   type Battle,
 } from './catalog'
 import {
@@ -29,6 +36,7 @@ import {
   water,
   visible,
   worldHeight,
+  crossings,
   W,
   remember,
   type Sightings,
@@ -37,6 +45,8 @@ import { buildQueue, idleVillagers } from './economy'
 import { command, price, available } from './orders'
 import { step } from './simulation'
 import { battleCommand } from './validate'
+import { glide, mourn, type Pose } from './ui/battleMotion'
+import { Field, touches } from './ui/field'
 
 const start = (map = 0) => createBattle({ map, difficulty: 'Duel' })
 const find = (b: Battle, kind: string, side = 0) => b.pieces.find((p) => p.side === side && p.kind === kind)!
@@ -147,6 +157,7 @@ test('all camps offer four well-spaced gold mines and plentiful nearby food, woo
 
 test('buying every troop type debits once and produces a selectable unit after a save and reload', () => {
   for (const kind of troops) {
+    if (kind in creatures) continue
     const house = Math.max(
       0,
       houses.findIndex((h) => h.elite === kind),
@@ -362,14 +373,19 @@ test('line formation and holding ground apply equally to a group', () => {
   const ids = army.map((p) => p.id)
   const to = { x: 1250, y: 2000 }
   command(b, 0, { type: 'order', ids, formation: 'Line', order: { type: 'move', to } })
-  step(b, 60)
-  for (const p of army) assert.ok(Math.abs(p.y - to.y) < 15)
-  command(b, 0, { type: 'hold', ids })
+  // The line stands across the direction of travel.
+  const mid = { x: 0, y: 0 }
+  for (const p of army) mid.x += p.x / army.length
+  for (const p of army) mid.y += p.y / army.length
+  const way = { x: (to.x - mid.x) / dist(mid, to), y: (to.y - mid.y) / dist(mid, to) }
+  step(b, 80)
+  for (const p of army) assert.ok(Math.abs((p.x - to.x) * way.x + (p.y - to.y) * way.y) < 15)
+  command(b, 0, { type: 'stance', stance: 'Hold', ids })
   const enemy = find(b, 'knight', 1)
   Object.assign(enemy, { x: 1390, y: 2000 })
-  command(b, 1, { type: 'hold', ids: [enemy.id] })
+  command(b, 1, { type: 'stance', stance: 'Hold', ids: [enemy.id] })
   step(b, 20)
-  assert.ok(army.every((p) => p.x < 1320 && p.holding))
+  assert.ok(army.every((p) => p.x < 1320 && p.stance === 'Hold'))
 })
 
 test('each starting settlement is symmetric, and only the chosen house guard is trainable', () => {
@@ -537,7 +553,7 @@ test('healers restore allied health and siege engines hit groups without friendl
   const enemy = spawn(b, 1, 'sword', { x: 1115, y: 650 })
   const flank = spawn(b, 1, 'sword', { x: 1115, y: 690 })
   // Keep the guards from closing on the bystander while the stone is in flight.
-  command(b, 1, { type: 'hold', ids: [enemy.id, flank.id] })
+  command(b, 1, { type: 'stance', stance: 'Hold', ids: [enemy.id, flank.id] })
   const ally = spawn(b, 0, 'worker', { x: 1175, y: 675 })
   spawn(b, 0, 'catapult', { x: 830, y: 725 })
   step(b, 5)
@@ -558,14 +574,14 @@ test('shrines require military presence to capture and stop paying when conteste
   step(b, 70)
   assert.equal(s.control, 0)
   const defender = spawn(b, 0, 'pike', { x: x + 72, y })
-  command(b, 0, { type: 'hold', ids: [defender.id] })
+  command(b, 0, { type: 'stance', stance: 'Hold', ids: [defender.id] })
   step(b, 60)
   assert.equal(shrineOwner(s), 0)
   const gold = b.factions[0].stock.gold
   step(b, 10)
   assert.ok(Math.abs(b.factions[0].stock.gold - gold - 2) < 0.001)
   const enemy = spawn(b, 1, 'sword', { x: x - 73, y })
-  command(b, 1, { type: 'hold', ids: [enemy.id] })
+  command(b, 1, { type: 'stance', stance: 'Hold', ids: [enemy.id] })
   step(b)
   assert.equal(s.contested, true)
   defender.x = w.x = x + 330
@@ -918,12 +934,12 @@ test('ballistics anticipates a moving rider, while an unaided archer misses', ()
   }
 })
 
-test('a braced pike hits mounted units harder and standing orders clear when moving', () => {
+test('a braced pike hits mounted units harder and is not braced while it moves', () => {
   const b = start()
   const p = find(b, 'pike'),
     r = find(b, 'knight', 1)
   const before = damage(b, p, r)
-  command(b, 0, { type: 'hold', ids: [p.id] })
+  command(b, 0, { type: 'stance', stance: 'Hold', ids: [p.id] })
   assert.ok(damage(b, p, r) > before)
   command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: home(0) } })
   assert.equal(damage(b, p, r), before)
@@ -947,9 +963,12 @@ test('a gate cut into a wall routes allies through while enemy units remain outs
   const to = { x: 1110, y: 1080 }
   command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to } })
   command(b, 1, { type: 'order', ids: [foe.id], order: { type: 'move', to: { x: 720, y: 940 } } })
-  step(b, 95)
+  for (let i = 0; i < 95; i++) {
+    step(b)
+    // An enemy must walk around the end of the wall.
+    if (Math.abs(foe.x - 900) < 30) assert.ok(Math.abs(foe.y - 940) > 290)
+  }
   assert.ok(dist(p, to) < 16)
-  assert.ok(foe.x > 900)
 })
 
 test('towers can focus a chosen enemy and resume local defense when it leaves range', () => {
@@ -1030,6 +1049,211 @@ test('Enzo homes heal allies only, and only Enzo can research telehealth', () =>
   far.hp = 10
   step(b, 10)
   assert.equal(far.hp, 15)
+})
+
+test('troops garrison a tower, arm it, heal and leave by order or when it falls', () => {
+  const b = start()
+  b.pieces = []
+  const tower = spawn(b, 0, 'tower', { x: 600, y: 600 })
+  const group = Array.from({ length: 6 }, (_, i) => spawn(b, 0, 'archer', { x: 680 + i * 20, y: 600 }))
+  const rider = spawn(b, 0, 'knight', { x: 700, y: 640 })
+  const ids = [...group, rider].map((p) => p.id)
+  const before = damage(b, tower)
+  group[0].hp = 10
+  assert.ok(command(b, 0, { type: 'garrison', ids: [rider.id], id: tower.id }))
+  assert.ok(command(b, 1, { type: 'garrison', ids, id: tower.id }))
+  assert.equal(command(b, 0, { type: 'garrison', ids, id: tower.id }), undefined)
+  step(b, 60)
+  const inside = () => b.pieces.filter((p) => p.inside === tower.id)
+  assert.equal(inside().length, 5)
+  assert.ok(damage(b, tower) > before)
+  assert.ok(group[0].hp > 10)
+  assert.ok(!group[5].sheltered)
+  assert.match(command(b, 0, { type: 'garrison', ids: [group[5].id], id: tower.id })!, /room/)
+  assert.ok(command(b, 0, { type: 'order', ids: [group[0].id], order: { type: 'move', to: { x: 900, y: 600 } } }))
+  assert.equal(command(b, 0, { type: 'unload', id: tower.id }), undefined)
+  assert.equal(inside().length, 0)
+  assert.ok(group.every((p) => !p.sheltered && dist(p, tower) >= stats.tower.radius))
+  command(b, 0, { type: 'garrison', ids, id: tower.id })
+  step(b, 60)
+  assert.equal(inside().length, 5)
+  tower.hp = 0
+  step(b, 2)
+  assert.equal(b.pieces.filter((p) => p.kind === 'archer' && !p.sheltered && !p.inside).length, 6)
+})
+
+test('infantry ride in a ram and leave where it stands', () => {
+  const b = start()
+  b.pieces = []
+  const ram = spawn(b, 0, 'ram', { x: 500, y: 600 })
+  const [sword, bow] = (['sword', 'archer'] as const).map((k, i) => spawn(b, 0, k, { x: 540, y: 560 + i * 80 }))
+  command(b, 0, { type: 'garrison', ids: [sword.id, bow.id], id: ram.id })
+  step(b, 30)
+  assert.equal(sword.inside, ram.id)
+  assert.ok(!bow.inside)
+  command(b, 0, { type: 'order', ids: [ram.id], order: { type: 'move', to: { x: 900, y: 600 } } })
+  step(b, 60)
+  command(b, 0, { type: 'unload', id: ram.id })
+  assert.ok(dist(sword, ram) < 90 && ram.x > 600)
+})
+
+test('stances decide who chases, returns, stands or ignores an enemy, and last through orders', () => {
+  const run = (stance: (typeof stances)[number]) => {
+    const b = start()
+    b.pieces = []
+    const p = spawn(b, 0, 'sword', { x: 600, y: 600 })
+    const q = spawn(b, 1, 'worker', { x: 740, y: 600 })
+    q.hp = 9999
+    command(b, 0, { type: 'stance', ids: [p.id], stance })
+    command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: { x: 610, y: 600 } } })
+    step(b, 5)
+    command(b, 1, { type: 'order', ids: [q.id], order: { type: 'move', to: { x: 1300, y: 600 } } })
+    step(b, 200)
+    return { x: p.x, hurt: q.hp < 9999 }
+  }
+  assert.ok(run('Aggressive').x > 900)
+  assert.ok(Math.abs(run('Defensive').x - 610) < 45)
+  assert.ok(Math.abs(run('Hold').x - 610) < 15)
+  const passive = run('Passive')
+  assert.ok(!passive.hurt && Math.abs(passive.x - 610) < 15)
+})
+
+test('a house calls one hero, who gains levels, uses a power and returns with the level', () => {
+  const b = start()
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  b.factions[0].house = 1
+  b.factions[0].age = 1
+  Object.assign(b.factions[0].stock, { food: 999, gold: 999 })
+  const hall = find(b, 'hall')
+  const call = () => command(b, 0, { type: 'train', id: hall.id, kind: 'hero' })
+  assert.equal(call(), undefined)
+  assert.ok(call())
+  step(b, 260)
+  const hero = find(b, 'hero')
+  assert.ok(call())
+  assert.equal(pieceName(b, hero), heroes[1].name)
+  Object.assign(hero, { x: 1000, y: 1300 })
+  const near = spawn(b, 1, 'knight', { x: 1080, y: 1300 })
+  const weak = Array.from({ length: 6 }, (_, i) => spawn(b, 1, 'worker', { x: 1040, y: 1250 + i * 20 }))
+  for (const p of weak) p.hp = 5
+  const [hp, power] = [maxHp(b, hero), damage(b, hero)]
+  assert.ok(command(b, 1, { type: 'power', id: hero.id }))
+  assert.equal(command(b, 0, { type: 'power', id: hero.id }), undefined)
+  assert.match(command(b, 0, { type: 'power', id: hero.id })!, /Ready/)
+  assert.ok(near.hp < stats.knight.hp && near.stunned)
+  assert.equal(b.factions[0].valor, 6)
+  assert.ok(maxHp(b, hero) > hp && damage(b, hero) > power)
+  hero.hp = 0
+  step(b)
+  assert.equal(call(), undefined)
+  step(b, 260)
+  assert.equal(find(b, 'hero').hp, hp + 70)
+})
+
+test('a hero learns new skills at levels 3 and 5, and each skill rests on its own', () => {
+  const b = start()
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  b.factions[0].house = 0
+  const hero = spawn(b, 0, 'hero', { x: 1000, y: 1300 })
+  const friend = spawn(b, 0, 'sword', { x: 1040, y: 1300 })
+  const foe = spawn(b, 1, 'knight', { x: 1100, y: 1300 })
+  const use = (skill: number) => command(b, 0, { type: 'power', id: hero.id, skill })
+  assert.match(use(1)!, /level 3/)
+  b.factions[0].valor = 15
+  const weak = spawn(b, 1, 'worker', { x: 1060, y: 1300 })
+  weak.hp = 1
+  assert.equal(use(0), undefined)
+  assert.match(use(1)!, /level 3/)
+  b.factions[0].valor = 16
+  const before = damage(b, foe, friend)
+  assert.equal(use(1), undefined)
+  assert.ok(damage(b, foe, friend) <= Math.ceil(before / 2))
+  assert.match(use(2)!, /level 5/)
+  b.factions[0].valor = 55
+  assert.equal(use(2), undefined)
+  assert.match(use(2)!, /Ready/)
+  assert.ok(foe.stunned && weak.hp <= 0)
+  assert.deepEqual(
+    hero.rest!.map((t) => t - b.tick),
+    [400, 600, 1200],
+  )
+})
+
+test('every map has mirrored camps on dry ground away from towns, and the campaign and duels have none', () => {
+  assert.ok(![start(), campaign(0)].some((b) => b.pieces.some((p) => p.side === neutral)))
+  for (const size of [2, 4, 8])
+    for (let map = 0; map < 3; map++)
+      for (const start of ['Town', 'Imperial'] as const) {
+        const b = multiplayer(Array(size).fill(0), map, start)
+        const leaders = b.pieces.filter((p) => p.item !== undefined)
+        assert.equal(leaders.filter((p) => p.kind === 'bandit').length, size)
+        assert.equal(leaders.filter((p) => p.kind === 'dragon').length, 1)
+        for (const p of b.pieces.filter((p) => p.side === neutral)) {
+          assert.ok(!water(p, b) && b.pieces.every((q) => q.side === neutral || dist(p, q) > 200))
+          const twin = (q: { x: number; y: number }) => dist(q, { x: W - p.x, y: worldHeight(b) - p.y }) < 110
+          assert.ok(p.kind === 'dragon' || b.pieces.some((q) => q.kind === p.kind && twin(q)))
+        }
+      }
+})
+
+test('creatures fight intruders near their camp, return, recover and never count as a commander', () => {
+  const b = multiplayer([0, 0])
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  const wolf = spawn(b, neutral, 'wolf', { x: 900, y: 900 })
+  wolf.stance = 'Defensive'
+  const house = spawn(b, 0, 'house', { x: 980, y: 900 })
+  const scout = spawn(b, 0, 'scout', { x: 1040, y: 900 })
+  scout.stance = 'Passive'
+  step(b, 40)
+  assert.ok(scout.hp < stats.scout.hp)
+  command(b, 0, { type: 'order', ids: [scout.id], order: { type: 'move', to: { x: 1500, y: 900 } } })
+  wolf.hp = 30
+  step(b, 120)
+  assert.ok(dist(wolf, { x: 900, y: 900 }) < 31 && wolf.hp > 30)
+  assert.equal(house.hp, stats.house.hp)
+  const archer = spawn(b, 0, 'archer', { x: 1125, y: 900 })
+  command(b, 0, { type: 'order', ids: [archer.id], order: { type: 'target', id: wolf.id } })
+  step(b, 60)
+  assert.ok(archer.hp < stats.archer.hp)
+  wolf.hp = 1
+  spawn(b, 0, 'sword', { x: wolf.x + 20, y: wolf.y })
+  step(b, 20)
+  assert.ok(!b.pieces.includes(wolf))
+  assert.equal(b.factions[0].kills, 0)
+  assert.equal(b.winner, undefined)
+})
+
+test('a hero gains experience and up to four lasting items from camps, the same after a JSON copy', () => {
+  const b = multiplayer([0, 0])
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  const hero = spawn(b, 0, 'hero', { x: 900, y: 900 })
+  const [hp, power, pace] = [maxHp(b, hero), damage(b, hero), speed(b, hero)]
+  const troll = spawn(b, neutral, 'troll', { x: 930, y: 900 })
+  Object.assign(troll, { item: 4, hp: 60, stance: 'Defensive' })
+  const dragon = spawn(b, neutral, 'dragon', { x: 1050, y: 1000 })
+  Object.assign(dragon, { hp: 40, stance: 'Defensive' })
+  const copy: Battle = JSON.parse(JSON.stringify(b))
+  step(b, 200)
+  for (let i = 0; i < 200; i++) step(Object.assign(copy, JSON.parse(JSON.stringify(copy))))
+  assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(b)))
+  assert.equal(b.factions[0].valor, 16)
+  assert.deepEqual(b.factions[0].items, [4])
+  assert.equal(maxHp(b, hero), hp + 2 * 70 + 140)
+  b.items = [0, 1, 7, 2].map((item) => ({ x: hero.x, y: hero.y, item }))
+  step(b, 5)
+  assert.deepEqual(b.factions[0].items, [4, 0, 1, 7])
+  assert.equal(b.items.length, 1)
+  assert.ok(damage(b, hero) >= power + 18 && speed(b, hero) > pace)
+  hero.hp = 0
+  step(b)
+  assert.equal(b.factions[0].items!.length, 4)
+})
+
+test('computers clear camps near their town, take the item and still attack', () => {
+  const b = createBattle({ map: 0, difficulty: 'Standard' })
+  step(b, 4000)
+  assert.ok(b.factions[1].items?.length)
+  assert.ok(b.factions[1].raid)
 })
 
 function multiplayer(teams: number[], map = 0, start: (typeof starts)[number] = 'Town') {
@@ -1245,7 +1469,7 @@ test('a straight charge hits harder once and braced pikes deny the bonus', () =>
     b.pieces = []
     const rider = spawn(b, 0, 'knight', { x: 680, y: 700 })
     const target = spawn(b, 1, braced ? 'pike' : 'worker', { x: 860, y: 700 })
-    command(b, 1, { type: 'hold', ids: [target.id] })
+    command(b, 1, { type: 'stance', stance: 'Hold', ids: [target.id] })
     step(b, 14)
     assert.equal(target.hp, stats[target.kind].hp - (braced ? 20 : 30))
     assert.equal(Boolean(rider.charged), !braced)
@@ -1301,4 +1525,175 @@ test('a battle continued from its JSON snapshot matches the original, as online 
     assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(b)), 'tick ' + b.tick)
   }
   assert.equal(seen.size, 4, [...seen].join())
+})
+
+test('motion on the screen is the same at each frame rate and forgets lost pieces', () => {
+  const run = (hz: number) => {
+    const b = start()
+    const p = spawn(b, 0, 'sword', { x: 900, y: 1200 })
+    p.order = { type: 'move', to: { x: 1100, y: 1200 } }
+    const poses = new Map<number, Pose>()
+    for (let i = 0; i <= hz * 2; i++) {
+      const tick = (i * 10) / hz
+      while (b.tick < Math.floor(tick + 1e-6)) step(b)
+      poses.set(p.id, glide(poses.get(p.id), b, p, tick))
+    }
+    return { b, p, poses, pose: poses.get(p.id)! }
+  }
+  const slow = run(30),
+    fast = run(120)
+  assert.ok(slow.pose.pace > 0.8 && slow.pose.turn === 1)
+  for (const key of ['x', 'walk', 'pace'] as const) assert.ok(Math.abs(slow.pose[key] - fast.pose[key]) < 1, key)
+
+  const { b, p, poses } = fast
+  b.pieces = b.pieces.filter((q) => q !== p)
+  b.traces = [{ type: 'fallen', x: p.x, y: p.y, tick: b.tick, size: 50 }]
+  mourn(b, poses)
+  assert.equal(poses.get(p.id)?.fell, b.tick)
+  b.tick += 8
+  mourn(b, poses)
+  assert.equal(poses.size, 0)
+})
+
+// A wall with an opening at the south end, and arms that make a pocket on the east side.
+function pocket() {
+  const b = start()
+  b.pieces = []
+  for (let i = -5; i < 7; i++) if (i !== 4) spawn(b, 0, 'wall', { x: 1030, y: 1500 + i * 69 })
+  for (let i = 1; i < 4; i++) for (const y of [1293, 1707]) spawn(b, 0, 'wall', { x: 1030 + i * 69, y })
+  return b
+}
+
+test('units find the way out of a pocket, also when each tick starts from a JSON copy', () => {
+  const b = pocket()
+  const units = Array.from({ length: 6 }, (_, i) => spawn(b, 0, 'sword', { x: 1150 + i * 30, y: 1500 }))
+  const foe = spawn(b, 1, 'sword', { x: 760, y: 1500 })
+  foe.hp = 1e6
+  const ids = units.map((p) => p.id)
+  command(b, 0, { type: 'order', ids, order: { type: 'move', to: { x: 760, y: 1650 } } })
+  let copy: Battle = structuredClone(b)
+  for (let i = 0; i < 260; i++) {
+    copy = JSON.parse(JSON.stringify(copy))
+    if (i === 60)
+      for (const each of [b, copy]) command(each, 0, { type: 'order', ids, order: { type: 'target', id: foe.id } })
+    step(copy)
+    step(b)
+    assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(b)), 'tick ' + b.tick)
+  }
+  for (const p of units) assert.ok(dist(p, foe) < 90)
+})
+
+test('a move into a closed ring stops at the wall, and an attack breaks through', () => {
+  const b = start()
+  b.pieces = []
+  for (let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI) / 6
+    spawn(b, 1, 'wall', { x: 900 + 133 * Math.cos(angle), y: 900 + 133 * Math.sin(angle) }).hp = 20
+  }
+  const target = spawn(b, 1, 'worker', { x: 900, y: 900 })
+  const p = spawn(b, 0, 'sword', { x: 400, y: 900 })
+  spawn(b, 0, 'beacon', { x: 500, y: 700 })
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: target } })
+  step(b, 120)
+  assert.equal(p.order, undefined)
+  assert.equal(target.hp, stats.worker.hp)
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'target', id: target.id } })
+  step(b, 200)
+  assert.ok(!b.pieces.includes(target))
+})
+
+test('a group faces its direction of travel with melee in front, and arrives together', () => {
+  const b = start()
+  b.pieces = []
+  const kinds = ['medic', 'archer', 'sword', 'ram', 'knight', 'archer', 'sword', 'pike', 'medic'] as const
+  const units = kinds.map((kind, i) =>
+    spawn(b, 0, kind, { x: 400 + (i % 3) * 39, y: 1500 + Math.floor(i / 3) * 39 }),
+  )
+  const to = { x: 439, y: 939 }
+  command(b, 0, { type: 'order', ids: units.map((p) => p.id), order: { type: 'move', to } })
+  step(b, 20)
+  const [medic, archer, sword, , knight] = units
+  assert.ok(Math.abs(knight.y - sword.y) < 45, 'the knight keeps the pace of the group')
+  step(b, 100)
+  assert.ok(units.every((p) => !p.order && dist(p, to) < 75))
+  assert.ok(sword.y < archer.y - 20 && archer.y < medic.y - 20)
+  // Alone, the knight uses its own speed.
+  command(b, 0, { type: 'order', ids: [knight.id], order: { type: 'move', to: { x: 439, y: 1500 } } })
+  assert.ok(knight.order && !('march' in knight.order && knight.order.march))
+})
+
+test('an order during a windup starts on the next tick', () => {
+  const b = start()
+  b.pieces = []
+  const p = spawn(b, 0, 'sword', { x: 500, y: 500 })
+  spawn(b, 1, 'worker', { x: 530, y: 500 })
+  step(b)
+  assert.ok(p.windup)
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: { x: 300, y: 500 } } })
+  step(b)
+  assert.ok(p.x < 500)
+})
+
+test('a selection box takes a unit when it touches the body, not only the feet', () => {
+  const p = spawn(start(), 0, 'sword', { x: 1000, y: 1000 })
+  const box = (left: number, top: number, right: number, bottom: number) =>
+    touches(p, p, { x: right, y: bottom }, { x: left, y: top })
+  assert.ok(box(950, 940, 1050, 975))
+  assert.ok(box(1008, 950, 1100, 1010))
+  assert.ok(!box(1030, 950, 1100, 1010))
+  assert.ok(!box(950, 1020, 1050, 1100))
+  assert.ok(!box(950, 850, 1050, 900))
+})
+
+test('a click on a unit selects it, also in front of a building', () => {
+  const b = start()
+  const hall = find(b, 'hall')
+  const p = spawn(b, 0, 'worker', { x: hall.x + 20, y: hall.y + 20 })
+  const field = Object.assign(Object.create(Field.prototype), {
+    things: [hall, p],
+    battle: b,
+    pos: new Map(),
+  }) as Field
+  const at = { x: p.x + 9, y: p.y - 40 }
+  assert.equal(field.pick(at, (q) => q === p)?.id, p.id)
+  assert.equal(field.pick({ x: hall.x - 40, y: hall.y - 60 }, (q) => q === p)?.id, hall.id)
+})
+
+test('unload during the town bell lets the villagers out and back to work', () => {
+  const b = start()
+  const hall = find(b, 'hall')
+  const workers = b.pieces.filter((p) => p.side === 0 && p.kind === 'worker')
+  const jobs = workers.map((p) => p.order && { ...p.order })
+  command(b, 0, { type: 'bell' })
+  step(b, 200)
+  assert.ok(workers.every((p) => p.inside === hall.id))
+  assert.equal(command(b, 0, { type: 'unload', id: hall.id }), undefined)
+  step(b, 20)
+  assert.ok(!b.factions[0].alarm && workers.every((p) => !p.sheltered && !p.inside))
+  assert.deepEqual(
+    workers.map((p) => p.order?.type),
+    jobs.map((o) => o?.type),
+  )
+})
+
+test('sixteen commanders each get their own dry town, and an army can cross the river between them', () => {
+  for (const [map] of maps.entries()) {
+    const players = Array.from({ length: 16 }, (_, i) => ({ name: 'P' + i, team: i < 12 ? 1 : 2, house: i % 7 }))
+    const b = newMatch({ map, seed: map + 4, difficulty: 'Duel', players })
+    const towns = players.map((_, i) => home(i, b))
+    towns.forEach((t, i) => {
+      assert.ok(!water(t, b))
+      assert.ok(towns.every((o, j) => i === j || dist(t, o) > 900))
+    })
+    // The longest way along a bank to a bridge stays short enough for an attack.
+    const ways = crossings(b)
+    assert.ok(towns.every((t) => Math.min(...ways.map((y) => Math.abs(y - t.y))) < 2700))
+    const west = towns.findIndex((t) => t.x < worldWidth(b) / 2)
+    const east = towns.findIndex((t) => t.x > worldWidth(b) / 2 && Math.abs(t.y - towns[west].y) < 1500)
+    const p = spawn(b, west, 'knight', { x: towns[west].x + 200, y: towns[west].y })
+    command(b, west, { type: 'order', ids: [p.id], order: { type: 'move', to: towns[east] } })
+    b.pieces = b.pieces.filter((q) => (q.side === west && (q === p || q.kind === 'hall')) || q.kind === 'hall')
+    step(b, 900)
+    assert.ok(dist(p, towns[east]) < 200, maps[map] + ' ' + Math.round(dist(p, towns[east])))
+  }
 })

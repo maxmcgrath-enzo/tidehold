@@ -1,5 +1,5 @@
 import type { Control } from './control'
-import { canExplore, isTroop } from '../catalog'
+import { canExplore, isTroop, training } from '../catalog'
 import { artillery } from '../combat'
 import { available, canRally } from '../orders'
 
@@ -24,6 +24,9 @@ function key(c: Control, e: KeyboardEvent) {
   if (k === 'l' && c.b.options.players) c.aim('signal')
   if (k === 'b') c.send({ type: 'bell' })
   if (k === 'i') c.selectIdle(e.shiftKey)
+  const skill = training.findIndex((t) => t.key.toLowerCase() === k)
+  if (skill >= 0) c.unleash(skill)
+  if (k === 'j') c.selectHero()
   if (k === 'h') c.selectHome()
   if (k === 'f') c.army()
   if (k === 'e' && c.selection.some((p) => canExplore(p.kind)))

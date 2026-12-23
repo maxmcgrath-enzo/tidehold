@@ -15,9 +15,9 @@ import {
   X,
 } from 'lucide-react'
 import type { Lobby, Listing } from '@/domains/rooms'
-import { colors, houses, levels, maps, starts, type Level } from '../catalog'
+import { colors, houses, levels, maxPlayers, maps, starts, type Level } from '../catalog'
 import { Crest, MapView } from './Setup'
-import { exchange, online, RoomError, type Session, type Seat } from './session'
+import { exchange, forgetSeat, online, RoomError, type Session, type Seat } from './session'
 import './lobby.css'
 
 const teamLabel = (t: number) => (t ? 'Team ' + t : 'Solo')
@@ -52,7 +52,8 @@ export function Multiplayer({ invite, close, enter }: Props) {
   const ticket = useRef(0)
   const me = lobby?.members[side]
   const host = side === 0
-  function reset() {
+  function reset(left?: Seat) {
+    forgetSeat(left)
     sessionStorage.removeItem(online)
     setSeat(undefined)
     setLobby(undefined)
@@ -80,7 +81,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
         alert((old) => (old.startsWith('Connection interrupted') ? '' : old))
       } catch (e) {
         if (ignore || current !== ticket.current) return
-        if (seat && e instanceof RoomError) reset()
+        if (seat && e instanceof RoomError) reset(seat)
         alert(failure(e))
       }
       if (!ignore) timer = window.setTimeout(poll, seat ? 1150 : 4200)
@@ -105,7 +106,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
       const r = await exchange(action, s, options)
       if (id !== ticket.current) return
       if (action === 'leave') {
-        reset()
+        reset(seat)
         return
       }
       if (!seat) {
@@ -116,7 +117,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
       }
       accept(r, { ...s, code: r.code })
     } catch (e) {
-      if (action === 'leave' && e instanceof RoomError) reset()
+      if (action === 'leave' && e instanceof RoomError) reset(seat)
       else alert(failure(e))
     } finally {
       setBusy(false)
@@ -158,7 +159,11 @@ export function Multiplayer({ invite, close, enter }: Props) {
         <header>
           <div>
             <span className="eyebrow">
-              {seat ? (lobby?.listed ? 'Public room' : 'Invite only') : 'Online play · 2–8 commanders'}
+              {seat
+                ? lobby?.listed
+                  ? 'Public room'
+                  : 'Invite only'
+                : 'Online play · 2–' + maxPlayers + ' commanders'}
             </span>
             <h2>{title}</h2>
           </div>
@@ -385,8 +390,8 @@ export function Multiplayer({ invite, close, enter }: Props) {
                       value={capacity}
                       onChange={(e) => setCapacity(+e.target.value)}
                     >
-                      {[2, 3, 4, 5, 6, 7, 8].map((n) => (
-                        <option key={n}>{n}</option>
+                      {Array.from({ length: maxPlayers - 1 }, (_, i) => (
+                        <option key={i}>{i + 2}</option>
                       ))}
                     </select>
                   </label>

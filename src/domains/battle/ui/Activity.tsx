@@ -1,15 +1,52 @@
-import { allied, local, monumentTicks, product } from '../catalog'
+import { allied, heroes, heroLevel, training, local, maxHp, monumentTicks, product, stats } from '../catalog'
 import { construction } from '../economy'
 import type { Control } from './control'
 import { MissionNote } from './Campaign'
 import { icon, Portrait } from './Commands'
 
+function HeroIcon({ c }: { c: Control }) {
+  const { b, side, hero } = c
+  const f = b.factions[side]
+  const hall = c.mine.find((p) => p.kind === 'hall')
+  if (!hero && (f.age < stats.hero.age || !hall || f.defeated)) return null
+  const place = hall?.queue.indexOf('hero') ?? -1
+  const { name, skills } = heroes[f.house]
+  // Show the shortest wait among the skills that the hero knows.
+  const known = skills.filter((_, i) => training[i].level <= heroLevel(f))
+  const waits = known.map((_, i) => Math.max(0, Math.ceil(((hero?.rest?.[i] ?? 0) - b.tick) / 10)))
+  const wait = Math.min(...waits)
+  const { food, gold } = stats.hero.cost
+  const life = hero ? hero.hp / maxHp(b, hero) : place ? 0 : hall!.training / stats.hero.seconds
+  const label = hero
+    ? `${name} · Level ${heroLevel(f)} · ${Math.ceil(hero.hp)} HP · ${known.map((s, i) => `${s.name} (${training[i].key}) ${waits[i] ? 'in ' + waits[i] + 's' : 'ready'}`).join(' · ')}`
+    : place >= 0
+      ? name + ' is on the way'
+      : `Call ${name} · ${food} food, ${gold} gold`
+  const state = !hero ? 'away' : b.tick - (hero.hit ?? -100) < 10 ? 'hurt' : wait > 0 ? '' : 'ready'
+  return (
+    <button
+      className={'heroIcon ' + state}
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        if (hero) c.selectHero()
+        else if (place < 0) c.callHero()
+      }}
+    >
+      <Portrait kind="hero" f={f} />
+      <b>{heroLevel(f)}</b>
+      {hero ? wait > 0 && <em>{wait}</em> : <em>{place < 0 ? 'Call' : place ? 'Queued' : 'Coming'}</em>}
+      <span className={hero && life < 0.35 ? 'low' : ''} style={{ width: life * 100 + '%' }} />
+    </button>
+  )
+}
 export function Activity({ c }: { c: Control }) {
   const { b, side } = c
   const busy = c.mine.filter((p) => p.queue.length || p.progress < 1)
   const { age, house } = b.factions[side]
   return (
     <>
+      <HeroIcon c={c} />
       <div className="activity">
         {busy.slice(0, 7).map((p) => {
           const k = p.queue[0]

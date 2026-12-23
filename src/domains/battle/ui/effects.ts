@@ -5,11 +5,12 @@ import {
   type Point,
   type Building,
   allied,
+  colors,
   stats,
   isTroop,
   resources,
 } from '../catalog'
-import { dist, tilt, deposits, remaining, visible } from '../world'
+import { clamp, dist, tilt, deposits, remaining, visible } from '../world'
 import { blast } from '../combat'
 import { plan } from '../orders'
 import { buildQueue, cropSize, depot } from '../economy'
@@ -148,7 +149,7 @@ export function crosshair(g: Brush, p: Point, r: number) {
   g.fillRect(p.x - 15, y - 1, 30, 2)
   g.fillRect(p.x - 1, y - 12, 2, 24)
 }
-export function remains(g: Brush, b: Battle, side: Side, art: Art) {
+export function remains(g: Brush, b: Battle, side: Side, art: Art, tick: number) {
   for (const key in b.taken) {
     const d = deposits(b)[-Number(key) - 1]
     if (!d || remaining(b, d) || d.key === 'food') continue
@@ -163,8 +164,10 @@ export function remains(g: Brush, b: Battle, side: Side, art: Art) {
   }
   for (const t of b.traces ?? []) {
     if (t.type === 'income' || t.type === 'timber' || t.type === 'complete' || !visible(b, side, t)) continue
-    const age = b.tick - t.tick
-    g.globalAlpha = Math.min(1, ((t.type === 'ruin' ? 240 : 85) - age) / 22)
+    const age = tick - t.tick
+    g.globalAlpha = clamp(((t.type === 'ruin' ? 240 : 85) - age) / 22, 0, 1)
+    // The soldier drops first.
+    if (t.type === 'fallen') g.globalAlpha *= clamp((age - 3) / 4, 0, 1)
     const size = t.type === 'ruin' ? t.size * 0.89 : t.type === 'fallen' ? 38 : t.size
     sprite(
       g,
@@ -256,6 +259,25 @@ export function effects(g: Brush, b: Battle, side: Side, frac: number) {
           g.fillStyle = i % 2 ? '#8a7666' : '#85431e'
           g.fillRect(x, y - 35 * Math.sin(t * Math.PI), 7, 6)
         }
+      }
+      g.globalAlpha = 1
+    } else if (e.type === 'power' && visible(b, side, e)) {
+      const t = Math.min(1, age / 13)
+      const color = e.healing ? '#9dffb0' : colors[e.side]
+      g.globalAlpha = (1 - t) * 0.4
+      oval(g, e.x, e.y * tilt, e.size * Math.min(1, t * 2), color, tilt)
+      g.globalAlpha = 1 - t
+      oval(g, e.x, e.y * tilt, e.size * Math.min(1, t * 2), '#fff3c4', tilt, true)
+      for (let i = 0; i < 26; i++) {
+        const r = e.size * (0.2 + (i % 5) * 0.18) * Math.min(1, t * 2)
+        oval(
+          g,
+          e.x + r * Math.cos(i * 17),
+          (e.y + r * Math.sin(i * 17)) * tilt - 60 * t,
+          4 * (1 - t) + 1,
+          color,
+          1,
+        )
       }
       g.globalAlpha = 1
     } else if (e.type === 'impact' && age < 7 && visible(b, side, e)) {

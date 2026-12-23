@@ -6,6 +6,8 @@ import {
   VolumeX,
   Volume2,
   Maximize,
+  MousePointer2,
+  MousePointerClick,
   Minimize,
   Menu,
   Pause,
@@ -48,6 +50,7 @@ import { Portrait, Sprite } from './Commands'
 import { Selection } from './Selection'
 import { canRally, gathersAtRally } from '../orders'
 import { ledger } from '../economy'
+import { followMouse, lockMouse, locked } from './mouse'
 import './match.css'
 
 type Props = {
@@ -62,6 +65,9 @@ const time = (seconds: number) =>
 export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) {
   const main = useRef<HTMLCanvasElement>(null),
     mini = useRef<HTMLCanvasElement>(null)
+  const root = useRef<HTMLDivElement>(null),
+    pointer = useRef<HTMLElement>(null)
+  const [grab, setGrab] = useState(() => localStorage.getItem('tidehold-mouse') !== 'free')
   const [panel, show] = useState<'menu' | 'guide' | 'resign' | 'tree'>()
   const [manualPause, pause] = useState(false)
   const [, update] = useReducer((n) => n + 1, 0)
@@ -74,6 +80,10 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   useEffect(() => {
     c.pause(!online && (!!panel || manualPause), !!panel)
   }, [c, panel, manualPause, online])
+  useEffect(() => followMouse(root.current!, pointer.current!), [])
+  useEffect(() => {
+    if (locked() && (panel || done || !grab)) document.exitPointerLock()
+  }, [panel, done, grab])
   useEffect(() => {
     void c
       .start(main.current!, mini.current!)
@@ -141,6 +151,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               : null)
   return (
     <div
+      ref={root}
       className="battle"
       data-side={side}
       onContextMenu={(e) => e.preventDefault()}
@@ -152,10 +163,13 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         className={'field ' + (v.placing || v.march || v.mapAction ? 'placing' : '')}
         aria-label="Battlefield"
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId)
+          if (!locked()) e.currentTarget.setPointerCapture(e.pointerId)
           c.down(e.nativeEvent)
         }}
-        onPointerUp={(e) => c.up(e.nativeEvent)}
+        onPointerUp={(e) => {
+          c.up(e.nativeEvent)
+          if (grab && e.pointerType === 'mouse' && !done) lockMouse(root.current!)
+        }}
         onPointerLeave={() => {
           c.clearHover()
         }}
@@ -225,6 +239,18 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           <button title="Sound" onClick={toggleSound}>
             {sound.muted ? <VolumeX /> : <Volume2 />}
           </button>
+          <button
+            title={grab ? 'Mouse stays in the game (Esc frees it)' : 'Keep the mouse in the game'}
+            aria-label="Keep the mouse in the game"
+            aria-pressed={grab}
+            onClick={() => {
+              localStorage.setItem('tidehold-mouse', grab ? 'free' : 'locked')
+              setGrab(!grab)
+              c.notify(grab ? 'Mouse is free' : 'Click the map to keep the mouse in the game')
+            }}
+          >
+            {grab ? <MousePointerClick /> : <MousePointer2 />}
+          </button>
           <button title="Fullscreen" aria-label="Fullscreen" onClick={fullscreen}>
             {document.fullscreenElement ? <Minimize /> : <Maximize />}
           </button>
@@ -236,6 +262,9 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           </button>
         </div>
       </div>
+      <i ref={pointer} className="pointer" hidden>
+        <MousePointer2 />
+      </i>
       <Activity c={c} />
       <Dispatches c={c} />
       <aside className="shortcuts">
@@ -304,14 +333,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <div className="message">
           {action}
           {v.placing && (
-            <button
-              className="repeatBuild"
-              aria-pressed={!!v.repeatBuild}
-              onClick={() => {
-                v.repeatBuild = !v.repeatBuild
-                c.render()
-              }}
-            >
+            <button className="repeatBuild" aria-pressed={!!v.repeatBuild} onClick={() => c.toggleRepeat()}>
               Place multiple
             </button>
           )}
@@ -336,10 +358,12 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <canvas
           ref={mini}
           width="360"
-          height="288"
+          // A map for many players is tall, so its minimap is also taller.
+          height={worldHeight(b) > 4800 ? 480 : 288}
           aria-label="Minimap"
           onPointerDown={(e) => {
-            if (e.button !== 2 && !v.march && !v.mapAction) e.currentTarget.setPointerCapture(e.pointerId)
+            if (!locked() && e.button !== 2 && !v.march && !v.mapAction)
+              e.currentTarget.setPointerCapture(e.pointerId)
             mapMove(e)
           }}
           onPointerMove={mapMove}

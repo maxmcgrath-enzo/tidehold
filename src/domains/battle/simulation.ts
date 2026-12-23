@@ -1,5 +1,11 @@
 import {
   allied,
+  bonus,
+  factionOf,
+  items,
+  maxItems,
+  neutral,
+  pieceName,
   chargeDistance,
   canGuard,
   report,
@@ -7,6 +13,8 @@ import {
   maxHp,
   monumentTicks,
   isMilitary,
+  lodging,
+  occupants,
   isHealer,
   promotion,
   type Piece,
@@ -20,7 +28,7 @@ import {
   stepMs,
 } from './catalog'
 import { survey, scoutingGoal, dist, spawn, clamp, worldWidth, worldHeight, water } from './world'
-import { startTrade, routeIncome } from './orders'
+import { startTrade, routeIncome, release } from './orders'
 import { checkMission } from './missions'
 import { playComputers } from './strategy'
 import { walk, blocked, trainingExit } from './movement'
@@ -56,14 +64,43 @@ function produce(b: Battle, p: Piece) {
     }
   }
 }
+// A creature that was hit a moment ago looks and runs farther, so archers cannot kill it for free.
+const provoked = (b: Battle, p: Piece) => p.side === neutral && b.tick - (p.hit ?? -99) < 30
+const widest = Math.max(...Object.values(stats).map((s) => s.radius))
+// The pieces of this tick by map square, so that a search does not read the complete map.
+// The margin covers all movement in one tick. New pieces join at the next tick.
+const square = 300,
+  margin = 60
+let squares = new Map<number, Piece[]>()
+const cell = (x: number, y: number) => Math.floor(y / square) * 100 + Math.floor(x / square)
+function chart(b: Battle) {
+  squares = new Map()
+  for (const p of b.pieces) {
+    const key = cell(p.x, p.y)
+    const list = squares.get(key)
+    if (list) list.push(p)
+    else squares.set(key, [p])
+  }
+}
+function* around(p: Point, r: number) {
+  for (let y = p.y - r - margin; y < p.y + r + margin + square; y += square)
+    for (let x = p.x - r - margin; x < p.x + r + margin + square; x += square) yield* squares.get(cell(x, y)) ?? []
+}
 function opponent(b: Battle, p: Piece, ward?: Piece) {
-  if (p.kind === 'worker' || !stats[p.kind].power) return
+  if (p.kind === 'worker' || p.stance === 'Passive' || !stats[p.kind].power) return
   const s = stats[p.kind]
-  const range = Math.max(reach(b, p), s.speed && !p.holding && p.kind !== 'trebuchet' ? 191 : 0)
+  const range = Math.max(
+    reach(b, p),
+    s.speed && p.stance !== 'Hold' && p.kind !== 'trebuchet' ? (provoked(b, p) ? 420 : 191) : 0,
+  )
   let best: Piece | undefined,
     value = Infinity
-  for (const q of b.pieces) {
+  // Most pieces are far away, so reject them before the slower checks.
+  const far = range + widest
+  for (const q of around(p, far)) {
+    if (Math.abs(p.x - q.x) > far || Math.abs(p.y - q.y) > far) continue
     if (allied(b, p.side, q.side) || q.sheltered || q.hp <= 0) continue
+    if (p.side === neutral && !isTroop(q.kind)) continue
     const radius = stats[q.kind].radius
     if (Math.abs(p.x - q.x) > range + radius || Math.abs(p.y - q.y) > range + radius) continue
     if (ward && (!isTroop(q.kind) || dist(ward, q) > 215 + radius)) continue
@@ -83,7 +120,8 @@ function followRoute(b: Battle, p: Piece) {
   if (!o || o.type === 'target') return
   if (!walk(b, p, o.to, 13)) return
   if (o.type === 'patrol' && o.origin && !p.next?.length) {
-    p.order = { type: 'patrol', to: o.origin, origin: o.to }
+    const march = o.march && { ...o.march, end: undefined }
+    p.order = { type: 'patrol', to: o.origin, origin: o.to, march }
   } else p.order = undefined
 }
 function care(b: Battle, p: Piece) {
@@ -187,7 +225,28 @@ function bombard(b: Battle, p: Piece, to: Point) {
   } else if (p.kind === 'trebuchet' && !p.deployed) p.setup = 30
   else if (!p.cooldown) strike(b, p, to)
 }
+function enter(b: Battle, p: Piece, id: number) {
+  const host = b.pieces.find((q) => q.id === id && q.hp > 0)
+  if (!host || occupants(b, host).length >= (lodging[host.kind] ?? 0)) {
+    p.order = undefined
+    return
+  }
+  if (!walk(b, p, host, stats[host.kind].radius + 24)) return
+  p.sheltered = true
+  p.inside = host.id
+  p.order = undefined
+  p.next = undefined
+}
+function lodge(b: Battle, p: Piece) {
+  const host = b.pieces.find((q) => q.id === p.inside)
+  if (!host) return release(b, p)
+  p.x = host.x
+  p.y = host.y
+  p.hp = Math.min(maxHp(b, p), p.hp + dt * 3)
+}
 function act(b: Battle, p: Piece) {
+  // Resting creatures look around twice each second. This keeps large matches fast.
+  if (p.side === neutral && !p.moving && !p.cooldown && !p.windup && (b.tick + p.id) % 5) return
   p.moving = false
   p.working = false
   p.cooldown = Math.max(0, p.cooldown - dt)
@@ -196,8 +255,14 @@ function act(b: Battle, p: Piece) {
     const hall = b.pieces.find((q) => q.side === p.side && q.kind === 'hall')
     if (hall && (p.sheltered || walk(b, p, hall, stats.hall.radius + 24))) {
       p.sheltered = true
-      p.hp = Math.min(maxHp(b, p), p.hp + dt * 3)
+      p.inside ??= hall.id
+      lodge(b, p)
     }
+    return
+  }
+  if (p.inside) return lodge(b, p)
+  if ((p.stunned ?? 0) > b.tick) {
+    p.windup = undefined
     return
   }
   if (p.windup) return finishStrike(b, p)
@@ -207,6 +272,7 @@ function act(b: Battle, p: Piece) {
   if (p.caravan) return caravan(b, p)
   if (p.kind === 'trebuchet') return siege(b, p)
   const order = p.order
+  if (order?.type === 'target' && order.enter) return enter(b, p, order.id)
   if (order?.type === 'bombard') return bombard(b, p, order.to)
   if (order?.type === 'move') {
     if (walk(b, p, order.to, 12)) p.order = undefined
@@ -238,15 +304,25 @@ function act(b: Battle, p: Piece) {
       q = opponent(b, p)
     }
   } else q = opponent(b, p)
+  if (p.stance === 'Defensive' && !order) {
+    // Chase only near the post, then go back to it.
+    const post = (p.post ??= { x: p.x, y: p.y })
+    if (q && dist(post, q) > (provoked(b, p) ? 420 : 240)) q = undefined
+    if (!q && dist(post, p) > 30) {
+      walk(b, p, post, 12)
+      return
+    }
+    if (!q && p.side === neutral) p.hp = Math.min(maxHp(b, p), p.hp + maxHp(b, p) * 0.025)
+  }
   if (!q) return followRoute(b, p)
   if (walk(b, p, q, reach(b, p) + stats[q.kind].radius) && p.cooldown <= 0) strike(b, p, q)
 }
 function separate(b: Battle) {
-  const units = b.pieces.filter((p) => !p.sheltered && isTroop(p.kind))
-  for (let i = 0; i < units.length; i++) {
-    const p = units[i]
-    for (let j = 0; j < i; j++) {
-      const q = units[j]
+  for (const p of b.pieces) {
+    if (p.sheltered || !isTroop(p.kind)) continue
+    for (const q of around(p, 46)) {
+      // Handle each pair once.
+      if (q.id >= p.id || q.sheltered || q.hp <= 0 || !isTroop(q.kind)) continue
       if (p.deployed && q.deployed) continue
       if (Math.abs(q.x - p.x) > 46 || Math.abs(q.y - p.y) > 46) continue
       const d = dist(p, q)
@@ -276,7 +352,7 @@ function separate(b: Battle) {
 }
 function houseCalls(b: Battle) {
   for (const q of b.pieces) {
-    const f = b.factions[q.side]
+    const f = factionOf(b, q.side)
     if (q.kind !== 'house' || q.progress < 1 || f.house !== 6) continue
     const remote = f.research.includes('telehealth')
     for (const p of b.pieces) {
@@ -286,6 +362,20 @@ function houseCalls(b: Battle) {
       p.hp = Math.min(cap, p.hp + (remote ? 5 : 3))
       p.healed = b.tick
     }
+  }
+}
+function tendHeroes(b: Battle) {
+  for (const p of b.pieces) {
+    if (p.kind !== 'hero' || p.sheltered) continue
+    const f = b.factions[p.side]
+    p.hp = Math.min(maxHp(b, p), p.hp + dt * bonus(f, 'mend'))
+    const found = b.items?.find((i) => dist(i, p) < 60)
+    if (!found || (f.items?.length ?? 0) >= maxItems) continue
+    const { name, text, hp } = items[found.item]
+    b.items = b.items!.filter((i) => i !== found)
+    f.items = [...(f.items ?? []), found.item]
+    p.hp += hp ?? 0
+    report(b, p.side, p, pieceName(b, p) + ' found ' + name + '. ' + text)
   }
 }
 function controlShrines(b: Battle) {
@@ -336,6 +426,7 @@ export function step(b: Battle, count = 1) {
     if (b.winner !== undefined) break
     if (b.tick % 30 === 0) playComputers(b)
     if (b.tick % 10 === 0) houseCalls(b)
+    chart(b)
     for (const p of b.pieces) {
       if (p.progress < 1 || p.hp <= 0) continue
       if (!isTroop(p.kind)) produce(b, p)
@@ -364,6 +455,7 @@ export function step(b: Battle, count = 1) {
           break
         }
       }
+    tendHeroes(b)
     controlShrines(b)
     checkMission(b)
     separate(b)

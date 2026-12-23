@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { advances, resources, stats, troops, buildings } from '../catalog'
+import { items, maxItems, advances, resources, stats, troops, buildings } from '../catalog'
 export function Guide() {
   const [tab, set] = useState(0)
   return (
@@ -58,8 +58,9 @@ export function Guide() {
             </p>
             <p>
               <b>Move the camera</b> with the mouse at a screen edge, WASD, arrow keys, a middle-button drag or the
-              minimap. The edges also work while you drag a selection box. Scroll to zoom. Play in fullscreen from
-              the top bar to keep the mouse on the battlefield. On touch, drag the field to pan.
+              minimap. The edges also work while you drag a selection box. Scroll to zoom. Click the map to keep
+              the mouse in the game, and press Esc to free it. The mouse button in the top bar turns this off. On
+              touch, drag the field to pan.
             </p>
             <p>
               <b>Scouting and siege</b> · Press E with a Pathfinder, Knight or Tide Rider to explore. Enemy
@@ -69,8 +70,31 @@ export function Guide() {
             </p>
             <p>
               <b>Formations</b> · Select several soldiers, cycle through Block, Line or Spread, then give a move
-              order. Hold keeps them in place while they attack enemies in range. Patrol sends them back and forth
-              from their starting position to a destination, fighting along the way.
+              order. Patrol sends them back and forth from their starting position to a destination, fighting along
+              the way.
+            </p>
+            <p>
+              <b>Stances</b> · Aggressive troops chase enemies. Defensive troops fight nearby, then return. Hold
+              keeps them in place. Passive troops attack only on your order. A stance stays until you change it.
+            </p>
+            <p>
+              <b>Heroes</b> · Call one hero at the Town Hall from the Guild Age. Kills near your hero give
+              experience. Each level adds health and damage, and makes the skills stronger. Your hero starts with
+              one skill (V), learns a second at level 3 (C) and the strongest at level 5 (X). Press J to find your
+              hero. Click the hero picture on the left to find your hero, or to call a fallen hero back with the
+              same level.
+            </p>
+            <p>
+              <b>Creature camps</b> · Wild creatures guard camps near the towns and in the middle of the map. They
+              attack troops who come close, but they do not go far. Kills near your hero give experience. The
+              strongest creature drops an item. Walk your hero over it to take it. A hero carries up to {maxItems}{' '}
+              items and keeps them after a fall. Camps do not come back. The items are{' '}
+              {items.map((i) => i.name + ' (' + i.text + ')').join(', ')}.
+            </p>
+            <p>
+              <b>Garrison</b> · Right-click your hall, citadel or tower with soldiers to send them inside. They
+              heal and add attack. Use Alt + right-click for villagers, or to load infantry into a ram. Select the
+              building and choose Unload to bring them out.
             </p>
             <p>
               <b>Hotkeys</b> · H for home, I for an idle villager, F for your army, M to attack-move, P to patrol,

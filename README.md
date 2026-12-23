@@ -2,7 +2,7 @@
 
 [Play Tidehold in your browser](https://tidehold-realms.max-mcgrath22.chatgpt.site)
 
-Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–8 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
+Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–16 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
 
 ## What changed in 6.4
 
@@ -41,7 +41,7 @@ Select a training building, choose **Rally** or press **R**, then click or tap t
 
 1. Choose **Multiplayer**, enter a commander name and select a house. Join an open game, enter a room code or choose **Create game**.
 2. Hosts choose the map, starting settlement, capacity, **Teams** or **Free for all**, and **Public** or **Invite only**. Full rooms and matches in progress disappear from the public lobby. Hosts can remove guests before play starts.
-3. For a 4v4 match, set eight seats and split the roster evenly between Team 1 and Team 2. You can use up to four numbered teams or play solo. Each guest clicks **Ready up**. Once at least two opposing sides are ready, the host clicks **Start battle**. Empty seats are fine.
+3. For a 4v4 match, set eight seats and split the roster evenly between Team 1 and Team 2. A room can have up to 16 seats, and the map grows with the seats. For your whole company against computers, put all people on Team 1 and add computers to Team 2. You can use up to four numbered teams or play solo. Each guest clicks **Ready up**. Once at least two opposing sides are ready, the host clicks **Start battle**. Empty seats are fine.
    To play against the computer, the host clicks **Add computer** for each open seat, then sets its house, team and difficulty. Put every person on Team 1 for a match of people against computers.
 4. Allies share scouting, gates and shrine income. Press **L** and click the field or minimap to signal allies. Click a teammate in the standings to center on their town and send 100 food, wood, gold or stone. Losing a hall eliminates that commander. Surviving teammates can still win.
 
@@ -53,7 +53,11 @@ The battlefield expands for five or more players. Click a training, research, co
 - **Gathering** · Workers share the time needed to fell a tree or hunt an animal. A finished storehouse or mill sends its crew to the nearest compatible resource within 340 units unless you queued other work. Select a worker to see the route. Use **R** to bank a partial load and resume work. Hover a stock total to see income over the last minute and loads still in transit. Crosscut saws at the storehouse improve woodcutting.
 - Enemy buildings that you scout stay on the map, under the fog, as you last saw them. Scout again to see changes. Troops disappear when you lose sight of them.
 - **Farming** · Each field yields 420 food per planting. A farmer can deliver several times the passive yield when storage is close. Automatic replanting is on by default, costs 35 wood and takes six seconds. Select a farm to turn it off or replant a fallow field by hand.
-- **Combat** · Select a catapult or trebuchet, press **G** and click to bombard an area. A projectile already in flight can still land after the crew moves or dies. Spread your units and dodge incoming shots. Ballistics at the Academy helps regular missile units anticipate movement. Select a tower, citadel or hall and right-click an enemy in range to focus fire. Hold braces pikes for an extra 50% against mounted units.
+- **Combat** · Select a catapult or trebuchet, press **G** and click to bombard an area. A projectile already in flight can still land after the crew moves or dies. Spread your units and dodge incoming shots. Ballistics at the Academy helps regular missile units anticipate movement. Select a tower, citadel or hall and right-click an enemy in range to focus fire. The Hold stance braces pikes for an extra 50% against mounted units.
+- **Heroes** · Each house has one hero with three skills of its own. Call the hero at the Town Hall from the Guild Age. Kills near the hero give experience, up to level 5. The hero starts with one skill (**V**), learns a second at level 3 (**C**) and the strongest at level 5 (**X**). Press **J** to find the hero. A fallen hero can be called again and keeps the level.
+- **Creature camps** · Wild creatures guard camps near each town and in the middle of the map, in all matches except campaign missions. Clear a camp with your hero near to gain experience. The strongest creature drops an item. The hero takes it by walking over it, carries up to four items and keeps them after a fall. Camps do not come back.
+- **Garrison** · Right-click your hall, citadel or tower with soldiers to send them inside. They heal and add attack to the building. Use Alt + right-click for villagers, or to load infantry into a ram. **Unload** brings them out, and they also get out when the building falls.
+- **Stances** · Choose Aggressive, Defensive, Hold or Passive for selected troops. A stance stays until you change it.
 
 ## The Salt Road
 
@@ -61,7 +65,7 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 
 ## Field commands
 
-- Move the camera with the mouse at a screen edge, **WASD**, the arrow keys, a middle-button drag or the minimap. Use the fullscreen button in the top bar to keep the mouse on the battlefield. Shift-click adds or removes a unit.
+- Move the camera with the mouse at a screen edge, **WASD**, the arrow keys, a middle-button drag or the minimap. A click on the map keeps the mouse in the game, so all four edges work. Press **Esc** to free the mouse, or turn this off with the mouse button in the top bar. Shift-click adds or removes a unit.
 - Press **Ctrl + 1–9** to save a control group. Press its number or click its portrait to recall it. Repeat to center on the group. Save an empty selection to clear it.
 - Use **E** to let selected Pathfinders, Knights and Tide Riders explore. A direct movement order takes control again. Your explored area is saved.
 - A trebuchet needs three seconds to pack or deploy. Use **T** to change modes. An attack order on a visible distant building handles movement and deployment automatically. Keep close-range defenders around it.
@@ -94,7 +98,7 @@ Open [Tidehold](http://127.0.0.1:5186/) in a browser. On later runs only the dev
 ## Saves and multiplayer
 
 - A solo skirmish autosaves on this device every five game seconds. A new skirmish replaces the previous save. The game menu pauses solo games.
-- Refresh the same tab to reconnect. A seat is tied to the tab. Closing a tab doesn't forfeit a match. Waiting seats expire after 90 seconds without a connection. The match continues while a player is connected, even when the menu is open. Inactive rooms expire after 24 hours.
+- Refresh the same tab to reconnect. A seat is tied to the tab. Closing a tab doesn't forfeit a match: open the game again in the same browser and click **Rejoin match**, or open the invite link again. You can't rejoin from another browser or device. Waiting seats expire after 90 seconds without a connection. The match continues while a player is connected, even when the menu is open. Inactive rooms expire after 24 hours.
 - The server advances the match in 100 ms steps, validates orders per seat, and serializes writes with a revision check. Clients run one round trip ahead of the server, predict at most 20 steps and correct their clock gradually. Fog of war is visual. The full state is sent to all players, so use this for friendly games.
 - A mouse and keyboard work best for controlling large groups. On touchscreens use taps to select and give orders, drag to pan, and use the army shortcut for groups.
 

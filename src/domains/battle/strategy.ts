@@ -3,6 +3,10 @@ import {
   type Building,
   type Product,
   type Material,
+  heroes,
+  heroLevel,
+  maxItems,
+  neutral,
   houses,
   shrineOwner,
   isMilitary,
@@ -13,7 +17,10 @@ import {
   type Level,
   type Research,
   population,
+  maxHp,
+  type Point,
 } from './catalog'
+import { worth } from './combat'
 import { worldWidth, home, dist, deposits, remaining } from './world'
 import { command, finished } from './orders'
 
@@ -37,6 +44,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
     const p = all.find((p) => p.kind === building && !p.queue.length)
     if (p) return command(b, side, { type: 'train', id: p.id, kind })
   }
+  if (age && workers.length > 7) train('hall', 'hero')
   if (age < 3 && (age === 0 || workers.length >= 10)) train('hall', 'advance')
   if (workers.length < (veteran ? 19 : 13)) train('hall', 'worker')
   else train('hall', f.research.includes('tools') ? 'scribe' : 'tools')
@@ -95,7 +103,8 @@ function playComputer(b: Battle, side: Side, level: Level) {
       .sort((a, c) => dist(a, p) - dist(c, p))[0]
     if (node) p.order = { type: 'target', id: node.id }
   })
-  const rival = b.pieces.filter((p) => !allied(b, p.side, side))
+  const foes = b.pieces.filter((p) => !allied(b, p.side, side))
+  const rival = foes.filter((p) => p.side !== neutral)
   const landmark = rival.find((p) => p.kind === 'monument' && p.progress === 1)
   const bows = rival.filter((p) => isBow(p.kind)).length
   if (age >= 2 && stock.gold > 200 && stock.food > 180) {
@@ -125,6 +134,14 @@ function playComputer(b: Battle, side: Side, level: Level) {
     train('barracks', b.tick % 60 === 0 ? 'pike' : 'sword')
     if (age) train('stable', 'knight')
   }
+  const hero = army.find((p) => p.kind === 'hero' && !p.sheltered)
+  // Use the strongest skill that is ready.
+  if (hero)
+    for (const skill of [2, 1, 0]) {
+      const { radius } = heroes[f.house].skills[skill]
+      if (foes.filter((p) => !p.sheltered && dist(p, hero) < radius).length < 3) continue
+      if (!command(b, side, { type: 'power', id: hero.id, skill })) break
+    }
   const threats = rival.filter((p) => !p.sheltered && dist(p, base) < 530)
   const targetShrine = b.mission?.chapter === 1 ? b.shrines?.[1] : undefined
   const interval =
@@ -179,5 +196,19 @@ function playComputer(b: Battle, side: Side, level: Level) {
       ids: wave.map((p) => p.id),
       order: { type: 'march', to: { x: objective.x, y: objective.y } },
     })
+  } else if (hero && !hero.order) {
+    const near = <T extends Point>(list: T[] = []) =>
+      list.filter((p) => dist(p, base) < 1000).sort((a, z) => dist(a, hero) - dist(z, hero))[0]
+    const loot = (f.items?.length ?? 0) < maxItems ? near(b.items) : undefined
+    const prey = near(foes.filter((p) => p.item !== undefined && worth(p.kind) <= 3 * heroLevel(f)))
+    const party = army.filter((p) => p === hero || (!p.order && dist(p, base) < 950))
+    if (loot)
+      command(b, side, { type: 'order', ids: [hero.id], order: { type: 'move', to: { x: loot.x, y: loot.y } } })
+    else if (prey && b.tick % 300 === 0 && party.length > 4 && hero.hp > maxHp(b, hero) * 0.6)
+      command(b, side, {
+        type: 'order',
+        ids: party.map((p) => p.id),
+        order: { type: 'march', to: { x: prey.x, y: prey.y } },
+      })
   }
 }

@@ -118,3 +118,23 @@ BOTTOM CENTER, home, seed 11: A cozy medieval timber-framed cottage building, wh
 BOTTOM RIGHT, hq, seed 11: A grand medieval town hall building with a tall bell tower, timber and pale stone, terracotta roofs, large vivid cobalt blue banners with a white heart emblem, wide entrance stairs, ornate.
 
 Each prompt ends with: Highly detailed realistic oil-painted 3D render, AAA medieval strategy game asset, intricate engraved metal, worn leather and embroidered cloth texture, realistic adult face and proportions, not cartoon, not flat. Golden sunlight from upper left, deep ambient occlusion. Seen from above in isometric three-quarter view. One single isolated subject, centered, entire subject visible with wide margins, on a plain pure white background, no ground, no shadow, no text.
+
+### public/art/creatures.webp
+
+Made on a local computer with Z-Image Turbo 4-bit (filipstrand/Z-Image-Turbo-mflux-4bit) through mflux 0.25.0, 9 steps, 768x768, one image for each cell. A script then removed the white background and put the six images in the 3x2 sheet.
+
+TOP LEFT, wolf, seed 21: A large snarling grey dire wolf with thick fur, walking.
+
+TOP CENTER, bandit, seed 22: A hooded forest bandit in ragged brown leather, holding a rusty axe and a small round wooden shield.
+
+TOP RIGHT, troll, seed 23: A hulking green-grey forest troll with tusks, wearing crude hides, holding a heavy wooden club.
+
+BOTTOM LEFT, golem, seed 24: A massive stone golem made of mossy boulders with faint orange glowing cracks and eyes.
+
+BOTTOM CENTER, dragon (mirrored), seed 25: An ancient red dragon with folded wings, standing on four legs, roaring, dark crimson scales.
+
+BOTTOM RIGHT, chest, seed 26: An open wooden treasure chest with iron bands, full of gold coins, with a glowing red gem on top.
+
+Each prompt ends with: Full body, turned toward the bottom left of the picture. Highly detailed realistic oil-painted 3D render, AAA medieval fantasy strategy game monster, not cartoon, not flat. Golden sunlight from upper left, deep ambient occlusion. Seen from slightly above in three-quarter view. One single isolated subject, centered, entire subject visible with wide margins, on a plain pure white background, no ground, no shadow, no text.
+
+`heroes.webp`, `champion.webp` and the four troops in `houses.webp` were painted with Gemini image generation, with four soldiers of this game as the style reference. The cut-out step also raised brightness and saturation a little. `labor.webp` shows villagers at work and with their loads.

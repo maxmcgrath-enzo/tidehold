@@ -9,6 +9,7 @@ export function canvas(w: number, h: number) {
 export async function loadArt(count = 2) {
   const [
     army,
+    labor,
     village,
     wilds,
     meadow,
@@ -22,6 +23,9 @@ export async function loadArt(count = 2) {
     dominion,
     veterans,
     houses,
+    heroes,
+    champion,
+    creatures,
     works,
     remnants,
     assault,
@@ -29,6 +33,7 @@ export async function loadArt(count = 2) {
   ] = await Promise.all(
     [
       'army',
+      'labor',
       'village',
       'wilds',
       'meadow',
@@ -42,6 +47,9 @@ export async function loadArt(count = 2) {
       'dominion',
       'veterans',
       'houses',
+      'heroes',
+      'champion',
+      'creatures',
       'works',
       'remnants',
       'assault',
@@ -79,6 +87,7 @@ export async function loadArt(count = 2) {
   }
   return {
     army: banners(army),
+    labor: banners(labor),
     village: banners(village),
     guilds: banners(guilds),
     strongholds: banners(strongholds),
@@ -88,6 +97,9 @@ export async function loadArt(count = 2) {
     dominion: banners(dominion),
     veterans: banners(veterans),
     houses: banners(houses),
+    heroes: banners(heroes),
+    champion: banners(champion),
+    creatures: [creatures],
     works: banners(works),
     assault: banners(assault),
     masonry: banners(masonry),
