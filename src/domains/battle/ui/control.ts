@@ -66,7 +66,7 @@ export class Control {
   over = false
   mouse = false
   groups = new Map<string, number[]>()
-  drag?: { x: number; y: number; pan: boolean; touch: boolean; shift: boolean; at: Point }
+  drag?: { x: number; y: number; pan: boolean; touch: boolean; shift: boolean; at: Point; hit?: Target }
   lastAlert = 0
   lastClash = 0
   attackSite?: Point
@@ -145,7 +145,7 @@ export class Control {
       d = this.drag,
       v = this.view
     if (!f || !s) return
-    if (d && !d.pan && Math.hypot(s.x - d.x, s.y - d.y) > 5) {
+    if (d && !d.pan && Math.hypot(s.x - d.x, s.y - d.y) > 8) {
       if (v.placing === 'wall') v.wallStart = d.at
       else if (d.touch) d.pan = true
       else if (!v.placing && !v.march && !v.mapAction) v.box = d.at
@@ -155,11 +155,14 @@ export class Control {
       f.pan(f.center.x + d.at.x - at.x, f.center.y + d.at.y - at.y)
     }
     v.cursor = f.point(s.x, s.y)
-    const hit = this.over ? f.pick(v.cursor) : undefined
-    v.hover = hit?.id
+    const hit = this.over ? f.pick(v.cursor, this.foe) : undefined
     v.hint = this.over && this.mouse && !d ? this.hint(hit) : undefined
+    v.hover = (v.hint === 'Attack' || !this.over ? hit : f.pick(v.cursor, this.own))?.id
     if (this.over) this.previewRally(v.cursor)
   }
+  // A left click looks for your own troops first, and an order looks for enemy troops first.
+  own = (p: Target) => 'side' in p && p.side === this.side && isTroop(p.kind)
+  foe = (p: Target) => 'side' in p && isTroop(p.kind) && !allied(this.b, p.side, this.side)
   previewRally(at: Point) {
     if (this.view.mapAction === 'rally') this.view.preview = at
   }
@@ -458,7 +461,7 @@ export class Control {
     }
     const v = this.view,
       ids = v.selected
-    const hit = ground ? undefined : this.field?.pick(at)
+    const hit = ground ? undefined : this.field?.pick(at, this.foe)
     if (v.placing) {
       if (
         !this.send({
@@ -532,6 +535,8 @@ export class Control {
     }
     this.drag = {
       at,
+      // A unit can walk away before the release, so remember what was pressed.
+      hit: this.field.pick(at, this.own),
       x: e.clientX,
       y: e.clientY,
       pan: e.button === 1 || e.altKey,
@@ -548,7 +553,7 @@ export class Control {
     if (!d || d.pan || !f) return
     // A click means the point that was pressed, also when the camera moved before the release.
     const at = v.box || v.wallStart ? v.cursor : d.at
-    const hit = f.pick(at)
+    const hit = v.box ? undefined : d.hit
     const own = hit && 'side' in hit && hit.side === this.side
     const useTap = d.touch && this.selection.some((p) => p.side === this.side && isTroop(p.kind))
     if (v.mapAction || v.placing || v.march || (useTap && (!own || ('progress' in hit && hit.progress < 1)))) {
@@ -560,6 +565,8 @@ export class Control {
     if (v.box) {
       const a = v.box
       items = this.mine.filter((p) => isTroop(p.kind) && f.inBox(p, a, at))
+      // A box around nothing is mostly a missed drag, so keep the present selection.
+      if (!items.length) items = this.selection
     } else if (hit) items = [hit]
     if (d.shift && !items.length) {
       v.box = undefined

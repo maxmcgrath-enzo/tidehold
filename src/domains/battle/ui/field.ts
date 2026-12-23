@@ -203,7 +203,8 @@ export class Field {
   inBox(p: Target, a: Point, z: Point) {
     return touches(p, this.drawn(p), a, z)
   }
-  pick(at: Point) {
+  // A preferred target wins over everything else below the mouse, such as a tree or a building behind it.
+  pick(at: Point, prefer: (p: Target) => boolean) {
     let hit: Target | undefined,
       score = Infinity
     for (const p of this.things) {
@@ -213,9 +214,10 @@ export class Field {
       const dx = (x - at.x) / (r * 0.42),
         dy = ((y - at.y) * tilt + (logs ? 26 : base(p)) - r * 0.43) / (r * 0.51)
       const s = (dx * dx + dy * dy) * ('kind' in p && isTroop(p.kind) ? 0.6 : 1)
-      if (s < 1.15 && s < score) {
+      const rank = s - (prefer(p) ? 2 : 0)
+      if (s < 1.15 && rank < score) {
         hit = p
-        score = s
+        score = rank
       }
     }
     return hit

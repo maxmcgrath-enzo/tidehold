@@ -37,7 +37,7 @@ import { command, price } from './orders'
 import { step } from './simulation'
 import { battleCommand } from './validate'
 import { glide, mourn, type Pose } from './ui/battleMotion'
-import { touches } from './ui/field'
+import { Field, touches } from './ui/field'
 
 const start = (map = 0) => createBattle({ map, difficulty: 'Duel' })
 const find = (b: Battle, kind: string, side = 0) => b.pieces.find((p) => p.side === side && p.kind === kind)!
@@ -1420,4 +1420,18 @@ test('a selection box takes a unit when it touches the body, not only the feet',
   assert.ok(!box(1030, 950, 1100, 1010))
   assert.ok(!box(950, 1020, 1050, 1100))
   assert.ok(!box(950, 850, 1050, 900))
+})
+
+test('a click on a unit selects it, also in front of a building', () => {
+  const b = start()
+  const hall = find(b, 'hall')
+  const p = spawn(b, 0, 'worker', { x: hall.x + 20, y: hall.y + 20 })
+  const field = Object.assign(Object.create(Field.prototype), {
+    things: [hall, p],
+    battle: b,
+    pos: new Map(),
+  }) as Field
+  const at = { x: p.x + 9, y: p.y - 40 }
+  assert.equal(field.pick(at, (q) => q === p)?.id, p.id)
+  assert.equal(field.pick({ x: hall.x - 40, y: hall.y - 60 }, (q) => q === p)?.id, hall.id)
 })
