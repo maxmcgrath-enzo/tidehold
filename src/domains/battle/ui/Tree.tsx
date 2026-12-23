@@ -3,6 +3,8 @@ import {
   buildings,
   ages,
   stats,
+  local,
+  offered,
   houses,
   advances,
   isTroop,
@@ -21,11 +23,11 @@ export function Tree({ house, faction }: { house: number; faction?: Faction }) {
   const [h, choose] = useState(house)
   const [focus, set] = useState<Focus>({ building: 'keep', item: houses[house].elite, age: 2 })
   const elite = houses[h].elite
-  const entries = (k: Building): Product[] =>
-    k === 'keep' ? [elite] : stats[k].products.filter((p) => p !== 'advance')
+  const look = { house: h, research: [] }
+  const entries = (k: Building) => offered(k, h).filter((p) => p !== 'advance')
   const { building: k, age } = focus
   const item = k === 'keep' && focus.item ? elite : focus.item
-  const s: Entry = item ? product(item, age) : stats[k]
+  const s: Entry = item ? product(item, age, h) : local(k, h)
   const unit = item ? (isTroop(item) ? stats[item] : undefined) : stats[k]
   const done = !!(item && !isTroop(item) && faction?.research.includes(item))
   const detail = item
@@ -75,19 +77,19 @@ export function Tree({ house, faction }: { house: number; faction?: Faction }) {
                         aria-pressed={building === k && !item && age === a}
                         onClick={() => set({ building, age: stats[building].age })}
                       >
-                        <Portrait kind={building} age={faction?.age} />
-                        {stats[building].name}
+                        <Portrait kind={building} age={faction?.age} f={look} />
+                        {local(building, h).name}
                       </button>
                       {row.map((p) => (
                         <button
                           key={p}
                           className={'technology ' + (!isTroop(p) && faction?.research.includes(p) ? 'known' : '')}
                           aria-pressed={p === item}
-                          title={product(p, a).name}
+                          title={product(p, a, h).name}
                           onClick={() => set({ building, item: p, age: a })}
                         >
                           {icon(p)}
-                          {product(p, a).name}
+                          {product(p, a, h).name}
                         </button>
                       ))}
                     </div>
@@ -98,14 +100,14 @@ export function Tree({ house, faction }: { house: number; faction?: Faction }) {
           </div>
         </div>
         <aside className="techDetail">
-          <div className="medallion">{item ? icon(item) : <Portrait kind={k} age={faction?.age} />}</div>
+          <div className="medallion">{item ? icon(item) : <Portrait kind={k} age={faction?.age} f={look} />}</div>
           <h3>{s.name}</h3>
           <b>
             {ages[age]} Age{done ? ' · Researched' : s.seconds ? ' · ' + s.seconds + 's' : ''}
           </b>
           <p>
             {detail}
-            {item && stats[k].name}
+            {item && local(k, h).name}
           </p>
           <p>{s.description}</p>
           {unit && (

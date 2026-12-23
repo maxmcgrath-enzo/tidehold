@@ -274,7 +274,6 @@ export function createBattle(options: Options): Battle {
       faction(options.house ?? 0),
       faction(options.rival ?? ((options.house ?? 0) + 1) % 3),
     ],
-    raid: 0,
     shrines: shrineSites({ options }),
   }
   for (const side of b.factions.keys()) {

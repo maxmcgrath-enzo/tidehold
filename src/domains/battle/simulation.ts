@@ -7,6 +7,7 @@ import {
   maxHp,
   monumentTicks,
   isMilitary,
+  isHealer,
   promotion,
   type Piece,
   type Point,
@@ -21,7 +22,7 @@ import {
 import { survey, scoutingGoal, dist, spawn, clamp, W, worldHeight, water } from './world'
 import { startTrade, routeIncome } from './orders'
 import { checkMission } from './missions'
-import { playComputer } from './strategy'
+import { playComputers } from './strategy'
 import { walk, blocked } from './movement'
 import { strike, resolveShots, inRange, finishStrike } from './combat'
 import { collect, harvest, deliver, construct, farm } from './economy'
@@ -35,7 +36,7 @@ function produce(b: Battle, p: Piece) {
   if (p.training + 1e-7 < product(k, f.age).seconds) return
   p.training = 0
   p.queue.shift()
-  report(b, p.side, p, product(k, f.age).name + (isTroop(k) ? ' trained' : ' complete'))
+  report(b, p.side, p, product(k, f.age, f.house).name + (isTroop(k) ? ' trained' : ' complete'))
   if (isTroop(k)) {
     const q = spawn(b, p.side, k, { x: p.x, y: clamp(p.y + stats[p.kind].radius + 25, 26, worldHeight(b) - 22) })
     if (k === 'cart' && !p.rally) startTrade(b, q, p)
@@ -99,8 +100,12 @@ function care(b: Battle, p: Piece) {
   if (!walk(b, p, ally, reach(b, p)) || p.cooldown) return
   p.facing = Math.sign(ally.x - p.x)
   p.cooldown = 1
+  const f = b.factions[p.side]
   ally.healed = b.tick
-  ally.hp = Math.min(maxHp(b, ally), ally.hp + (b.factions[p.side].research.includes('herbs') ? 24 : 12))
+  ally.hp = Math.min(
+    maxHp(b, ally),
+    ally.hp + (f.research.includes('herbs') ? 24 : 12) * (f.house === 6 ? 1.5 : 1),
+  )
 }
 function caravan(b: Battle, p: Piece) {
   const route = p.caravan!
@@ -204,7 +209,7 @@ function act(b: Battle, p: Piece) {
     return
   }
   if (order?.type === 'patrol') order.origin ??= { x: p.x, y: p.y }
-  if (p.kind === 'medic') return care(b, p)
+  if (isHealer(p.kind)) return care(b, p)
   let q: Piece | undefined
   if (order?.type === 'target') {
     if (order.id < 0) return harvest(b, p, order.id)
@@ -263,6 +268,20 @@ function separate(b: Battle) {
     }
   }
 }
+function houseCalls(b: Battle) {
+  for (const q of b.pieces) {
+    const f = b.factions[q.side]
+    if (q.kind !== 'house' || q.progress < 1 || f.house !== 6) continue
+    const remote = f.research.includes('telehealth')
+    for (const p of b.pieces) {
+      if (!isTroop(p.kind) || p.healed === b.tick || !allied(b, p.side, q.side)) continue
+      const cap = maxHp(b, p)
+      if (p.hp <= 0 || p.hp >= cap || dist(p, q) > (remote ? 340 : 170)) continue
+      p.hp = Math.min(cap, p.hp + (remote ? 5 : 3))
+      p.healed = b.tick
+    }
+  }
+}
 function controlShrines(b: Battle) {
   for (const s of b.shrines ?? []) {
     if (b.options.players) {
@@ -309,7 +328,8 @@ export function step(b: Battle, count = 1) {
       )
     resolveShots(b)
     if (b.winner !== undefined) break
-    if (b.options.difficulty !== 'Duel' && b.tick % 30 === 0) playComputer(b)
+    if (b.tick % 30 === 0) playComputers(b)
+    if (b.tick % 10 === 0) houseCalls(b)
     for (const p of b.pieces) {
       if (p.progress < 1 || p.hp <= 0) continue
       if (!isTroop(p.kind)) produce(b, p)

@@ -36,6 +36,8 @@ import {
   resources,
   stats,
   product,
+  local,
+  houses,
   ages,
   isTroop,
   damage,
@@ -78,7 +80,8 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
   const { b, side, view: v } = c
   const list = c.selection,
     p = list[0],
-    age = b.factions[side].age
+    { age, house } = b.factions[side]
+  const short = (k: Kind) => houses[house].names?.[k] ?? labels[k] ?? stats[k].name
   const node = deposits(b)[-v.selected[0] - 1]
   if (!p) {
     if (node && remaining(b, node)) return <Supplies c={c} node={node} />
@@ -197,7 +200,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               {p.queue.map((k, i) => (
                 <button
                   key={i}
-                  title={'Cancel ' + product(k, age).name}
+                  title={'Cancel ' + product(k, age, house).name}
                   onClick={() => c.send({ type: 'cancel', id: p.id, index: i })}
                 >
                   {icon(k, b.factions[side])}
@@ -276,12 +279,12 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
             )}
             {builder &&
               groups[c.category].items.map((k) => (
-                <Action key={k} onClick={() => build(k)} label={labels[k] ?? stats[k].name} s={stats[k]} age={age}>
-                  <Portrait kind={k} />
+                <Action key={k} onClick={() => build(k)} label={short(k)} s={local(k, house)} age={age}>
+                  <Portrait kind={k} f={b.factions[side]} />
                 </Action>
               ))}
             {available(b, p).map((k) => {
-              const item = product(k, age)
+              const item = product(k, age, house)
               return (
                 <Action
                   key={k}
@@ -297,7 +300,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                           : k === 'armor'
                             ? 'Armor'
                             : isTroop(k)
-                              ? (labels[k] ?? item.name)
+                              ? short(k)
                               : item.name.split(' ')[0]
                   }
                   onClick={(e) => c.train(k, e.shiftKey)}

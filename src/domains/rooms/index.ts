@@ -2,6 +2,8 @@ import { z } from 'zod'
 import {
   createBattle,
   starts,
+  houses,
+  levels,
   step,
   stepMs,
   command,
@@ -18,7 +20,7 @@ const name = z
   .max(18)
   .regex(/^[\p{L}\p{N} ._'-]+$/u)
 const request = z.object({
-  action: z.enum(['list', 'create', 'join', 'configure', 'ready', 'kick', 'start', 'sync', 'leave']),
+  action: z.enum(['list', 'create', 'join', 'configure', 'ready', 'kick', 'recruit', 'start', 'sync', 'leave']),
   token: z.string().uuid(),
   code: z
     .string()
@@ -26,7 +28,13 @@ const request = z.object({
     .optional(),
   start: z.enum(starts).optional(),
   name: name.optional(),
-  house: z.number().int().min(0).max(2).optional(),
+  house: z
+    .number()
+    .int()
+    .min(0)
+    .max(houses.length - 1)
+    .optional(),
+  computer: z.enum(levels).optional(),
   map: z.number().int().min(0).max(2).default(0),
   capacity: z.number().int().min(2).max(8).optional(),
   listed: z.boolean().default(false),
@@ -56,18 +64,26 @@ function newCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => alphabet[n % 32]).join('')
 }
-function addPlayer(state: State, input: Input, now: number) {
+function addPlayer(state: State, input: Partial<Input>, now: number) {
   const lobby = state.lobby!
   const i = lobby.members.length
   const count = (team: number) => lobby.members.filter((m) => m.team === team).length
   const team = lobby.teams ? (input.team ?? (count(1) <= count(2) ? 1 : 2)) : 0
-  const base = input.name ?? 'Commander ' + (i + 1)
+  const { computer } = input
+  const base = input.name ?? (computer ? 'Computer' : 'Commander ' + (i + 1))
   let name = base
   let n = 1
   while (lobby.members.some((m) => m.name.toLowerCase() === name.toLowerCase()))
     name = base.slice(0, 15) + ' ' + ++n
-  lobby.members.push({ id: crypto.randomUUID(), name, team, house: input.house ?? 0, ready: i === 0 })
-  state.seats.push({ token: input.token, seen: now })
+  lobby.members.push({
+    id: crypto.randomUUID(),
+    name,
+    team,
+    house: input.house ?? 0,
+    ready: !i || !!computer,
+    computer,
+  })
+  state.seats.push({ token: input.token ?? crypto.randomUUID(), seen: now })
 }
 function removePlayer(state: State, i: number) {
   state.seats.splice(i, 1)
@@ -83,7 +99,7 @@ function manage(state: State, input: Input, now: number) {
   let changed = false
   if (now - state.seats[0].seen > stale) return { error: 'The host left this room.' }
   for (let i = state.seats.length - 1; i > 0; i--)
-    if (now - state.seats[i].seen > stale) {
+    if (!members[i].computer && now - state.seats[i].seen > stale) {
       removePlayer(state, i)
       changed = true
     }
@@ -108,9 +124,20 @@ function manage(state: State, input: Input, now: number) {
     removePlayer(state, i)
     changed = true
   }
+  if (action === 'recruit') {
+    if (side !== 0) return { error: 'Only the host can add computers.' }
+    if (members.length >= lobby.capacity) return { error: 'Room is full.' }
+    const house = Math.floor(Math.random() * houses.length)
+    addPlayer(state, { computer: input.computer ?? 'Standard', team: input.team ?? 2, house }, now)
+    changed = true
+  }
   if (action === 'configure') {
-    if (input.team !== undefined && lobby.teams) member.team = input.team
-    if (input.house !== undefined) member.house = input.house
+    const target = input.member ? members.find((m) => m.id === input.member) : member
+    if (!target || (target !== member && (side !== 0 || !target.computer)))
+      return { error: 'Only the host can change computers.' }
+    if (input.team !== undefined && lobby.teams) target.team = input.team
+    if (input.house !== undefined) target.house = input.house
+    if (input.computer && target.computer) target.computer = input.computer
     if (side) member.ready = false
     changed = true
   }
@@ -123,7 +150,7 @@ function manage(state: State, input: Input, now: number) {
     if (members.length < 2 || members.every((m) => m.team && m.team === members[0].team))
       return { error: 'At least two opposing sides are needed.' }
     if (!members.every((m) => m.ready)) return { error: 'Wait for everyone to ready up.' }
-    const players = members.map(({ name, team, house }) => ({ name, team, house }))
+    const players = members.map(({ name, team, house, computer }) => ({ name, team, house, computer }))
     state.battle = createBattle({ players, map: lobby.map, start: lobby.start, difficulty: 'Duel' })
     state.last = members.map(() => 0)
     delete state.lobby

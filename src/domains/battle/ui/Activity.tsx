@@ -1,4 +1,4 @@
-import { allied, monumentTicks, product, stats } from '../catalog'
+import { allied, local, monumentTicks, product } from '../catalog'
 import { construction } from '../economy'
 import type { Control } from './control'
 import { MissionNote } from './Campaign'
@@ -7,13 +7,13 @@ import { icon, Portrait } from './Commands'
 export function Activity({ c }: { c: Control }) {
   const { b, side } = c
   const busy = c.mine.filter((p) => p.queue.length || p.progress < 1)
-  const age = b.factions[side].age
+  const { age, house } = b.factions[side]
   return (
     <>
       <div className="activity">
         {busy.slice(0, 7).map((p) => {
           const k = p.queue[0]
-          const s = k ? product(k, age) : stats[p.kind]
+          const s = k ? product(k, age, house) : local(p.kind, house)
           const fraction = k ? p.training / s.seconds : p.progress
           const site = k ? undefined : construction(b, p)
           const name =
@@ -36,7 +36,7 @@ export function Activity({ c }: { c: Control }) {
                 c.field?.pan(p.x, p.y)
               }}
             >
-              {k ? icon(k, b.factions[side]) : <Portrait kind={p.kind} />}
+              {k ? icon(k, b.factions[side]) : <Portrait kind={p.kind} f={b.factions[side]} />}
               {p.queue.length > 1 && <b>{p.queue.length}</b>}
               <span style={{ width: fraction * 100 + '%' }} />
             </button>
