@@ -33,7 +33,7 @@ import {
   type Deposit,
 } from '../world'
 import { drawRallies, miniRallies } from './rally'
-import { actor, impact } from './battleMotion'
+import { actor, falling, glide, impact, mourn, type Pose } from './battleMotion'
 import { Cutaway, resource, structure } from './worksites'
 import { capacity, preparation } from '../economy'
 import { blast, reload } from '../combat'
@@ -86,6 +86,10 @@ export class Field {
   dots: CanvasRenderingContext2D
   center: Point
   zoom = 1
+  // The zoom that the wheel asked for, and the world point that stays in place on the way there.
+  goal = 1
+  focus?: Point
+  lastTime = 0
   w = 0
   h = 0
   things: Target[] = []
@@ -94,7 +98,7 @@ export class Field {
   lastTick = -1
   side: Side
   art: Art
-  pos = new Map<number, Point & { tick: number }>()
+  pos = new Map<number, Pose>()
   sparks = Array.from({ length: 115 }, (_, i) => {
     const rng = random(i * 1723)
     return { y: rng(), x: rng() * 160 - 80 }
@@ -113,6 +117,7 @@ export class Field {
     this.zoom = clamp(innerWidth / 1320, 0.78, 1.25)
     if (b.options.start === 'Stronghold' || b.options.start === 'Imperial')
       this.zoom = Math.max(0.6, Math.min(this.zoom, innerHeight / 880))
+    this.goal = this.zoom
     this.ground = terrain(b, art)
     this.resize()
     this.dots.drawImage(this.ground, 0, 0, 360, H / 10)
@@ -145,6 +150,7 @@ export class Field {
     this.g.canvas.height = Math.round(this.h * dpr)
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0)
     this.scale(1)
+    this.approach(Infinity)
   }
   point(x: number, y: number) {
     return {
@@ -158,8 +164,14 @@ export class Field {
     this.center = { x: clamp(x, dx, W - dx), y: clamp(y, dy, this.height - dy) }
   }
   scale(amount: number, point?: Point) {
-    const prev = this.zoom
-    this.zoom = clamp(this.zoom * amount, Math.max(0.48, this.w / W, this.h / this.height / tilt), 2)
+    this.goal = clamp(this.goal * amount, Math.max(0.48, this.w / W, this.h / this.height / tilt), 2)
+    this.focus = point
+  }
+  approach(elapsed: number) {
+    const prev = this.zoom,
+      point = this.focus
+    const near = Math.abs(this.goal / prev - 1) < 0.001
+    this.zoom = near ? this.goal : prev * (this.goal / prev) ** (1 - Math.exp(-elapsed / 60))
     if (!point) this.pan(this.center.x, this.center.y)
     else
       this.pan(
@@ -226,12 +238,7 @@ export class Field {
       st = stats[p.kind],
       isUnit = isTroop(p.kind),
       r = st.radius
-    const loc = this.pos.get(p.id) ?? { x: p.x, y: p.y, tick }
-    // Glide at a constant speed to arrive a little after the next tick, at any frame rate.
-    const part = clamp((tick - loc.tick) / (b.tick + 1.2 - loc.tick), 0, 1)
-    loc.x += (p.x - loc.x) * part
-    loc.y += (p.y - loc.y) * part
-    loc.tick = tick
+    const loc = glide(this.pos.get(p.id), b, p, tick)
     this.pos.set(p.id, loc)
     const x = loc.x,
       y = loc.y * tilt,
@@ -281,12 +288,12 @@ export class Field {
     const z = p.kind === 'trebuchet' && p.deployed ? 146 : st.size
     g.save()
     g.translate(x, y + base(p))
-    if (isUnit) actor(g, b, p, this.art, z, tick)
+    if (isUnit) actor(g, b, p, this.art, z, tick, loc)
     else if (p.kind === 'farm') structure(g, b, p, this.art, z, tick)
     else
       this.cutaway.draw(g, x, y + base(p), z, this.nearby, (ctx) => {
         ctx.save()
-        structure(ctx, b, p, this.art, z, tick)
+        structure(ctx, b, p.progress < 1 ? { ...p, progress: loc.progress } : p, this.art, z, tick)
         ctx.restore()
       })
     g.restore()
@@ -322,7 +329,7 @@ export class Field {
     }
     if (p.healed && b.tick - p.healed < 9) {
       g.fillStyle = '#adff95'
-      const top = y - z - 12 - (b.tick - p.healed) * 2
+      const top = y - z - 12 - (tick - p.healed) * 2
       g.fillRect(x - 2, top - 6, 4, 12)
       g.fillRect(x - 6, top - 2, 12, 4)
     }
@@ -341,7 +348,7 @@ export class Field {
       g.fillStyle = '#151a1e'
       g.fillRect(x - width / 2 - 1, top - 1, width + 2, 6)
       g.fillStyle = p.progress < 1 ? '#ebba59' : color
-      g.fillRect(x - width / 2, top, width * (p.progress < 1 ? p.progress : p.hp / cap), 4)
+      g.fillRect(x - width / 2, top, width * (p.progress < 1 ? loc.progress : clamp(loc.hp / cap, 0, 1)), 4)
     }
     if (sel && friendly && p.order?.type === 'bombard') crosshair(g, p.order.to, blast(p.kind))
     if ((sel || hover || charging(p)) && (p.windup || p.cargo || charging(p) || (p.cooldown > 0 && p.fired))) {
@@ -362,7 +369,12 @@ export class Field {
   draw(b: Battle, v: View, time: number, fraction: number) {
     const H = this.height
     const tick = b.tick + fraction
-    if (this.lastTick !== b.tick || this.battle !== b) this.refresh(b)
+    if (this.lastTick !== b.tick || this.battle !== b) {
+      this.refresh(b)
+      mourn(b, this.pos)
+    }
+    if (this.zoom !== this.goal) this.approach(time - this.lastTime)
+    this.lastTime = time
     const g = this.g
     const start = this.point(0, 0),
       end = this.point(this.w, this.h)
@@ -370,7 +382,7 @@ export class Field {
     g.scale(this.zoom, this.zoom)
     g.translate(-start.x, -start.y * tilt)
     g.drawImage(this.ground, 0, 0)
-    remains(g, b, this.side, this.art)
+    remains(g, b, this.side, this.art, tick)
     for (const s of this.sparks) {
       const y = (s.y * H + time * 0.016) % H
       g.fillStyle = 'rgba(199,249,255,' + (0.32 + 0.27 * Math.sin(y / 17)) + ')'
@@ -396,7 +408,9 @@ export class Field {
       g.fillText(s.contested ? 'Contested' : owner === undefined ? 'River shrine' : '+2 gold/s', x, y - 119)
       g.shadowBlur = 0
     }
+    const fallen = [...this.pos.values()].filter((q) => q.fell !== undefined).sort((a, z) => a.y - z.y)
     for (const p of this.things) {
+      while (fallen[0]?.y < p.y) falling(g, b, fallen.shift()!, this.art, tick)
       if (p.x < start.x - 180 || p.x > end.x + 180 || p.y < start.y - 130 || p.y > end.y + 360) continue
       if ('kind' in p) {
         const past = this.memory.get(p.id)
@@ -423,6 +437,7 @@ export class Field {
         } else resource(g, b, p, this.art, tick)
       }
     }
+    for (const q of fallen) falling(g, b, q, this.art, tick)
     effects(g, b, this.side, fraction)
     g.drawImage(this.fog.canvas, 0, 0, W, H * tilt)
     const flags = drawRallies(g, b, this.side, v, this.zoom, time)
