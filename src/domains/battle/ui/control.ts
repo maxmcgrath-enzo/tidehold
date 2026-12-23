@@ -559,9 +559,7 @@ export class Control {
     let items: { id: number }[] = []
     if (v.box) {
       const a = v.box
-      items = this.mine.filter(
-        (p) => isTroop(p.kind) && (p.x - at.x) * (p.x - a.x) <= 0 && (p.y - at.y) * (p.y - a.y) <= 0,
-      )
+      items = this.mine.filter((p) => isTroop(p.kind) && f.inBox(p, a, at))
     } else if (hit) items = [hit]
     if (d.shift && !items.length) {
       v.box = undefined

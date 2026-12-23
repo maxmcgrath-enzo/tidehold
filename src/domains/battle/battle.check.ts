@@ -37,6 +37,7 @@ import { command, price } from './orders'
 import { step } from './simulation'
 import { battleCommand } from './validate'
 import { glide, mourn, type Pose } from './ui/battleMotion'
+import { touches } from './ui/field'
 
 const start = (map = 0) => createBattle({ map, difficulty: 'Duel' })
 const find = (b: Battle, kind: string, side = 0) => b.pieces.find((p) => p.side === side && p.kind === kind)!
@@ -1408,4 +1409,15 @@ test('an order during a windup starts on the next tick', () => {
   command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: { x: 300, y: 500 } } })
   step(b)
   assert.ok(p.x < 500)
+})
+
+test('a selection box takes a unit when it touches the body, not only the feet', () => {
+  const p = spawn(start(), 0, 'sword', { x: 1000, y: 1000 })
+  const box = (left: number, top: number, right: number, bottom: number) =>
+    touches(p, p, { x: right, y: bottom }, { x: left, y: top })
+  assert.ok(box(950, 940, 1050, 975))
+  assert.ok(box(1008, 950, 1100, 1010))
+  assert.ok(!box(1030, 950, 1100, 1010))
+  assert.ok(!box(950, 1020, 1050, 1100))
+  assert.ok(!box(950, 850, 1050, 900))
 })

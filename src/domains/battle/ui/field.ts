@@ -60,6 +60,17 @@ export type View = {
 export function size(p: Target) {
   return 'kind' in p ? stats[p.kind].size : p.size
 }
+// True if a selection box from a to z touches the body of a unit that stands at the given point.
+export function touches(p: Target, at: Point, a: Point, z: Point) {
+  const r = size(p),
+    feet = at.y * tilt + base(p)
+  return (
+    at.x + r * 0.25 >= Math.min(a.x, z.x) &&
+    at.x - r * 0.25 <= Math.max(a.x, z.x) &&
+    feet >= Math.min(a.y, z.y) * tilt &&
+    feet - r * 0.8 <= Math.max(a.y, z.y) * tilt
+  )
+}
 function base(p: Target) {
   return 'kind' in p && !isTroop(p.kind)
     ? stats[p.kind].radius * 0.59
@@ -184,14 +195,23 @@ export class Field {
         point.y + ((this.center.y - point.y) * prev) / this.zoom,
       )
   }
+  // Where the player sees a piece, which is a little behind its position in the match.
+  drawn(p: Target): Point {
+    const at = this.pos.get(p.id)
+    return at && Math.hypot(at.x - p.x, at.y - p.y) < 60 ? at : p
+  }
+  inBox(p: Target, a: Point, z: Point) {
+    return touches(p, this.drawn(p), a, z)
+  }
   pick(at: Point) {
     let hit: Target | undefined,
       score = Infinity
     for (const p of this.things) {
       const logs = 'key' in p && p.key === 'wood' && this.battle && !preparation(this.battle, p)
       const r = logs ? 66 : size(p)
-      const dx = (p.x - at.x) / (r * 0.42),
-        dy = ((p.y - at.y) * tilt + (logs ? 26 : base(p)) - r * 0.43) / (r * 0.51)
+      const { x, y } = this.drawn(p)
+      const dx = (x - at.x) / (r * 0.42),
+        dy = ((y - at.y) * tilt + (logs ? 26 : base(p)) - r * 0.43) / (r * 0.51)
       const s = (dx * dx + dy * dy) * ('kind' in p && isTroop(p.kind) ? 0.6 : 1)
       if (s < 1.15 && s < score) {
         hit = p
@@ -250,7 +270,8 @@ export class Field {
     this.pos.set(p.id, loc)
     const x = loc.x,
       y = loc.y * tilt,
-      sel = v.selected.includes(p.id),
+      boxed = v.box && isUnit && p.side === this.side && this.inBox(p, v.box, v.cursor),
+      sel = boxed || v.selected.includes(p.id),
       hover = v.hover === p.id
     const friendly = allied(b, p.side, this.side),
       color = banner(p.side)
