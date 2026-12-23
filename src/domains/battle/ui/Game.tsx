@@ -13,6 +13,7 @@ import {
   VolumeX,
   X,
   Play,
+  Flag,
   Music2,
 } from 'lucide-react'
 import { Campaign } from './Campaign'
@@ -24,7 +25,7 @@ import { createBattle } from '../world'
 import { Seal } from './Seal'
 import { Guide } from './Guide'
 import { Multiplayer } from './Multiplayer'
-import { AudioBus, online, saved, type Session } from './session'
+import { AudioBus, findMatch, forgetSeat, keptSeat, online, saved, started, type Session } from './session'
 import { Match } from './Match'
 
 type Panel = 'campaign' | 'tree' | 'solo' | 'multiplayer' | 'guide' | 'settings'
@@ -53,6 +54,7 @@ export function Game() {
   const [map, setMap] = useState(0)
   const [difficulty, level] = useState<Options['difficulty']>('Standard')
   const [resume, setResume] = useState(false)
+  const [rejoin, offer] = useState('')
   const [sound] = useState(() => new AudioBus())
   const [full, setFull] = useState(false)
   const [, refresh] = useState(0)
@@ -77,13 +79,22 @@ export function Game() {
       const invite = new URLSearchParams(location.search).get('room')
       setResume(!!localStorage.getItem(saved))
       const previous = sessionStorage.getItem(online)
-      if (invite) {
-        setCode(invite.slice(0, 6).toUpperCase())
-        open('multiplayer')
+      const room = invite?.slice(0, 6).toUpperCase()
+      const direct = !!room && keptSeat()?.code === room && (!previous || JSON.parse(previous).code !== room)
+      if (room) {
+        setCode(room)
         history.replaceState({}, '', location.pathname)
-      } else if (previous) {
-        open('multiplayer')
       }
+      if (!direct && (room || previous)) open('multiplayer')
+      if (direct || !previous)
+        findMatch().then(
+          (match) => {
+            if (!direct) offer(match ? 'Rejoin match' : '')
+            else if (match) play(match)
+            else open('multiplayer')
+          },
+          () => offer('Rejoin match'),
+        )
     })
     return () => {
       cancelAnimationFrame(init)
@@ -92,6 +103,25 @@ export function Game() {
       document.removeEventListener('fullscreenchange', onFull)
     }
   }, [sound])
+  useEffect(() => {
+    if (!session?.seat) return
+    const seat = JSON.stringify(session.seat)
+    const keep = () => localStorage.setItem(started, seat)
+    sessionStorage.setItem(online, seat)
+    keep()
+    window.addEventListener('pagehide', keep)
+    return () => window.removeEventListener('pagehide', keep)
+  }, [session])
+  async function returnToMatch() {
+    try {
+      const match = await findMatch()
+      setCode('')
+      offer('')
+      if (match) play(match)
+    } catch {
+      offer('Connection lost. Retry')
+    }
+  }
   function close() {
     open(undefined)
   }
@@ -136,6 +166,8 @@ export function Game() {
             play(undefined)
             setResume(!!localStorage.getItem(saved))
             sessionStorage.removeItem(online)
+            forgetSeat(session.seat)
+            if (session.seat) offer('')
           }}
         />
       ) : (
@@ -176,6 +208,12 @@ export function Game() {
               <i />
             </div>
             <div className="menu">
+              {rejoin && (
+                <MenuButton primary onClick={returnToMatch}>
+                  <Flag />
+                  {rejoin}
+                </MenuButton>
+              )}
               <MenuButton primary onClick={() => open('solo')}>
                 <Swords />
                 Single Player

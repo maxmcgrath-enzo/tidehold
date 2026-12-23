@@ -4,6 +4,8 @@ import {
   type Piece,
   type Point,
   type Building,
+  allied,
+  colors,
   stats,
   isTroop,
   resources,
@@ -75,7 +77,7 @@ export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building
   const { sites, error, cost } = plan(b, side, k, start ?? at, start ? at : undefined)
   const bad = error || resources.some((r) => (cost[r] ?? 0) > b.factions[side].stock[r])
   const st = stats[k]
-  const a = artFor(k)
+  const a = artFor(k, b.factions[side].age, b.factions[side])
   g.save()
   for (const pt of sites) {
     const y = pt.y * tilt
@@ -145,7 +147,7 @@ export function effects(g: Brush, b: Battle, side: Side, frac: number) {
     const t = Math.min(1, (b.tick + frac - s.start) / (s.end - s.start))
     const x = s.from.x + (s.to.x - s.from.x) * t
     const y = s.from.y + (s.to.y - s.from.y) * t
-    if (s.side !== side && !visible(b, side, { x, y })) continue
+    if (!allied(b, s.side, side) && !visible(b, side, { x, y })) continue
     const rock = blast(s.kind) > 0
     const rise = isTroop(s.kind) ? 34 : stats[s.kind].size * 0.58
     const arc = s.kind === 'gunner' ? 0 : Math.min(rock ? 150 : 48, dist(s.from, s.to) * (rock ? 0.38 : 0.15))
@@ -218,6 +220,25 @@ export function effects(g: Brush, b: Battle, side: Side, frac: number) {
           g.fillStyle = i % 2 ? '#8a7666' : '#85431e'
           g.fillRect(x, y - 35 * Math.sin(t * Math.PI), 7, 6)
         }
+      }
+      g.globalAlpha = 1
+    } else if (e.type === 'power' && visible(b, side, e)) {
+      const t = Math.min(1, age / 13)
+      const color = e.healing ? '#9dffb0' : colors[e.side]
+      g.globalAlpha = (1 - t) * 0.4
+      oval(g, e.x, e.y * tilt, e.size * Math.min(1, t * 2), color, tilt)
+      g.globalAlpha = 1 - t
+      oval(g, e.x, e.y * tilt, e.size * Math.min(1, t * 2), '#fff3c4', tilt, true)
+      for (let i = 0; i < 26; i++) {
+        const r = e.size * (0.2 + (i % 5) * 0.18) * Math.min(1, t * 2)
+        oval(
+          g,
+          e.x + r * Math.cos(i * 17),
+          (e.y + r * Math.sin(i * 17)) * tilt - 60 * t,
+          4 * (1 - t) + 1,
+          color,
+          1,
+        )
       }
       g.globalAlpha = 1
     } else if (e.type === 'impact' && age < 7 && visible(b, side, e)) {

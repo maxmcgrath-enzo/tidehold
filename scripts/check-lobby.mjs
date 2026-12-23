@@ -21,6 +21,20 @@ await send(1, 'join')
 await send(1, 'configure', { team: 1 })
 await send(1, 'ready', { ready: true })
 assert.match((await send(0, 'start')).error, /opposing/)
+await send(0, 'kick', { member: (await send(0, 'sync')).lobby.members[1].id })
+assert.ok((await send(1, 'recruit')).error)
+const [, robot] = (await send(0, 'recruit', { computer: 'Veteran' })).lobby.members
+assert.match((await send(0, 'recruit')).error, /full/)
+const tuned = await send(0, 'configure', { member: robot.id, house: 6, team: 3 })
+assert.deepEqual(
+  tuned.lobby.members.map((m) => [m.house, m.team, m.computer]),
+  [
+    [0, 1, undefined],
+    [6, 3, 'Veteran'],
+  ],
+)
+const solo = await send(0, 'start')
+assert.equal(solo.battle.options.players[1].computer, 'Veteran')
 await send(0, 'leave')
 code = (await send(0, 'create', { name: 'Captain', capacity: 8, listed: true, map: 2, start: 'Imperial' })).code
 assert.equal((await listed()).count, 1)
@@ -58,6 +72,18 @@ assert.ok(
   (await send(1, 'sync', { sequence: 2, orders: [{ type: 'train', kind: 'worker', id: ids[0] }] })).warnings
     .length,
 )
+const rejoined = await send(3, 'sync')
+assert.equal(rejoined.sequence, 1)
+const bell = [{ type: 'bell' }]
+const repeated = await send(3, 'sync', { sequence: rejoined.sequence, orders: bell })
+assert.ok(!repeated.battle.factions[rejoined.side].alarm)
+const resumed = await send(3, 'sync', { sequence: rejoined.sequence + 1, orders: bell })
+assert.equal(resumed.sequence, 2)
+assert.ok(resumed.battle.factions[rejoined.side].alarm)
+assert.match((await send(8, 'sync')).error, /already started/)
+const mixed = await send(2, 'sync', { sequence: 2, orders: [{ type: 'unknown' }, { type: 'bell' }] })
+assert.deepEqual(mixed.warnings, ['Order refused'])
+assert.ok(mixed.battle.factions[mixed.side].alarm)
 const check = await send(0, 'sync')
 assert.equal(check.battle.pieces.filter((p) => p.kind === 'hall' && p.queue.length === 1).length, 8)
 assert.equal((await send(4, 'leave')).battle.winner, undefined)
@@ -67,5 +93,5 @@ const victory = (await send(7, 'leave')).battle
 assert.equal(victory.winner, 0)
 assert.equal((await send(2, 'sync')).battle.winner, 0)
 console.log(
-  'Lobby discovery, private codes, host permissions, seat races, eight clients, readiness, teams, synchronized training, ownership and 4v4 victory passed.',
+  'Lobby discovery, private codes, host permissions, seat races, eight clients, readiness, teams, computers, synchronized training, rejoin, ownership and 4v4 victory passed.',
 )

@@ -6,17 +6,21 @@ import {
   type Battle,
   type Side,
   type Point,
+  type Piece,
   type Command,
   type Order,
   isTroop,
   isMilitary,
   canExplore,
   canGuard,
+  canEnter,
+  lodging,
+  isHealer,
   ages,
   formations,
   stepMs,
 } from '../catalog'
-import { home, dist } from '../world'
+import { home, clamp, dist, tilt } from '../world'
 import { artillery } from '../combat'
 import { command, available, canRally, gathersAtRally } from '../orders'
 import { step } from '../simulation'
@@ -32,15 +36,32 @@ export class Control {
   category = 0
   speed = 1
   paused = false
+  dialog = false
   field?: Field
   message = ''
   network = ''
-  pending: Command[] = []
+  // Orders that no request carries yet, with the tick on which this player saw them start.
+  pending: { order: Command; tick: number }[] = []
+  // Sends the pending orders now. Not set while a request is open.
+  flush?: () => void
+  // Online, this copy stops here if the server is silent.
+  limit = Infinity
+  // Milliseconds that the visible clock must still gain or lose.
+  drift = 0
+  // The server confirmed the result.
+  ended = false
   quit = false
   run = 0
   frame = 0
   timer = 0
   keys = new Set<string>()
+  // Direction of the screen edge under the mouse, or zero.
+  edge = { x: 0, y: 0 }
+  // Edge scroll ramps from 0 to 1, so a mouse that only crosses the edge does not jerk the camera.
+  ramp = 0
+  // The camera can move under a still mouse, so keep the screen position and derive the world one.
+  screen?: Point
+  over = false
   groups = new Map<string, number[]>()
   drag?: { x: number; y: number; pan: boolean; touch: boolean; shift: boolean; at: Point }
   lastAlert = 0
@@ -59,8 +80,9 @@ export class Control {
     this.view = { selected: [], cursor: home(this.side, this.b) }
     this.selectHome()
   }
-  pause(value: boolean) {
+  pause(value: boolean, dialog: boolean) {
     this.paused = value
+    this.dialog = dialog
     this.keys.clear()
   }
   setCategory(value: number) {
@@ -86,7 +108,57 @@ export class Control {
     this.speed = this.speed === 1 ? 1.5 : this.speed === 1.5 ? 2 : 1
     this.render()
   }
+  move(e: PointerEvent) {
+    const { clientX: x, clientY: y } = e
+    this.screen = { x, y }
+    this.over = e.target === this.field?.g.canvas
+    // The browser can lose the release of a button, for example when the window loses focus.
+    if (e.type === 'pointermove' && !e.buttons && this.drag) this.cancelDrag()
+    const side = (at: number, size: number) => (at <= 6 ? -1 : at >= size - 7 ? 1 : 0)
+    const outside = x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
+    const still =
+      e.pointerType !== 'mouse' ||
+      !document.hasFocus() ||
+      (e.buttons === 1 && !this.drag) ||
+      (outside && !e.buttons && !document.fullscreenElement)
+    this.edge = still ? { x: 0, y: 0 } : { x: side(x, innerWidth), y: side(y, innerHeight) }
+    this.track()
+  }
+  scroll(elapsed: number) {
+    const f = this.field!
+    const edge = this.drag?.pan ? { x: 0, y: 0 } : this.edge
+    this.ramp = edge.x || edge.y ? Math.min(1, this.ramp + elapsed / 150) : 0
+    const down = (a: string, b: string) => Number(this.keys.has(a) || this.keys.has(b))
+    const x = clamp(down('d', 'arrowright') - down('a', 'arrowleft') + edge.x * this.ramp, -1, 1),
+      y = clamp(down('s', 'arrowdown') - down('w', 'arrowup') + edge.y * this.ramp, -1, 1)
+    if (!x && !y) return
+    const d = (elapsed * 0.78) / f.zoom / Math.max(1, Math.hypot(x, y))
+    f.pan(f.center.x + d * x, f.center.y + (d * y) / tilt)
+  }
+  track() {
+    const f = this.field,
+      s = this.screen,
+      d = this.drag,
+      v = this.view
+    if (!f || !s) return
+    if (d && !d.pan && Math.hypot(s.x - d.x, s.y - d.y) > 5) {
+      if (v.placing === 'wall') v.wallStart = d.at
+      else if (d.touch) d.pan = true
+      else if (!v.placing && !v.march && !v.mapAction) v.box = d.at
+    }
+    if (d?.pan) {
+      const at = f.point(s.x, s.y)
+      f.pan(f.center.x + d.at.x - at.x, f.center.y + d.at.y - at.y)
+    }
+    v.cursor = f.point(s.x, s.y)
+    v.hover = this.over ? f.pick(v.cursor)?.id : undefined
+    if (this.over) this.previewRally(v.cursor)
+  }
+  previewRally(at: Point) {
+    if (this.view.mapAction === 'rally') this.view.preview = at
+  }
   clearHover() {
+    this.over = false
     this.view.hover = undefined
     this.view.preview = undefined
   }
@@ -99,7 +171,12 @@ export class Control {
     return this.b.pieces.filter((p) => !p.sheltered && p.side === this.side)
   }
   get selection() {
-    return this.b.pieces.filter((p) => this.view.selected.includes(p.id))
+    const { selected } = this.view
+    // Rivals come from the field, which shows a building in the fog as it was last seen.
+    const rivals = this.field?.things.filter((p) => 'side' in p && p.side !== this.side) as Piece[] | undefined
+    return [...this.b.pieces.filter((p) => p.side === this.side), ...(rivals ?? [])].filter((p) =>
+      selected.includes(p.id),
+    )
   }
   get idle() {
     return this.mine.filter((p) => p.kind === 'worker' && !p.order)
@@ -133,14 +210,15 @@ export class Control {
     const ids = this.groups.get(key)
     return ids ? this.mine.filter((p) => ids.includes(p.id)) : []
   }
-  recall(key: string) {
+  recall(key: string, add = false) {
     const group = this.group(key)
     if (!group.length) return
     const selected = this.view.selected
     if (group.length === selected.length && group.every((p) => selected.includes(p.id))) {
       this.field?.pan(group[0].x, group[0].y)
     }
-    this.choose(group)
+    const kept = add ? this.selection.filter((p) => p.side === this.side && !group.includes(p)) : []
+    this.choose([...kept, ...group])
     this.render()
   }
   aim(action: 'signal' | 'rally') {
@@ -188,7 +266,10 @@ export class Control {
       this.notify(error)
       return false
     }
-    if (this.session.seat) this.pending.push(c)
+    if (this.session.seat) {
+      this.pending.push({ order: c, tick: this.b.tick })
+      this.flush?.()
+    }
     this.render()
     return true
   }
@@ -201,18 +282,39 @@ export class Control {
     const seat = this.session.seat!
     let seq = this.session.sequence || 0
     let orders: Command[] = []
+    const wait = (ms: number) => {
+      window.clearTimeout(this.timer)
+      this.timer = window.setTimeout(poll, ms)
+    }
     const poll = async () => {
       if (this.quit) return
+      this.flush = undefined
       if (!orders.length && this.pending.length) {
-        orders = this.pending.splice(0, 20)
+        orders = this.pending.splice(0, 20).map((p) => p.order)
         seq++
       }
+      const sent = performance.now()
       try {
         const reply = await exchange('sync', seat, { orders, sequence: seq || undefined })
         if (this.quit) return
         orders = []
-        this.b = reply.battle
-        for (const c of this.pending) command(this.b, this.side, c)
+        seq = reply.sequence ?? seq
+        const b = reply.battle
+        const ended = b.winner !== undefined
+        // Run ahead of the server by one round trip. Then an order arrives there on the tick that shows it here.
+        this.drift = (b.tick - this.b.tick) * stepMs + Math.min(400, performance.now() - sent)
+        this.limit = b.tick + 20
+        // Bring the reply to the visible tick, so that nothing moves back.
+        // A tick is slow in a large match, so let the screen draw between two ticks.
+        for (let i = 0; ;) {
+          while (this.pending[i]?.tick <= b.tick) command(b, this.side, this.pending[i++].order)
+          if (b.tick >= this.b.tick || b.winner !== undefined) break
+          step(b)
+          await new Promise((r) => window.setTimeout(r))
+          if (this.quit) return
+        }
+        this.b = b
+        this.ended = ended
         if (reply.warnings?.length) this.notify(reply.warnings[0])
         this.network = ''
       } catch (e) {
@@ -225,8 +327,11 @@ export class Control {
         this.network = 'Reconnecting…'
       }
       this.render()
-      if (this.b.winner === undefined)
-        this.timer = window.setTimeout(poll, this.network ? 1200 : this.pending.length ? 15 : 240)
+      // Only the server decides the end. The local copy can be wrong.
+      if (this.ended) return
+      this.flush = () => wait(15)
+      // The round trip is part of the period, so a distant player sees the others move as often as a near one.
+      wait(this.network ? 1200 : this.pending.length ? 15 : Math.max(100, 240 - (performance.now() - sent)))
     }
     await poll()
   }
@@ -248,19 +353,16 @@ export class Control {
       const elapsed = Math.max(0, Math.min(300, time - last))
       last = time
       if (!this.paused && this.b.winner === undefined) {
-        acc += elapsed * this.speed
-        while (acc >= stepMs) {
+        const gain = clamp(this.drift / 2000, -0.2, 0.2) * elapsed
+        this.drift -= gain
+        acc += elapsed * this.speed + gain
+        while (acc >= stepMs && this.b.tick < this.limit) {
           step(this.b)
           acc -= stepMs
         }
-        if (this.keys.size) {
-          const down = (a: string, b: string) => Number(this.keys.has(a) || this.keys.has(b))
-          const d = (elapsed * 0.78) / f.zoom
-          f.pan(
-            f.center.x + d * (down('d', 'arrowright') - down('a', 'arrowleft')),
-            f.center.y + d * (down('s', 'arrowdown') - down('w', 'arrowup')) * 1.4,
-          )
-        }
+        // At the limit, hold the animation on the end of the tick.
+        acc = Math.min(acc, stepMs)
+        if (!this.dialog) this.scroll(elapsed)
         if (!this.session.seat && (this.b.tick - this.savedTick >= 50 || this.b.winner !== undefined)) this.save()
         if (this.b.factions[this.side].age > age) {
           age = this.b.factions[this.side].age
@@ -280,13 +382,11 @@ export class Control {
         }
       }
       if (this.view.selected.length && this.view.selected[0] > 0) {
-        this.view.selected = this.view.selected.filter((id) =>
-          this.b.pieces.some(
-            (p) => p.id === id && !p.sheltered && (p.side === this.side || f.things.some((t) => t.id === id)),
-          ),
-        )
+        const present = new Set(this.selection.filter((p) => !p.sheltered).map((p) => p.id))
+        this.view.selected = this.view.selected.filter((id) => present.has(id))
       }
       if (!this.view.selected.length && this.view.mapAction === 'rally') this.cancelMode()
+      this.track()
       if (!this.paused || time - refresh > 100) f.draw(this.b, this.view, time, acc / stepMs)
       if (this.b.tick > audibleTick && !this.paused) {
         audibleTick = this.b.tick
@@ -306,7 +406,7 @@ export class Control {
     window.clearTimeout(this.timer)
     window.clearTimeout(this.hide)
   }
-  act(at: Point, touch = false, ground = false, append = false) {
+  act(at: Point, touch = false, ground = false, append = false, alt = false) {
     if (this.view.mapAction === 'signal') {
       this.send({ type: 'signal', to: at })
       this.cancelMode()
@@ -332,7 +432,8 @@ export class Control {
       const selected = this.selection
       if (!selected.some((p) => p.side === this.side)) return
       const enemy = hit && 'side' in hit && !allied(this.b, hit.side, this.side)
-      const focusFire = enemy && selected.some((p) => stats[p.kind].power)
+      const recalled = enemy && this.field?.memory.get(hit.id)?.piece === hit
+      const focusFire = enemy && !recalled && selected.some((p) => stats[p.kind].power)
       if (selected.every(canRally) && (!focusFire || v.mapAction === 'rally')) {
         const node = hit && 'key' in hit && selected.every(gathersAtRally) ? hit : undefined
         const order: Order = node ? { type: 'target', id: node.id } : { type: 'move', to: at }
@@ -343,12 +444,25 @@ export class Control {
         }
         return
       }
+      const host =
+        hit && 'kind' in hit && hit.side === this.side && hit.progress === 1 && lodging[hit.kind] && !v.march
+          ? hit
+          : undefined
+      // Villagers repair buildings and soldiers guard rams, so these need Alt to go inside.
+      const plain = !!host && host.kind !== 'ram' && !selected.some((p) => p.kind === 'worker')
+      if (host && (alt || plain) && selected.some((p) => p !== host && canEnter(p, host))) {
+        if (!this.send({ type: 'garrison', ids, id: host.id, append })) return
+        if (!touch) this.sound.play('click')
+        v.ping = { x: host.x, y: host.y, start: performance.now(), hostile: false }
+        if (!append) this.cancelMode()
+        return
+      }
       const target =
         !v.march &&
         hit &&
         (('key' in hit && selected.some((p) => p.kind === 'worker')) ||
           ('side' in hit && hit.side !== this.side) ||
-          ('kind' in hit && isTroop(hit.kind) && selected.some((p) => p.kind === 'medic' || canGuard(p.kind))) ||
+          ('kind' in hit && isTroop(hit.kind) && selected.some((p) => isHealer(p.kind) || canGuard(p.kind))) ||
           (selected.some((p) => p.kind === 'worker') && 'kind' in hit && !isTroop(hit.kind)))
       if (
         !this.send({
@@ -356,7 +470,11 @@ export class Control {
           append,
           formation: formations[this.formation],
           ids,
-          order: target ? { type: 'target', id: hit.id } : { type: v.march ?? 'move', to: at },
+          order: recalled
+            ? { type: v.march ?? 'march', to: { x: hit.x, y: hit.y } }
+            : target
+              ? { type: 'target', id: hit.id }
+              : { type: v.march ?? 'move', to: at },
         })
       )
         return
@@ -372,10 +490,11 @@ export class Control {
   down(e: PointerEvent) {
     if (!this.field) return
     const at = this.field.point(e.clientX, e.clientY)
-    this.view.cursor = at
+    this.screen = { x: e.clientX, y: e.clientY }
+    this.over = true
     if (e.button === 2) {
       if (this.view.placing || this.view.march || this.view.mapAction) this.cancelMode()
-      else this.act(at, false, false, e.shiftKey)
+      else this.act(at, false, false, e.shiftKey, e.altKey)
       return
     }
     this.drag = {
@@ -387,29 +506,15 @@ export class Control {
       shift: e.shiftKey,
     }
   }
-  move(e: PointerEvent) {
-    const f = this.field
-    if (!f) return
-    const at = f.point(e.clientX, e.clientY)
-    this.view.cursor = at
-    const d = this.drag
-    if (d && (d.pan || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5)) {
-      if (!d.pan && this.view.placing === 'wall') this.view.wallStart = d.at
-      else if (d.pan || d.touch) {
-        d.pan = true
-        f.pan(f.center.x + d.at.x - at.x, f.center.y + d.at.y - at.y)
-      } else if (!this.view.placing && !this.view.mapAction) this.view.box = d.at
-    }
-    this.view.hover = f.pick(at)?.id
-    if (this.view.mapAction === 'rally') this.view.preview = at
-  }
   up(e: PointerEvent) {
+    this.move(e)
     const d = this.drag,
       v = this.view,
       f = this.field
     this.drag = undefined
     if (!d || d.pan || !f) return
-    const at = f.point(e.clientX, e.clientY)
+    // A click means the point that was pressed, also when the camera moved before the release.
+    const at = v.box || v.wallStart ? v.cursor : d.at
     const hit = f.pick(at)
     const own = hit && 'side' in hit && hit.side === this.side
     const useTap = d.touch && this.selection.some((p) => p.side === this.side && isTroop(p.kind))
@@ -425,7 +530,13 @@ export class Control {
         (p) => isTroop(p.kind) && (p.x - at.x) * (p.x - a.x) <= 0 && (p.y - at.y) * (p.y - a.y) <= 0,
       )
     } else if (hit) items = [hit]
-    if (
+    if (d.shift && !items.length) {
+      v.box = undefined
+      return
+    }
+    if (d.shift && !v.box && v.selected.length > 1 && v.selected.includes(items[0].id))
+      items = v.selected.filter((id) => id !== items[0].id).map((id) => ({ id }))
+    else if (
       d.shift &&
       items.length &&
       items.every((a) => this.mine.some((q) => q.id === a.id && isTroop(q.kind))) &&
@@ -437,23 +548,47 @@ export class Control {
     this.render()
   }
   double() {
-    const p = this.selection[0]
+    if (this.view.placing || this.view.march || this.view.mapAction) return
+    const p = this.selection.find((p) => p.id === this.view.hover)
     if (p && p.side === this.side && (isTroop(p.kind) || stats[p.kind].products.length || p.kind === 'keep'))
       this.choose(this.mine.filter((q) => q.kind === p.kind && dist(q, p) < 750 && q.progress === 1))
+  }
+  get hero() {
+    return this.b.pieces.find((p) => p.side === this.side && p.kind === 'hero' && !p.sheltered)
+  }
+  selectHero() {
+    const hero = this.hero
+    if (!hero) return this.notify('Call your hero at the Town Hall')
+    this.choose([hero])
+    this.field?.pan(hero.x, hero.y)
+  }
+  unleash() {
+    const hero = this.hero
+    if (hero && this.send({ type: 'power', id: hero.id })) this.sound.play('build')
   }
   key(e: KeyboardEvent) {
     const k = e.key.toLowerCase()
     if (k === 'escape') {
-      if (this.view.march || this.view.placing || this.view.mapAction) this.cancelMode()
-      else this.menu()
+      if (this.view.march || this.view.placing || this.view.mapAction || this.drag) {
+        this.cancelDrag()
+        this.cancelMode()
+      } else this.menu()
       return
     }
-    if (this.paused || this.b.winner !== undefined || (e.metaKey && !/^[1-9]$/.test(k))) return
+    // macOS sends no keyup for a key that is released while Cmd is down.
+    if (k === 'meta') this.keys.clear()
+    // Shift changes e.key of a digit, so read the physical key.
+    const group = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1],
+      modified = e.ctrlKey || e.metaKey
+    if (group && modified) e.preventDefault()
+    if (this.paused || this.dialog || this.b.winner !== undefined || (modified && !group)) return
     this.keys.add(k)
     if (e.repeat) return
     if (k === 'l' && this.b.options.players) this.aim('signal')
     if (k === 'b') this.send({ type: 'bell' })
     if (k === 'i') this.selectIdle()
+    if (k === 'v') this.unleash()
+    if (k === 'j') this.selectHero()
     if (k === 'h') this.selectHome()
     if (k === 'f') this.army()
     if (k === 'e' && this.selection.some((p) => canExplore(p.kind)))
@@ -477,16 +612,14 @@ export class Control {
       e.preventDefault()
       this.field?.pan(this.attackSite.x, this.attackSite.y)
     }
-    if (/^[1-9]$/.test(k)) {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault()
-        const ids = this.selection.filter((p) => p.side === this.side).map((p) => p.id)
-        if (ids.length) this.groups.set(k, ids)
-        else if (!this.view.selected.length) this.groups.delete(k)
-        else return
-        this.notify('Control group ' + k + (ids.length ? ' saved' : ' cleared'))
-      } else if (!e.repeat) this.recall(k)
-    }
+    if (group && modified) {
+      const ids = this.selection.filter((p) => p.side === this.side).map((p) => p.id)
+      const saved = e.shiftKey ? (this.groups.get(group) ?? []) : []
+      if (ids.length) this.groups.set(group, [...new Set([...saved, ...ids])])
+      else if (!this.view.selected.length && !e.shiftKey) this.groups.delete(group)
+      else return
+      this.notify('Control group ' + group + (ids.length ? ' saved' : ' cleared'))
+    } else if (group) this.recall(group, e.shiftKey)
     this.render()
   }
 }

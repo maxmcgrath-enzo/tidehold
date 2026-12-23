@@ -1,13 +1,15 @@
 import {
-  allied,
   eliminate,
   report,
   type Battle,
+  canEnter,
   canExplore,
+  lodging,
+  occupants,
   canGuard,
   type Good,
   type Order,
-  houses,
+  offered,
   type Piece,
   type Side,
   type Point,
@@ -19,9 +21,12 @@ import {
   stats,
   isTroop,
   population,
+  isHealer,
+  allied,
   product,
 } from './catalog'
 import { W, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
+import { unleash } from './combat'
 
 import { barrier } from './movement'
 import { accepts, depot, replant, salvage, workSites } from './economy'
@@ -51,12 +56,29 @@ function assign(p: Piece, order?: Order, append?: boolean) {
   p.resume = undefined
   if (p.delivery) p.returning = false
   p.delivery = undefined
-  p.holding = false
+  p.post = undefined
   p.scout = undefined
   p.caravan = undefined
   p.destination = undefined
   p.order = order
   p.next = undefined
+}
+// Put a unit on dry ground beside the building or ram that it leaves.
+export function release(b: Battle, p: Piece, host?: Piece) {
+  p.sheltered = false
+  p.inside = undefined
+  const { x, y } = host ?? p
+  const r = (host ? stats[host.kind].radius : 0) + 24 + (p.id % 2) * 22
+  for (let i = 0; i < 9; i++) {
+    const a = (p.id + i) * 0.7
+    const to = {
+      x: clamp(x + Math.cos(a) * r, 16, W - 16),
+      y: clamp(y + Math.sin(a) * r, 16, worldHeight(b) - 16),
+    }
+    if (water(to, b)) continue
+    Object.assign(p, to)
+    return
+  }
 }
 export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
   if (!barrier(k)) return to
@@ -110,16 +132,12 @@ export function gathersAtRally(p: Piece) {
 }
 export function available(b: Battle, p: Piece) {
   const f = b.factions[p.side]
-  if (p.kind === 'keep') return [houses[f.house].elite]
-  return stats[p.kind].products.filter(
-    (k) =>
-      isTroop(k) ||
-      !(
-        (k === 'advance' && f.age === ages.length - 1) ||
-        f.research.includes(k) ||
-        b.pieces.some((q) => q.side === p.side && q.queue.includes(k))
-      ),
-  )
+  if (isTroop(p.kind)) return []
+  return offered(p.kind, f.house).filter((k) => {
+    const queued = () => b.pieces.some((q) => q.side === p.side && q.queue.includes(k))
+    if (k === 'hero') return !queued() && !b.pieces.some((q) => q.side === p.side && q.kind === k)
+    return isTroop(k) || !((k === 'advance' && f.age === ages.length - 1) || f.research.includes(k) || queued())
+  })
 }
 export function startTrade(b: Battle, p: Piece, origin?: Piece) {
   const markets = finished(b, p.side).filter((q) => q.kind === 'market')
@@ -160,7 +178,8 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   }
   if (c.type === 'bell') {
     f.alarm = !f.alarm
-    if (!f.alarm) for (const p of b.pieces) if (p.side === side && p.sheltered) p.sheltered = false
+    if (!f.alarm)
+      for (const p of b.pieces) if (p.side === side && p.sheltered && p.kind === 'worker') release(b, p)
     return
   }
   if (c.type === 'trade') {
@@ -196,9 +215,20 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     p.queue.push(c.kind)
     return
   }
-  if ('id' in c) {
+  if ('id' in c && c.type !== 'garrison') {
     const p = b.pieces.find((p) => p.id === c.id && p.side === side)
     if (!p) return 'Select your own building'
+    if (c.type === 'unload') {
+      // Villagers stay inside until the town bell rings again.
+      const leaving = occupants(b, p).filter((q) => q.kind !== 'worker' || !f.alarm)
+      if (!leaving.length) return 'Nobody to unload'
+      for (const q of leaving) {
+        release(b, q, p)
+        if (p.rally) q.order = { type: 'move', to: p.rally }
+      }
+      return
+    }
+    if (c.type === 'power') return p.kind === 'hero' && !p.sheltered ? unleash(b, p) : 'Select your hero'
     if (c.type === 'gatehouse') {
       if (p.kind !== 'wall' || p.progress < 1) return 'Select a completed wall'
       const error = changeStock(b, side, {
@@ -229,7 +259,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     p.autoSeed = p.autoSeed === false
     return
   }
-  const selected = b.pieces.filter((p) => p.side === side && c.ids.includes(p.id))
+  const selected = b.pieces.filter((p) => p.side === side && !p.sheltered && c.ids.includes(p.id))
   if (!selected.length) return 'Select your forces'
   if (c.type === 'deliver') {
     const carriers = selected.filter((p) => p.kind === 'worker' && p.cargo && depot(b, p, p.cargo.key))
@@ -253,7 +283,15 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     }
     return
   }
-  if (c.type !== 'hold' && c.append && selected.some((p) => (p.next?.length ?? 0) >= 24)) return 'Order queue full'
+  if (c.type === 'stance') {
+    for (const p of selected)
+      if (isTroop(p.kind)) {
+        p.stance = c.stance === 'Aggressive' ? undefined : c.stance
+        p.post = undefined
+      }
+    return
+  }
+  if (c.append && selected.some((p) => (p.next?.length ?? 0) >= 24)) return 'Order queue full'
   if (f.alarm && selected.some((p) => p.kind === 'worker')) return 'Ring the town bell to resume work'
   if (c.type === 'build') {
     const builders = selected.filter((p) => p.kind === 'worker')
@@ -277,12 +315,16 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     }
     return
   }
-  if (c.type === 'hold') {
-    for (const p of selected)
-      if (isTroop(p.kind)) {
-        assign(p)
-        p.holding = true
-      }
+  if (c.type === 'garrison') {
+    const host = b.pieces.find((p) => p.side === side && p.id === c.id && p.progress === 1)
+    const room = host && lodging[host.kind]
+    if (!room) return 'Choose a hall, citadel, tower or ram'
+    const guests = selected.filter((p) => p !== host && canEnter(p, host))
+    if (!guests.length) return 'These units cannot enter'
+    const free = room - occupants(b, host).length
+    if (free <= 0) return 'No room inside'
+    guests.sort((p, q) => dist(p, host) - dist(q, host) || p.id - q.id)
+    for (const p of guests.slice(0, free)) assign(p, { type: 'target', id: host.id, enter: true }, c.append)
     return
   }
   const order = c.order
@@ -294,20 +336,21 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     return
   }
   const target = order?.type === 'target' ? b.pieces.find((p) => p.id === order.id) : undefined
+  const hostile = !!target && !allied(b, target.side, side)
   if (order?.type === 'target') {
     if (target?.sheltered) return 'Target sheltered'
     if (target && allied(b, side, target.side) && isTroop(target.kind)) {
-      const escorts = selected.filter((p) => p !== target && (canGuard(p.kind) || p.kind === 'medic'))
+      const escorts = selected.filter((p) => p !== target && (canGuard(p.kind) || isHealer(p.kind)))
       if (!escorts.length) return 'Select soldiers to guard or healers to assist'
       for (const p of escorts) assign(p, order, c.append)
       return
     }
     if (target && target.side !== side && allied(b, side, target.side)) return 'Allied building'
     if (!target && !deposits(b)[-order.id - 1]) return 'Target lost'
-    if (target && target.side !== side && !visible(b, side, target)) return 'Out of sight'
+    if (target && hostile && !visible(b, side, target)) return 'Out of sight'
     if (
       target &&
-      target.side !== side &&
+      hostile &&
       !selected.some((p) => isTroop(p.kind) || (p.progress === 1 && stats[p.kind].power && inRange(b, p, target)))
     )
       return 'No defense in range'
@@ -338,7 +381,6 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       }
       continue
     }
-    p.holding = false
     if (!order) {
       assign(p)
       continue
@@ -359,7 +401,11 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
         p.delivery = target.id
         continue
       }
-      if (p.kind === 'worker' || (p.kind !== 'medic' && p.kind !== 'cart' && target && target.side !== side))
+      if (
+        isHealer(p.kind)
+          ? target && !hostile && isTroop(target.kind)
+          : p.kind === 'worker' || (p.kind !== 'cart' && hostile)
+      )
         assign(p, order, c.append)
       continue
     }

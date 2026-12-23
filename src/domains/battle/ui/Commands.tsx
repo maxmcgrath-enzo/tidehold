@@ -14,6 +14,8 @@ import {
   Anvil,
   Crosshair,
   Axe,
+  NotebookPen,
+  HeartPulse,
 } from 'lucide-react'
 import {
   type Entry,
@@ -37,7 +39,8 @@ export function Sprite({ sheet, index }: { sheet: string; index: number }) {
     />
   )
 }
-export function Portrait({ kind, age = 0, f }: { kind: Kind; age?: number; f?: Faction }) {
+type Look = Pick<Faction, 'house' | 'research'> & { age?: number }
+export function Portrait({ kind, age = 0, f }: { kind: Kind; age?: number; f?: Look }) {
   return <Sprite {...artFor(kind, f?.age ?? age, f)} />
 }
 function Info({ s, age }: { s: Entry; age: number }) {
@@ -79,6 +82,8 @@ export function icon(k: Product, f?: Faction) {
       herbs: Leaf,
       plate: Anvil,
       steel: Swords,
+      scribe: NotebookPen,
+      telehealth: HeartPulse,
     } as Partial<Record<Product, typeof Swords>>
   )[k]
   return Icon ? <Icon /> : <ChevronsUp />
