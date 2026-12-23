@@ -32,13 +32,15 @@ function hoverRules() {
 let styled = false
 
 export const locked = () => !!document.pointerLockElement
-export function lockMouse(root: HTMLElement) {
-  if (locked() || !root.requestPointerLock) return
+export function lockMouse(root: HTMLElement, refused = () => {}) {
+  if (locked() || !matchMedia('(pointer: fine)').matches) return
+  if (!root.requestPointerLock) return refused()
   // Browsers refuse a new lock for about a second after Esc. The next click tries again.
-  void Promise.resolve(root.requestPointerLock()).catch(() => {})
+  void Promise.resolve(root.requestPointerLock()).catch(refused)
 }
 export function followMouse(root: HTMLElement, cursor: HTMLElement) {
-  const at = { x: 0, y: 0 }
+  // The center is safe when a match locks the mouse before it moves. A corner would scroll the map.
+  const at = { x: innerWidth / 2, y: innerHeight / 2 }
   let over: Element | undefined, pressed: Element | undefined
   let clicked = { time: 0, x: 0, y: 0 }
 

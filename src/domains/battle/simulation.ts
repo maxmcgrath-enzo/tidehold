@@ -12,6 +12,7 @@ import {
   type Battle,
   maxHp,
   monumentTicks,
+  plannedMinutes,
   isMilitary,
   lodging,
   occupants,
@@ -27,7 +28,7 @@ import {
   product,
   stepMs,
 } from './catalog'
-import { survey, scoutingGoal, dist, spawn, clamp, worldWidth, worldHeight, water } from './world'
+import { survey, scoutingGoal, home, dist, spawn, clamp, worldWidth, worldHeight, water } from './world'
 import { startTrade, routeIncome, release } from './orders'
 import { checkMission } from './missions'
 import { playComputers } from './strategy'
@@ -359,7 +360,7 @@ function houseCalls(b: Battle) {
       if (!isTroop(p.kind) || p.healed === b.tick || !allied(b, p.side, q.side)) continue
       const cap = maxHp(b, p)
       if (p.hp <= 0 || p.hp >= cap || dist(p, q) > (remote ? 340 : 170)) continue
-      p.hp = Math.min(cap, p.hp + (remote ? 5 : 3))
+      p.hp = Math.min(cap, p.hp + (remote ? 3 : 2))
       p.healed = b.tick
     }
   }
@@ -460,5 +461,7 @@ export function step(b: Battle, count = 1) {
     checkMission(b)
     separate(b)
     if (b.tick % 10 === 0) survey(b)
+    if (b.options.seed !== undefined && b.tick === plannedMinutes(b) * 600)
+      b.factions.forEach((_, side) => report(b, side, home(side, b), 'The long war weakens all Town Halls'))
   }
 }

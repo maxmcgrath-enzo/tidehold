@@ -1,4 +1,6 @@
 import {
+  sunspireReady,
+  progress,
   type Battle,
   type Building,
   type Product,
@@ -76,6 +78,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
         age === 3 &&
         !passive &&
         b.tick > 3400 &&
+        sunspireReady(b) &&
         !has('monument') &&
         stock.stone >= 550 &&
         stock.gold >= 600 &&
@@ -138,8 +141,11 @@ function playComputer(b: Battle, side: Side, level: Level) {
   // Use the strongest skill that is ready.
   if (hero)
     for (const skill of [2, 1, 0]) {
-      const { radius } = heroes[f.house].skills[skill]
+      const { radius, mend, harm, ward, inspire } = heroes[f.house].skills[skill]
       if (foes.filter((p) => !p.sheltered && dist(p, hero) < radius).length < 3) continue
+      // Do not waste a skill that heals before the army is hurt.
+      const hurt = army.filter((p) => dist(p, hero) < radius && p.hp < maxHp(b, p) * 0.8)
+      if (mend && !harm && !ward && !inspire && hurt.length < 3) continue
       if (!command(b, side, { type: 'power', id: hero.id, skill })) break
     }
   const threats = rival.filter((p) => !p.sheltered && dist(p, base) < 530)
@@ -184,9 +190,12 @@ function playComputer(b: Battle, side: Side, level: Level) {
         ? Math.floor(b.tick / 450) * 6
         : b.mission?.chapter === 1
           ? 5
-          : veteran || landmark
+          : landmark || (veteran && b.mission)
             ? army.length
-            : 1 + Math.floor(b.tick / 1320) * 3
+            : b.mission
+              ? 1 + Math.floor(b.tick / 1320) * 3
+              : // Raids grow with the planned length, so that one early battle does not decide the match.
+                Math.ceil(army.length * Math.min(1, 0.15 + progress(b) * 0.35))
     const wave = army
       .slice(landmark ? 0 : 2)
       .filter((p) => dist(p, base) < 950)

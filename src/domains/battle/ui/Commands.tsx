@@ -39,6 +39,11 @@ export function Sprite({ sheet, index }: { sheet: string; index: number }) {
     />
   )
 }
+// Painted icons: one column for each house with its three skills, then the items.
+export function Icon({ skill, house = 0, item }: { skill?: number; house?: number; item?: number }) {
+  const [x, y] = item === undefined ? [house, skill ?? 0] : [item % 7, 3 + Math.floor(item / 7)]
+  return <i className="icon" style={{ backgroundPosition: (x / 6) * 100 + '% ' + (y / 4) * 100 + '%' }} />
+}
 type Look = Pick<Faction, 'house' | 'research'> & { age?: number }
 export function Portrait({ kind, age = 0, f }: { kind: Kind; age?: number; f?: Look }) {
   return <Sprite {...artFor(kind, f?.age ?? age, f)} />

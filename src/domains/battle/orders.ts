@@ -1,4 +1,6 @@
 import {
+  plannedMinutes,
+  sunspireReady,
   eliminate,
   report,
   type Battle,
@@ -310,6 +312,8 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   if (c.type === 'build') {
     const builders = selected.filter((p) => p.kind === 'worker')
     if (!builders.length || c.kind === 'hall') return 'Select a villager'
+    if (c.kind === 'monument' && !sunspireReady(b))
+      return 'The Sunspire is available after ' + plannedMinutes(b) * 0.8 + ' minutes'
     if (c.kind === 'monument' && b.pieces.some((p) => p.side === side && p.kind === 'monument'))
       return 'Your Sunspire is already standing'
     const s = stats[c.kind]

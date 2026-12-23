@@ -6,11 +6,6 @@ import {
   Tent,
   Package,
   DoorOpen,
-  Sparkles,
-  Crown,
-  HeartPulse,
-  ShieldPlus,
-  Zap,
   Grid2X2,
   Grip,
   AlignJustify,
@@ -52,7 +47,6 @@ import {
   stats,
   product,
   local,
-  houses,
   ages,
   advances,
   isTroop,
@@ -62,7 +56,7 @@ import { deposits, remaining } from '../world'
 import { available, shortfall, price, routeIncome, canRally } from '../orders'
 import { artillery } from '../combat'
 import { salvage, seedCost, staffed } from '../economy'
-import { Portrait, Action, Sprite, icon } from './Commands'
+import { Portrait, Action, Icon, Sprite, icon } from './Commands'
 import { Status, Supplies } from './Status'
 import { buildingArt } from './effects'
 const groups = [
@@ -421,13 +415,12 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                     const { level, seconds, key } = training[i]
                     const wait = Math.ceil(((hero.rest?.[i] ?? 0) - b.tick) / 10)
                     const locked = heroLevel(b.factions[side]) < level
-                    const Icon = [Sparkles, skill.ward ? ShieldPlus : skill.mend ? HeartPulse : Zap, Crown][i]
                     return (
                       <Action
                         key={key}
                         age={age}
                         locked={locked}
-                        label={locked ? 'Level ' + level : wait > 0 ? 'Ready in ' + wait + 's' : skill.name}
+                        label={locked ? 'Level ' + level : skill.name}
                         s={{
                           name: `${skill.name} (${key})`,
                           cost: {},
@@ -437,7 +430,18 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                         }}
                         onClick={() => c.unleash(i)}
                       >
-                        <Icon />
+                        <Icon house={house} skill={i} />
+                        <kbd>{key}</kbd>
+                        {!locked && wait > 0 && (
+                          <em
+                            className="rest"
+                            style={{
+                              height: Math.min(1, (wait * 10) / recharge(b.factions[side], i)) * 100 + '%',
+                            }}
+                          >
+                            {wait}
+                          </em>
+                        )}
                       </Action>
                     )
                   })}

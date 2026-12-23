@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { campaign } from './missions'
 import {
+  plannedMinutes,
+  siegePace,
+  sunspireReady,
   allied,
   isTroop,
   starts,
@@ -568,6 +571,8 @@ test('healers restore allied health and siege engines hit groups without friendl
 
 test('shrines require military presence to capture and stop paying when contested', () => {
   const b = start()
+  // Only the shrine may pay gold in this test.
+  b.pieces = b.pieces.filter((p) => p.kind !== 'worker')
   const s = b.shrines![0]
   const { x, y } = s
   const w = spawn(b, 0, 'worker', { x, y })
@@ -690,7 +695,7 @@ test('a staffed farm improves output and Guild Halls expand worker production', 
   const before = f.stock.food
   command(b, 0, { type: 'order', ids: [p.id], order: { type: 'target', id: farm.id } })
   step(b, 150)
-  assert.ok(f.stock.food - before > 70)
+  assert.ok(f.stock.food - before > 50)
   assert.equal(population(b, 0).used, 2)
 })
 
@@ -1040,7 +1045,7 @@ test('Enzo homes heal allies only, and only Enzo can research telehealth', () =>
   )
   for (const p of [ally, foe, far]) p.hp = 10
   step(b, 10)
-  assert.deepEqual([ally.hp, foe.hp, far.hp], [13, 10, 10])
+  assert.deepEqual([ally.hp, foe.hp, far.hp], [12, 10, 10])
   for (const f of b.factions) Object.assign(f, { age: 2, stock: { food: 500, wood: 500, gold: 500, stone: 500 } })
   const clinics = [0, 1].map((side) => spawn(b, side, 'abbey', { x: 300 + side * 300, y: 1200 }))
   assert.equal(command(b, 0, { type: 'train', id: clinics[0].id, kind: 'telehealth' }), undefined)
@@ -1048,7 +1053,7 @@ test('Enzo homes heal allies only, and only Enzo can research telehealth', () =>
   step(b, 180)
   far.hp = 10
   step(b, 10)
-  assert.equal(far.hp, 15)
+  assert.equal(far.hp, 13)
 })
 
 test('troops garrison a tower, arm it, heal and leave by order or when it falls', () => {
@@ -1159,13 +1164,13 @@ test('a hero learns new skills at levels 3 and 5, and each skill rests on its ow
   const foe = spawn(b, 1, 'knight', { x: 1100, y: 1300 })
   const use = (skill: number) => command(b, 0, { type: 'power', id: hero.id, skill })
   assert.match(use(1)!, /level 3/)
+  const before = damage(b, foe, friend)
   b.factions[0].valor = 15
   const weak = spawn(b, 1, 'worker', { x: 1060, y: 1300 })
   weak.hp = 1
   assert.equal(use(0), undefined)
   assert.match(use(1)!, /level 3/)
   b.factions[0].valor = 16
-  const before = damage(b, foe, friend)
   assert.equal(use(1), undefined)
   assert.ok(damage(b, foe, friend) <= Math.ceil(before / 2))
   assert.match(use(2)!, /level 5/)
@@ -1177,6 +1182,40 @@ test('a hero learns new skills at levels 3 and 5, and each skill rests on its ow
     hero.rest!.map((t) => t - b.tick),
     [400, 600, 1200],
   )
+})
+
+test('a short hero effect does not cut a longer one', () => {
+  const b = start()
+  b.factions[0].house = 6
+  b.factions[0].valor = 55
+  const hero = spawn(b, 0, 'hero', { x: 1000, y: 1300 })
+  const friend = spawn(b, 0, 'sword', { x: 1040, y: 1300 })
+  assert.equal(command(b, 0, { type: 'power', id: hero.id, skill: 1 }), undefined)
+  const until = friend.warded!
+  assert.equal(command(b, 0, { type: 'power', id: hero.id, skill: 0 }), undefined)
+  assert.equal(friend.warded, until)
+})
+
+test('Town Halls resist early raids and weaken after the planned match length', () => {
+  let last = 0
+  for (const size of [2, 4, 8, 16]) {
+    const b = newMatch({
+      map: 0,
+      seed: 1,
+      difficulty: 'Duel',
+      players: multiplayer(Array(size).fill(0)).options.players,
+    })
+    const at = (part: number) => siegePace({ options: b.options, tick: plannedMinutes(b) * 600 * part })
+    assert.ok(plannedMinutes(b) > last)
+    last = plannedMinutes(b)
+    assert.deepEqual([at(0), at(1), at(3)], [0.1, 1, 4])
+    assert.deepEqual(
+      [0.79, 0.81].map((t) => sunspireReady({ options: b.options, tick: plannedMinutes(b) * 600 * t })),
+      [false, true],
+    )
+  }
+  // Campaign battles have no seed and keep their own pace.
+  assert.equal(siegePace({ options: campaign(0).options, tick: 90000 }), 1)
 })
 
 test('every map has mirrored camps on dry ground away from towns, and the campaign and duels have none', () => {

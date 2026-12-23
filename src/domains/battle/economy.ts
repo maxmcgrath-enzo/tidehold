@@ -118,7 +118,7 @@ export function gatherRate(f: Faction, d: Deposit) {
   const local = f.house === 0 || (d.key === 'wood' ? f.house === 3 : d.key !== 'food' && f.house === 5)
   return (
     bonus *
-    (local ? (f.house === 0 ? 1.15 : 1.25) : 1) *
+    (local ? (f.house === 0 ? 1.1 : 1.25) : 1) *
     (f.research.includes('scribe') ? 1.2 : 1) *
     (f.research.includes('tools') ? 6 : 4)
   )
@@ -209,7 +209,7 @@ export function staffed(b: Battle, q: Piece) {
 }
 export function farmRate(b: Battle, q: Piece) {
   const f = b.factions[q.side]
-  return (staffed(b, q) ? 7.5 : 1.6) * (f.research.includes('rotation') ? 1.5 : 1) * (f.house === 0 ? 1.35 : 1)
+  return (staffed(b, q) ? 7.5 : 1.6) * (f.research.includes('rotation') ? 1.5 : 1) * (f.house === 0 ? 1.2 : 1)
 }
 export function farm(b: Battle, q: Piece) {
   const f = b.factions[q.side]

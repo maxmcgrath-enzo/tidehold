@@ -30,16 +30,16 @@ export const ages = ['Founding', 'Guild', 'Crown', 'Imperial']
 export const maps = ['Kingsford', 'Amber Vale', 'Pinewatch'] as const
 export const starts = ['Frontier', 'Town', 'Stronghold', 'Imperial'] as const
 export const houses: { name: string; elite: Troop; bonus: string; names?: Partial<Record<Kind, string>> }[] = [
-  { name: 'Westmere', elite: 'warden', bonus: 'Farms yield 35% more food. Villagers gather 15% faster.' },
-  { name: 'Ironcliff', elite: 'breaker', bonus: 'Infantry deal 25% more damage. Towers deal 20% more.' },
+  { name: 'Westmere', elite: 'warden', bonus: 'Farms yield 20% more food. Villagers gather 10% faster.' },
+  { name: 'Ironcliff', elite: 'breaker', bonus: 'Infantry deal 20% more damage. Towers deal 20% more.' },
   { name: 'Stormbay', elite: 'rider', bonus: 'Knights ride 20% faster. Archers fire 20% more often.' },
   { name: 'Thornwood', elite: 'ranger', bonus: 'Archers gain 30 range. Villagers cut wood 25% faster.' },
-  { name: 'Highmoor', elite: 'lancer', bonus: 'Mounted troops deal 20% more damage.' },
+  { name: 'Highmoor', elite: 'lancer', bonus: 'Mounted troops deal 30% more damage.' },
   { name: 'Duskhaven', elite: 'sentinel', bonus: 'Siege deals 25% more damage. Mining is 25% faster.' },
   {
     name: 'Enzo',
     elite: 'nurse',
-    bonus: 'House calls: allies near your homes recover 3 health per second. Healers restore 50% more.',
+    bonus: 'House calls: allies near your homes recover 2 health per second. Healers restore 50% more.',
     names: {
       hall: 'Enzo Headquarters',
       house: 'Patient Home',
@@ -100,17 +100,18 @@ export const heroes: Hero[] = [
     skills: [
       {
         name: 'Royal Banner',
-        text: 'Nearby allies recover health and deal 30% more damage for 12 seconds.',
+        text: 'Nearby allies recover health, take half damage for 2 seconds and deal 30% more for 15 seconds.',
         radius: 220,
-        mend: 40,
-        inspire: 120,
+        mend: 90,
+        inspire: 150,
+        ward: 20,
       },
       { name: 'Shield Wall', text: 'Nearby allies take half damage for 8 seconds.', radius: 220, ward: 80 },
       {
         name: 'Crown Judgment',
         text: 'Damages and stuns nearby enemies. Allies deal 30% more damage for 15 seconds.',
         radius: 240,
-        harm: 80,
+        harm: 55,
         stun: 20,
         inspire: 150,
       },
@@ -121,37 +122,31 @@ export const heroes: Hero[] = [
     skills: [
       {
         name: 'Hammer Quake',
-        text: 'Damages nearby enemies and stuns troops for 3 seconds.',
+        text: 'Damages nearby enemies and stuns troops for 2.5 seconds.',
         radius: 150,
-        harm: 60,
-        stun: 30,
+        harm: 40,
+        stun: 25,
       },
-      {
-        name: 'Stone Skin',
-        text: 'Nearby allies recover some health and take half damage for 7 seconds.',
-        radius: 160,
-        mend: 25,
-        ward: 70,
-      },
+      { name: 'Stone Skin', text: 'Nearby allies take half damage for 6 seconds.', radius: 160, ward: 60 },
       {
         name: 'Avalanche',
-        text: 'Deals heavy damage in a wide area and stuns troops for 4 seconds.',
+        text: 'Damages enemies in a wide area and stuns troops for 3.5 seconds.',
         radius: 240,
-        harm: 110,
-        stun: 40,
+        harm: 75,
+        stun: 35,
       },
     ],
   },
   {
     name: 'Storm Admiral',
     skills: [
-      { name: 'Lightning Storm', text: 'Deals heavy damage to nearby enemies.', radius: 190, harm: 95 },
+      { name: 'Lightning Storm', text: 'Damages nearby enemies.', radius: 190, harm: 55 },
       { name: 'Sea Mist', text: 'Nearby allies take half damage for 8 seconds.', radius: 220, ward: 80 },
       {
         name: 'Hurricane',
-        text: 'Deals very heavy damage in a wide area and stuns troops for 2 seconds.',
+        text: 'Damages enemies in a very wide area and stuns troops for 2 seconds.',
         radius: 270,
-        harm: 125,
+        harm: 60,
         stun: 20,
       },
     ],
@@ -163,16 +158,22 @@ export const heroes: Hero[] = [
         name: 'Entangling Roots',
         text: 'Holds nearby enemy troops in place for 5 seconds.',
         radius: 210,
-        harm: 20,
+        harm: 25,
         stun: 50,
       },
-      { name: 'Forest Blessing', text: 'Restores health to nearby allies.', radius: 240, mend: 80 },
+      {
+        name: 'Forest Blessing',
+        text: 'Nearby allies recover health and take half damage for 4 seconds.',
+        radius: 240,
+        mend: 100,
+        ward: 40,
+      },
       {
         name: 'Wrath of the Woods',
-        text: 'Damages enemies in a wide area and holds troops in place for 6 seconds.',
+        text: 'Damages enemies in a wide area and holds troops in place for 3.5 seconds.',
         radius: 270,
-        harm: 80,
-        stun: 60,
+        harm: 35,
+        stun: 35,
       },
     ],
   },
@@ -183,22 +184,23 @@ export const heroes: Hero[] = [
         name: 'War Horn',
         text: 'Damages nearby enemies. Nearby allies deal 30% more damage for 8 seconds.',
         radius: 180,
-        harm: 45,
+        harm: 40,
         inspire: 80,
       },
       {
         name: 'Thunder Charge',
         text: 'Damages enemies close to the hero and stuns troops for 3 seconds.',
         radius: 130,
-        harm: 70,
+        harm: 55,
         stun: 30,
       },
       {
         name: 'Call of the Moor',
-        text: 'Allies in a wide area recover health and deal 30% more damage for 20 seconds.',
+        text: 'Allies in a wide area recover health, take half damage for 6 seconds and deal 30% more for 20 seconds.',
         radius: 320,
-        mend: 80,
+        mend: 120,
         inspire: 200,
+        ward: 60,
       },
     ],
   },
@@ -209,16 +211,16 @@ export const heroes: Hero[] = [
         name: 'Soul Harvest',
         text: 'Damages nearby enemies and heals nearby allies.',
         radius: 160,
-        harm: 60,
+        harm: 45,
         mend: 45,
       },
       { name: 'Dread', text: 'Nearby enemy troops cannot act for 4 seconds.', radius: 180, stun: 40 },
       {
         name: 'Night of Souls',
-        text: 'Deals heavy damage to enemies and heals allies in a wide area.',
+        text: 'Damages enemies and heals allies in a wide area.',
         radius: 250,
-        harm: 105,
-        mend: 90,
+        harm: 65,
+        mend: 100,
       },
     ],
   },
@@ -227,22 +229,25 @@ export const heroes: Hero[] = [
     skills: [
       {
         name: 'Visiting Hours',
-        text: 'Restores a large amount of health to allies in a wide area.',
+        text: 'Allies in a wide area recover a large amount of health and take half damage for 5 seconds.',
         radius: 300,
         mend: 130,
+        ward: 50,
       },
       {
         name: 'Protective Care',
-        text: 'Allies in a wide area take half damage for 10 seconds.',
+        text: 'Allies in a wide area take half damage for 12 seconds and deal 30% more damage for 8 seconds.',
         radius: 260,
-        ward: 100,
+        ward: 120,
+        inspire: 80,
       },
       {
         name: 'Full Recovery',
-        text: 'Restores almost all health to allies in a very wide area. They take half damage for 6 seconds.',
+        text: 'Restores almost all health to allies in a very wide area. They take half damage for 12 seconds and deal 30% more for 15 seconds.',
         radius: 380,
         mend: 300,
-        ward: 60,
+        ward: 120,
+        inspire: 150,
       },
     ],
   },
@@ -251,7 +256,7 @@ const ranks = [6, 16, 32, 55]
 export const heroLevel = (f: Pick<Faction, 'valor'>) => 1 + ranks.filter((n) => (f.valor ?? 0) >= n).length
 export const nextRank = (f: Pick<Faction, 'valor'>) => ranks.find((n) => (f.valor ?? 0) < n)
 export const powerScale = (f: Pick<Faction, 'valor' | 'items'>) =>
-  1 + 0.25 * (heroLevel(f) - 1) + bonus(f, 'might')
+  1 + 0.12 * (heroLevel(f) - 1) + bonus(f, 'might')
 export const recharge = (f: Pick<Faction, 'items'>, skill: number) =>
   Math.round((training[skill].seconds * 10) / (1 + bonus(f, 'haste')))
 type Boon = {
@@ -706,8 +711,8 @@ export const stats: Record<Kind, Stats> = {
   ),
   warden: unit(
     item('Crown Warden', { food: 80, gold: 45 }, 13, 2, 'Westmere heavy infantry. Cleaves nearby enemies.'),
-    185,
-    24,
+    165,
+    22,
     102,
     24,
     1.3,
@@ -741,7 +746,7 @@ export const stats: Record<Kind, Stats> = {
     60,
   ),
   lancer: unit(
-    item('Moor Lancer', { food: 95, gold: 65 }, 14, 2, 'Highmoor heavy cavalry. Rides down archers and siege.'),
+    item('Moor Lancer', { food: 85, gold: 60 }, 14, 2, 'Highmoor heavy cavalry. Rides down archers and siege.'),
     215,
     25,
     152,
@@ -911,7 +916,7 @@ export const tech = {
     { food: 120, gold: 150 },
     18,
     2,
-    'Enzo only. House calls reach twice as far and restore 5 health per second.',
+    'Enzo only. House calls reach twice as far and restore 3 health per second.',
   ),
   tools: item('Iron tools', { wood: 75, gold: 65 }, 12, 0, 'Villagers gather 50% faster.'),
 }
@@ -1210,6 +1215,22 @@ export const chargeDistance = 100
 export function charging(p: Pick<Piece, 'kind' | 'runUp'>) {
   return (p.kind === 'knight' || p.kind === 'scout') && (p.runUp ?? 0) >= chargeDistance
 }
+// The planned length of a match in minutes. More commanders need more time.
+export const plannedMinutes = (b: Pick<Battle, 'options'>) => {
+  const n = b.options.players?.length ?? 2
+  return n <= 2 ? 20 : n <= 4 ? 30 : n <= 8 ? 45 : 60
+}
+// The part of the planned length that is over. Battles without a seed have no plan.
+export const progress = (b: Pick<Battle, 'options' | 'tick'>) =>
+  b.options.seed === undefined ? 1 : b.tick / 600 / plannedMinutes(b)
+// The Sunspire wins a match alone, so it must wait for the last part of the planned length.
+export const sunspireReady = (b: Pick<Battle, 'options' | 'tick'>) => progress(b) >= 0.8
+// Town Halls resist early raids. After the planned length they weaken, so that every match ends.
+export function siegePace(b: Pick<Battle, 'options' | 'tick'>) {
+  const t = progress(b)
+  const early = 0.1
+  return t < 0.5 ? early : t < 1 ? early + (1 - early) * (2 * t - 1) : Math.min(4, 1 + (t - 1) * 6)
+}
 export function damage(
   b: Battle,
   p: Pick<Piece, 'side' | 'kind' | 'runUp'> &
@@ -1224,10 +1245,10 @@ export function damage(
   if (p.kind === 'ram' && f.research.includes('engines')) n *= 2
   if (f.research.includes('steel') && isTroop(p.kind) && p.kind !== 'worker') n += 4
   if (f.house === 1) {
-    if (p.kind === 'pike' || p.kind === 'sword') n *= 1.25
+    if (p.kind === 'pike' || p.kind === 'sword') n *= 1.2
     if (p.kind === 'tower') n *= 1.2
   }
-  if (f.house === 4 && mounted(p.kind)) n *= 1.2
+  if (f.house === 4 && mounted(p.kind)) n *= 1.3
   if (f.house === 5 && ['ram', 'catapult', 'trebuchet'].includes(p.kind)) n *= 1.25
   if (p.kind === 'hero') n += 6 * (heroLevel(f) - 1) + bonus(f, 'power')
   if (f.age === 3) n *= 1.3
@@ -1265,6 +1286,7 @@ export function damage(
     )
       n -= 5
     if ((t.warded ?? 0) > b.tick) n /= 2
+    if (t.kind === 'hall') n *= siegePace(b)
   }
   return Math.max(1, Math.round(n))
 }

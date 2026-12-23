@@ -84,6 +84,8 @@ export function unleash(b: Battle, p: Piece, skill = 0) {
   const scale = powerScale(f)
   p.rest = training.map((_, i) => (i === skill ? b.tick + recharge(f, i) : (p.rest?.[i] ?? 0)))
   trace(b, { ...position(p), tick: b.tick, type: 'power', size: radius, side: p.side, healing: !harm && !stun })
+  // A short effect must not cut a longer one that still runs.
+  const last = (until = 0, ticks: number) => Math.max(until, b.tick + ticks)
   for (const t of b.pieces) {
     if (t.hp <= 0 || t.sheltered || dist(p, t) > radius + stats[t.kind].radius) continue
     const troop = isTroop(t.kind)
@@ -93,11 +95,11 @@ export function unleash(b: Battle, p: Piece, skill = 0) {
         t.hp = Math.min(maxHp(b, t), t.hp + mend * scale)
         t.healed = b.tick
       }
-      if (inspire) t.inspired = b.tick + inspire
-      if (ward) t.warded = b.tick + ward
+      if (inspire) t.inspired = last(t.inspired, inspire)
+      if (ward) t.warded = last(t.warded, ward)
       continue
     }
-    if (stun && troop) t.stunned = b.tick + stun
+    if (stun && troop) t.stunned = last(t.stunned, stun)
     if (harm) hit(b, p.side, t, (harm * scale) / ((t.warded ?? 0) > b.tick ? 2 : 1))
     if (b.winner !== undefined) return
   }

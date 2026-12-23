@@ -81,8 +81,10 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
     c.pause(!online && (!!panel || manualPause), !!panel)
   }, [c, panel, manualPause, online])
   useEffect(() => followMouse(root.current!, pointer.current!), [])
+  const refused = () => c.notify('The browser did not hold the mouse · Click the map again or use full screen')
   useEffect(() => {
-    if (locked() && (panel || done || !grab)) document.exitPointerLock()
+    if (!panel && !done && grab) lockMouse(root.current!)
+    else if (locked()) document.exitPointerLock()
   }, [panel, done, grab])
   useEffect(() => {
     void c
@@ -168,7 +170,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         }}
         onPointerUp={(e) => {
           c.up(e.nativeEvent)
-          if (grab && e.pointerType === 'mouse' && !done) lockMouse(root.current!)
+          if (grab && e.pointerType === 'mouse' && !done) lockMouse(root.current!, refused)
         }}
         onPointerLeave={() => {
           c.clearHover()
@@ -244,9 +246,11 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
             aria-label="Keep the mouse in the game"
             aria-pressed={grab}
             onClick={() => {
-              localStorage.setItem('tidehold-mouse', grab ? 'free' : 'locked')
-              setGrab(!grab)
-              c.notify(grab ? 'Mouse is free' : 'Click the map to keep the mouse in the game')
+              const keep = !locked()
+              localStorage.setItem('tidehold-mouse', keep ? 'locked' : 'free')
+              setGrab(keep)
+              if (keep) lockMouse(root.current!, refused)
+              else c.notify('Mouse is free')
             }}
           >
             {grab ? <MousePointerClick /> : <MousePointer2 />}

@@ -21,6 +21,11 @@ export function Guide() {
               also win by defending a completed Sunspire for two minutes.
             </p>
             <p>
+              <b>Match length.</b> The planned length is 20 minutes for 2 commanders, 30 for 3–4, 45 for 5–8 and 60
+              for 9–16. Town Halls resist early attacks and weaken after the planned length. The Sunspire becomes
+              available after 80% of it.
+            </p>
+            <p>
               <b>Team games.</b> Choose the same team as your allies in Multiplayer. You share scouting, gates and
               shrine income. Use L and click the field or minimap to signal allies. Select a teammate in the
               standings to send 100 supplies. Click a battle report to jump to the action.

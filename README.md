@@ -4,6 +4,10 @@
 
 Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–16 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
 
+## Match length
+
+The planned length is 20 minutes for 2 commanders, 30 for 3–4, 45 for 5–8 and 60 for 9–16. Town Halls resist early attacks and weaken after the planned length, so that every match ends. The Sunspire becomes available after 80% of the planned length. Computer raids grow with the same plan. Campaign missions keep their own pace.
+
 ## What changed in 6.4
 
 - New Frontier and Town matches begin with 180 food, 220 wood, 40 gold and 160 stone. The Guild Age still costs 220 food and 60 gold. An idle Town Hall shows how much more to gather.
