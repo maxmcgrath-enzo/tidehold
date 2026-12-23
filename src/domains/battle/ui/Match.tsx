@@ -362,8 +362,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <canvas
           ref={mini}
           width="360"
-          // A map for many players is tall, so its minimap is also taller.
-          height={worldHeight(b) > 4800 ? 480 : 288}
+          // A tall map needs a taller minimap.
+          height={worldHeight(b) / worldWidth(b) >= 1.2 ? 480 : 288}
           aria-label="Minimap"
           onPointerDown={(e) => {
             if (!locked() && e.button !== 2 && !v.march && !v.mapAction)

@@ -67,6 +67,7 @@ export async function exchange(
     start?: Options['start']
     house?: number
     map?: number
+    size?: number
     orders?: Command[]
     sequence?: number
   } = {},

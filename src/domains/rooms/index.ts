@@ -3,6 +3,7 @@ import {
   createBattle,
   newMatch,
   starts,
+  sizes,
   houses,
   levels,
   step,
@@ -38,6 +39,12 @@ const request = z.object({
     .optional(),
   computer: z.enum(levels).optional(),
   map: z.number().int().min(0).max(2).default(0),
+  size: z
+    .number()
+    .int()
+    .min(0)
+    .max(sizes.length - 1)
+    .default(0),
   capacity: z.number().int().min(2).max(maxPlayers).optional(),
   listed: z.boolean().default(false),
   teams: z.boolean().default(true),
@@ -55,6 +62,8 @@ export type Lobby = {
   listed: boolean
   teams: boolean
   map: number
+  // Rooms from before the random land have no size.
+  size?: number
   start: (typeof starts)[number]
   members: (Commander & { id: string; ready: boolean })[]
 }
@@ -153,7 +162,7 @@ function manage(state: State, input: Input, now: number) {
       return { error: 'At least two opposing sides are needed.' }
     if (!members.every((m) => m.ready)) return { error: 'Wait for everyone to ready up.' }
     const players = members.map(({ name, team, house, computer }) => ({ name, team, house, computer }))
-    state.battle = newMatch({ players, map: lobby.map, start: lobby.start, difficulty: 'Duel' })
+    state.battle = newMatch({ players, map: lobby.map, size: lobby.size, start: lobby.start, difficulty: 'Duel' })
     state.last = members.map(() => 0)
     delete state.lobby
     changed = true
@@ -184,6 +193,7 @@ export async function playRoom(raw: unknown) {
         const lobby: Lobby = {
           code,
           map,
+          size: input.size,
           start: input.start ?? 'Frontier',
           capacity: input.capacity,
           listed: input.listed,

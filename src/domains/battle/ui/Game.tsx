@@ -51,6 +51,7 @@ export function Game() {
   const [house, choose] = useState(0)
   const [start, setStart] = useState<Options['start']>('Frontier')
   const [map, setMap] = useState(0)
+  const [size, setSize] = useState(0)
   const [difficulty, level] = useState<Options['difficulty']>('Standard')
   const [resume, setResume] = useState(false)
   const [rejoin, offer] = useState('')
@@ -143,7 +144,9 @@ export function Game() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [panel])
-  const mapOptions = <Setup solo={panel === 'solo'} {...{ house, choose, map, setMap, start, setStart }} />
+  const mapOptions = (
+    <Setup solo={panel === 'solo'} {...{ house, choose, map, setMap, size, setSize, start, setStart }} />
+  )
   return (
     <main
       onPointerDownCapture={() => {
@@ -367,7 +370,7 @@ export function Game() {
                       <button
                         className="cta"
                         onClick={() => {
-                          play({ battle: newMatch({ map, house, start, difficulty }), side: 0 })
+                          play({ battle: newMatch({ map, size, house, start, difficulty }), side: 0 })
                           open(undefined)
                         }}
                       >

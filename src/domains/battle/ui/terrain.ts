@@ -142,13 +142,18 @@ export function oval(
     g.fill()
   }
 }
+// Browsers limit the size of a canvas, so a huge map has slightly softer ground.
+export const groundScale = (b: Battle) => Math.min(1, Math.sqrt(4e7 / (worldWidth(b) * worldHeight(b) * tilt)))
 export function terrain(b: Battle, art: Art) {
   const W = worldWidth(b),
     H = worldHeight(b)
-  const g = canvas(W, Math.ceil(H * tilt)),
-    rng = random(991)
+  const s = groundScale(b)
+  const g = canvas(Math.round(W * s), Math.ceil(H * tilt * s)),
+    rng = random((b.options.seed ?? 0) ^ 991),
+    // The amount of detail for the map that these counts were made for.
+    more = Math.max(1, (W * H) / (4320 * 5184))
   const map = b.options.map
-  g.scale(1, tilt)
+  g.scale(s, tilt * s)
   g.fillStyle = '#71854a'
   g.fillRect(0, 0, W, H)
   g.globalAlpha = 0.58
@@ -157,7 +162,7 @@ export function terrain(b: Battle, art: Art) {
   g.globalAlpha = 1
   g.fillStyle = ['#19424136', '#a865264f', '#08374256'][map]
   g.fillRect(0, 0, W, H)
-  for (let i = 0; i < 390; i++) {
+  for (let i = 0; i < 390 * more; i++) {
     const x = rng() * W,
       y = rng() * H,
       r = 65 + rng() * 270
@@ -221,7 +226,7 @@ export function terrain(b: Battle, art: Art) {
       oval(g, a.x + Math.sin(t) * r, a.y + Math.cos(t) * r, 8 + rng() * 36, '#bc965439', 1)
     }
   }
-  for (let i = 0; i < 17500; i++) {
+  for (let i = 0; i < 17500 * more; i++) {
     const x = rng() * W,
       y = rng() * H
     g.fillStyle = rng() < 0.6 ? '#253c2860' : '#e7dc875c'
@@ -270,7 +275,7 @@ export function terrain(b: Battle, art: Art) {
     g.shadowOffsetY = 7
     g.drawImage(art.bridge, x - 168, y - 112, 336, 228)
   }
-  g.setTransform(1, 0, 0, 1, 0, 0)
+  g.setTransform(s, 0, 0, s, 0, 0)
   g.shadowOffsetY = 3
   for (const side of b.factions.keys()) {
     const a = home(side, b),

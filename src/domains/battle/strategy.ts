@@ -1,6 +1,7 @@
 import {
   sunspireReady,
   progress,
+  levelOf,
   type Battle,
   type Building,
   type Product,
@@ -27,9 +28,8 @@ import { worldWidth, home, dist, deposits, remaining } from './world'
 import { command, finished } from './orders'
 
 export function playComputers(b: Battle) {
-  const { players, difficulty } = b.options
   b.factions.forEach((f, side) => {
-    const level = players ? players[side].computer : side && difficulty !== 'Duel' ? difficulty : undefined
+    const level = levelOf(b, side)
     if (level && !f.defeated) playComputer(b, side, level)
   })
 }
@@ -37,6 +37,9 @@ function playComputer(b: Battle, side: Side, level: Level) {
   const f = b.factions[side]
   const veteran = level === 'Veteran',
     passive = level === 'Peaceful'
+  // In a planned match, computers get half of an army, raid half as often and advance at the pace of a person.
+  const planned = b.options.seed !== undefined,
+    strength = planned ? 0.5 : 1
   const all = finished(b, side)
   const workers = all.filter((p) => p.kind === 'worker')
   const army = all.filter((p) => isMilitary(p.kind))
@@ -47,8 +50,13 @@ function playComputer(b: Battle, side: Side, level: Level) {
     if (p) return command(b, side, { type: 'train', id: p.id, kind })
   }
   if (age && workers.length > 7) train('hall', 'hero')
-  if (age < 3 && (age === 0 || workers.length >= 10)) train('hall', 'advance')
-  if (workers.length < (veteran ? 19 : 13)) train('hall', 'worker')
+  if (
+    age < 3 &&
+    (age === 0 || workers.length >= (planned ? 8 : 10)) &&
+    (!planned || progress(b) >= [0.1, 0.3, 0.55][age])
+  )
+    train('hall', 'advance')
+  if (workers.length < (planned ? (veteran ? 13 : 9) : veteran ? 19 : 13)) train('hall', 'worker')
   else train('hall', f.research.includes('tools') ? 'scribe' : 'tools')
   if (age && stock.food > 190 && stock.gold > 120)
     train('depot', b.factions[side].research.includes('carts') ? 'saws' : 'carts')
@@ -117,7 +125,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
     if (age === 3) train('stable', 'lancers')
     train('abbey', 'telehealth')
   }
-  if (army.length < (passive ? 6 : veteran ? 38 : Math.min(23, 10 + Math.floor(b.tick / 480) * 2))) {
+  if (army.length < strength * (passive ? 6 : veteran ? 38 : Math.min(23, 10 + Math.floor(b.tick / 480) * 2))) {
     if (age && stock.gold > 190) train('forge', f.research.includes('steel') ? 'armor' : 'steel')
     if (age > 1) {
       if (!army.some((p) => p.kind === 'medic')) train('abbey', 'medic')
@@ -160,8 +168,8 @@ function playComputer(b: Battle, side: Side, level: Level) {
         : landmark
           ? 300
           : veteran
-            ? 780
-            : 1320
+            ? 780 / strength
+            : 1320 / strength
   // Rotate between enemy towns so one commander doesn't receive every raid.
   const halls = rival.filter((p) => p.kind === 'hall')
   const objective = landmark ?? targetShrine ?? halls[(side + Math.floor(b.tick / interval)) % halls.length]
@@ -183,7 +191,13 @@ function playComputer(b: Battle, side: Side, level: Level) {
   ) {
     const { x, y } = b.shrines[bank]
     command(b, side, { type: 'order', ids: [army[0].id], order: { type: 'march', to: { x, y } } })
-  } else if (!passive && objective && b.tick - (f.raid ?? 0) >= interval && army.length >= 5) {
+  } else if (
+    !passive &&
+    objective &&
+    b.tick - (f.raid ?? 0) >= interval &&
+    army.length >= 5 &&
+    progress(b) >= (veteran ? 0.2 : 0.3)
+  ) {
     f.raid = b.tick
     const size =
       b.mission?.chapter === 2

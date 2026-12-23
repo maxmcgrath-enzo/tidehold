@@ -1,0 +1,232 @@
+import type { Material, Options, Point } from './catalog'
+
+export function random(seed: number) {
+  return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+}
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+export const roadGap = (p: Point, a: Point, z: Point) => {
+  const t = ((p.x - a.x) * (z.x - a.x) + (p.y - a.y) * (z.y - a.y)) / dist(a, z) ** 2
+  const s = Math.max(0, Math.min(t, 1))
+  return dist(p, { x: a.x + (z.x - a.x) * s, y: a.y + (z.y - a.y) * s })
+}
+export type Deposit = Point & { id: number; key: Material; amount: number; sprite: number; size: number }
+// Each match makes its own land from its seed. The east bank is the west bank turned by half a turn, so both are equal.
+export type Land = {
+  seed: number
+  map: number
+  // An advanced start covers more ground with buildings.
+  built: boolean
+  W: number
+  H: number
+  river: (y: number) => number
+  bridges: number[]
+  // Town sites of the west bank, and the order in which each bank fills them. Unused sites are free to settle.
+  sites: Point[]
+  order: [Point[], Point[]]
+  nodes?: Deposit[]
+}
+export const rowHeight = 1296,
+  maxCols = 3,
+  maxRows = 8
+export const landWidth = (cols: number) => 2160 * (cols + 1)
+const pattern = [[0.2865], [], [0.182]]
+
+function survey({ map, seed = 0, size = 0, start, players }: Options): Land {
+  const rng = random(seed ^ 0x2f6e2b1)
+  const between = (a: number, z: number) => a + (z - a) * rng()
+  const towns = Math.max(3, Math.ceil((players?.length ?? 2) / 2)),
+    crowd = towns > 3 ? 1 : 0
+  const cols = Math.min(maxCols, 1 + crowd + size)
+  const rows = Math.min(maxRows, Math.max(3, Math.ceil(towns / cols) + crowd) + [0, 1, 3][size])
+  const W = landWidth(cols),
+    H = rowHeight * rows
+  const bend = between(260, 520) * (rng() < 0.5 ? -1 : 1),
+    sway = bend * between(0.2, 0.45),
+    ripple = between(60, 110),
+    drift = ripple * between(0.1, 0.25)
+  // Only odd waves, or the two banks would differ.
+  const river = (y: number) =>
+    W / 2 + Math.abs(sway) * Math.sin((y - H / 2) / bend) + drift * Math.sin((y - H / 2) / ripple)
+
+  // Tall maps repeat the bridges. Each bridge has a twin at the same distance from the other end.
+  const parts = Math.max(1, Math.round(H / 4800))
+  const all = Array.from({ length: parts }, (_, i) =>
+    [...pattern[map], ...(map ? [0.5] : []), ...pattern[map].map((f) => 1 - f)].map((f) => (i + f) / parts),
+  ).flat()
+  const north = all
+    .slice(0, Math.floor(all.length / 2))
+    .map((f) => Math.round((f + between(-0.08, 0.08) / parts) * H))
+  const bridges = [...north, ...(all.length % 2 ? [H / 2] : []), ...north.map((y) => H - y).reverse()]
+
+  const near = 740,
+    far = W / 2 - 1130
+  const sites = Array.from({ length: rows * cols }, (_, i) => {
+    const x = cols > 1 ? near + ((far - near) * (i % cols)) / (cols - 1) + between(-60, 60) : between(near, far)
+    const y = (Math.floor(i / cols) + 0.5) * rowHeight + between(-90, 90)
+    return {
+      x: Math.round(Math.max(near - 20, Math.min(x, far + 20))),
+      y: Math.round(Math.max(640, Math.min(y, H - 640))),
+    }
+  })
+  // Allies settle around one random site, so that they can help each other.
+  const settle = (bank: Point[]) => {
+    const first = bank[Math.floor(rng() * bank.length)]
+    return [...bank].sort((a, z) => dist(a, first) - dist(z, first))
+  }
+  const order: Land['order'] = [settle(sites), settle(sites.map((p) => ({ x: W - p.x, y: H - p.y })))]
+  const built = start === 'Stronghold' || start === 'Imperial'
+  return { seed, map, built, W, H, river, bridges, sites, order }
+}
+
+const amounts = { wood: 300, food: 400, stone: 810, gold: 1500 }
+// Where the buildings of an advanced start stand. Mines must not lie there.
+const quarter = [
+  [75, -255],
+  [-127, -261],
+  [-8, 463],
+  [-162, 432],
+  [151, 341],
+  [418, 278],
+  [514, 35],
+  [257, -158],
+]
+const patch = [
+  [-55, -10],
+  [25, -50],
+  [55, 30],
+  [-20, 60],
+]
+export function nodesOf(land: Land) {
+  if (land.nodes) return land.nodes
+  const { map, built, W, H, river, bridges, sites } = land
+  const rng = random(land.seed ^ 0x6a09e67)
+  const list: Deposit[] = []
+  // A map of squares, so that each new node only looks at its neighbors.
+  const squares = new Map<number, Point[]>()
+  const square = (x: number, y: number) => Math.floor(y / 80) * 200 + Math.floor(x / 80)
+  function put(x: number, y: number, key: Material, sprite: number, size: number, amount = amounts[key]) {
+    for (const side of [0, 1])
+      list.push({ id: -list.length - 1, x: side ? W - x : x, y: side ? H - y : y, key, amount, sprite, size })
+    const i = square(x, y)
+    if (!squares.has(i)) squares.set(i, [])
+    squares.get(i)!.push({ x, y })
+  }
+  function add(x: number, y: number, key: Material) {
+    const gap = key === 'wood' ? 42 : 74
+    if (x < 35 || x > river(y) - 246 || y < 55 || y > H - 55) return
+    for (let dy = -80; dy <= 80; dy += 80)
+      for (let dx = -80; dx <= 80; dx += 80)
+        if (squares.get(square(x + dx, y + dy))?.some((r) => dist(r, { x, y }) < gap)) return
+    const tree = rng() < [0.16, 0.61, 0.12][map] ? 2 : rng() < [0.44, 0.32, 0.86][map] ? 1 : 0
+    const sprite = key === 'stone' ? 4 : key === 'gold' ? 5 : key === 'food' ? 3 : tree
+    put(x, y, key, sprite, (key === 'wood' ? 114 : key === 'food' ? 72 : 90) * (0.76 + rng() * 0.4))
+  }
+  function cluster(at: Point, n: number, r: number, key: Material, open?: (p: Point) => boolean) {
+    for (let i = 0; i < n; i++) {
+      const a = rng() * Math.PI * 2,
+        d = r * Math.sqrt(rng())
+      const p = { x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d }
+      if (!open || open(p)) add(p.x, p.y, key)
+    }
+  }
+  const free = (p: Point) =>
+    sites.every((s) => quarter.every(([dx, dy]) => dist(p, { x: s.x + dx, y: s.y + dy }) > 100))
+  function grow(at: Point, n: number, r: number) {
+    for (let i = 0, end = list.length + 2 * n; i < 900 && list.length < end; i++)
+      cluster(at, 1, built ? r + 40 : r, 'wood', built ? free : undefined)
+  }
+  // Each town gets the same supplies at the same distances, but in a different order around it.
+  const taken: (Point & { key: string })[] = []
+  const supplies = (site: Point) => {
+    const turn = rng() * Math.PI * 2
+    const around = Object.entries({ gold: 470, stone: 470, food: 470, wood: 500, grove: 530, deer: 540 })
+    for (let i = 5; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      ;[around[i], around[j]] = [around[j], around[i]]
+    }
+    const spots = around.map(([key, r], i) => {
+      const angle = turn + (i * Math.PI) / 3
+      return { key, x: site.x + Math.cos(angle) * r, y: site.y + Math.sin(angle) * r }
+    })
+    // The room between these supplies and the river, the map edge and the supplies of other towns.
+    const room = Math.min(
+      ...spots.flatMap((p) => [
+        p.x - 35,
+        p.y - 55,
+        H - 55 - p.y,
+        ...[-150, 0, 150].map((dy) => river(p.y + dy) - 246 - p.x),
+        ...taken.map((q) => dist(p, q) - 150),
+        ...(built && p.key in { gold: 1, stone: 1, food: 1 }
+          ? quarter.map(([dx, dy]) => dist(p, { x: site.x + dx, y: site.y + dy }) - 15)
+          : []),
+      ]),
+    )
+    return { spots, room }
+  }
+  for (const site of sites) {
+    let best = supplies(site)
+    for (let i = 0; i < 1500 && best.room < 150; i++) {
+      const next = supplies(site)
+      if (next.room > best.room) best = next
+    }
+    taken.push(...best.spots)
+    for (const p of best.spots)
+      if (p.key === 'deer') put(p.x, p.y, 'food', 6, 62, 300)
+      else if (p.key !== 'wood' && p.key !== 'grove')
+        for (const [dx, dy] of patch) add(p.x + dx, p.y + dy, p.key as Material)
+    for (const [dx, dy, sprite] of [
+      [120, 220, 7],
+      [62, 240, 7],
+      [-235, -38, 8],
+    ])
+      put(site.x + dx, site.y + dy, 'food', sprite, 62, 300)
+  }
+  // Trees come last, so that they never take the place of a mine.
+  for (const p of taken)
+    if (p.key === 'wood') grow(p, 22, 150)
+    else if (p.key === 'grove') grow(p, 14, 125)
+  // Wild land between the towns. Roads stay open, so that no forest can close off a town.
+  const ways = bridges.map((y) => ({ x: river(y), y }))
+  const roads = sites.flatMap((a) =>
+    [...ways]
+      .sort((p, q) => dist(a, p) - dist(a, q))
+      .slice(0, 2)
+      .map((z) => [a, z]),
+  )
+  const open = (p: Point) =>
+    ways.every((w) => dist(w, p) > 330) &&
+    sites.every((s) => dist(s, p) > 640) &&
+    roads.every(([a, z]) => roadGap(p, a, z) > 80)
+  const count = Math.round((W * H) / 330000)
+  for (let i = 0; i < count; i++) {
+    const at = { x: 60 + rng() * (W / 2 - 330), y: 60 + rng() * (H - 120) }
+    const kind = i % 6
+    if (kind === 0) cluster(at, 12, 90, 'gold', open)
+    else if (kind === 1) cluster(at, 10, 90, 'stone', open)
+    else if (kind === 2) {
+      cluster(at, 6, 80, 'food', open)
+      const deer = { x: at.x + 130, y: at.y }
+      if (deer.x < river(deer.y) - 260 && open(deer)) put(deer.x, deer.y, 'food', 6, 62, 300)
+    } else {
+      const r = 110 + rng() * 170
+      cluster(at, Math.round((r * r * [1, 0.8, 1.3][map]) / 620), r, 'wood', open)
+    }
+  }
+  return (land.nodes = list)
+}
+
+// Clients read a new copy of the match from the network many times each second, so keep the land by its settings too.
+const known = new WeakMap<Options, Land>(),
+  lands = new Map<string, Land>()
+export function landOf(options: Options) {
+  if (options.size === undefined) return
+  let land = known.get(options)
+  if (land) return land
+  const key = [options.map, options.seed, options.size, options.start, options.players?.length].join()
+  land = lands.get(key) ?? survey(options)
+  lands.delete(key)
+  lands.set(key, land)
+  if (lands.size > 16) lands.delete(lands.keys().next().value!)
+  known.set(options, land)
+  return land
+}

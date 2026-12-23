@@ -424,7 +424,7 @@ export class Field {
     g.save()
     g.scale(this.zoom, this.zoom)
     g.translate(-start.x, -start.y * tilt)
-    g.drawImage(this.ground, 0, 0)
+    g.drawImage(this.ground, 0, 0, W, H * tilt)
     remains(g, b, this.side, this.art, tick)
     for (const s of this.sparks) {
       const y = (s.y * H + time * 0.016) % H

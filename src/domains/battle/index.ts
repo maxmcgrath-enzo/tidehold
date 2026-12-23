@@ -7,6 +7,7 @@ export {
   levels,
   maxPlayers,
   starts,
+  sizes,
   stepMs,
   type Commander,
   type Options,

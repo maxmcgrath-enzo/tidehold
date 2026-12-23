@@ -15,8 +15,20 @@ import {
   isTroop,
   type Troop,
   neutral,
-  maxPlayers,
 } from './catalog'
+import {
+  type Deposit,
+  dist,
+  landOf,
+  landWidth,
+  maxCols,
+  maxRows,
+  nodesOf,
+  random,
+  roadGap,
+  rowHeight,
+} from './land'
+export { type Deposit, dist, random }
 
 export function trace(b: Battle, e: Trace) {
   const events = (b.traces ??= [])
@@ -27,9 +39,14 @@ export const W = 3600,
   H = 2880,
   tilt = 0.68,
   riverHalf = 94
-export const maxWidth = 4320
-export const worldWidth = (b: Board) => (b.options.seed === undefined ? W : maxWidth)
+// Seeded matches from before the random land use this width.
+const wide = 4320
+export const maxWidth = landWidth(maxCols),
+  maxHeight = rowHeight * maxRows
+export const worldWidth = (b: Board) => landOf(b.options)?.W ?? (b.options.seed === undefined ? W : wide)
 export function river(y: number, map?: number | Board) {
+  const land = typeof map === 'object' ? landOf(map.options) : undefined
+  if (land) return land.river(y)
   const center = typeof map === 'object' && map.options.seed !== undefined ? worldHeight(map) / 2 : H / 2
   const width = typeof map === 'object' ? worldWidth(map) : W
   return width / 2 + Math.sin((y - center) / 224) * 85 + Math.sin((y - center) / 63) * 16
@@ -38,11 +55,13 @@ type Board = Pick<Battle, 'options'>
 const rowCount = (b: Board) =>
   Math.max(b.options.seed === undefined ? 1 : 3, Math.ceil((b.options.players?.length ?? 2) / 2))
 const heightFor = (rows: number, large = false) => (large ? 1296 * rows : Math.max(H, 1200 * rows))
-export const maxHeight = heightFor(maxPlayers / 2, true)
-export const worldHeight = (b: Board) => heightFor(rowCount(b), b.options.seed !== undefined)
+export const worldHeight = (b: Board) =>
+  landOf(b.options)?.H ?? heightFor(rowCount(b), b.options.seed !== undefined)
 const bridges = [[825, 2055], [1440], [525, 1440, 2355]]
 export function crossings(map: number | Board) {
   if (typeof map === 'number') return bridges[map]
+  const land = landOf(map.options)
+  if (land) return land.bridges
   const size = worldHeight(map)
   const base = bridges[map.options.map]
   if (size === H) return base
@@ -54,7 +73,6 @@ export const onBridge = (p: Point, map: number | Board) => crossings(map).some((
 export function water(p: Point, map: number | Board) {
   return Math.abs(p.x - river(p.y, map)) < riverHalf && !onBridge(p, map)
 }
-export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi))
 export const opposite = (side: Side) => (side === 0 ? 1 : 0)
 // Keep each alliance together along one bank whenever its size permits.
@@ -86,6 +104,8 @@ export function home(side: Side, b?: Pick<Battle, 'options'>) {
     const { seed, players } = b.options
     const slot = players ? rank(b.options, side) : { east: side === 1, row: 0 }
     const east = slot.east !== !!(seed & 1)
+    const land = landOf(b.options)
+    if (land) return { ...land.order[+east][slot.row] }
     const rows = rowCount(b)
     // Shuffle each bank independently, leaving allies together and unused camps vacant.
     const rng = random(seed ^ (east ? 0x72743c5d : 0x8525ef21))
@@ -104,12 +124,8 @@ export function home(side: Side, b?: Pick<Battle, 'options'>) {
   }
   return side ? { x: W - 825, y: 995 } : { x: 825, y: H - 995 }
 }
-export function random(seed: number) {
-  return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
-}
-export type Deposit = Point & { id: number; key: Material; amount: number; sprite: number; size: number }
 function generate(map: number, rows: number, W: number) {
-  const large = W === maxWidth
+  const large = W === wide
   const H = heightFor(rows, large)
   const rand = random(254 + map * 181)
   const list: Deposit[] = []
@@ -255,6 +271,8 @@ function generate(map: number, rows: number, W: number) {
 }
 const terrains = new Map<number, Deposit[]>()
 export function deposits(b: Pick<Battle, 'options'>) {
+  const land = landOf(b.options)
+  if (land) return nodesOf(land)
   const { map } = b.options
   const rows = rowCount(b)
   const key = worldWidth(b) * 100 + map * 10 + rows
@@ -340,11 +358,6 @@ function travel(b: Battle, from: Point, to: Point) {
   if ((from.x - river(from.y, b)) * (to.x - river(to.y, b)) > 0) return dist(from, to)
   return Math.min(...crossings(b).map((y) => dist(from, { x: river(y, b), y }) + dist({ x: river(y, b), y }, to)))
 }
-const roadGap = (p: Point, a: Point, z: Point) => {
-  const t = ((p.x - a.x) * (z.x - a.x) + (p.y - a.y) * (z.y - a.y)) / dist(a, z) ** 2
-  const s = clamp(t, 0, 1)
-  return dist(p, { x: a.x + (z.x - a.x) * s, y: a.y + (z.y - a.y) * s })
-}
 // The first creature of a pack is the strongest and carries the item.
 const packs: Record<'weak' | 'troll' | 'golem' | 'dragon', Troop[]> = {
   weak: ['bandit', 'wolf', 'wolf'],
@@ -359,7 +372,13 @@ function placeCamps(b: Battle) {
     large = b.options.seed !== undefined
   const rows = rowCount(b)
   const mirror = (p: Point) => ({ x: W - p.x, y: H - p.y })
-  const west = rows > 1 ? Array.from({ length: rows }, (_, row) => camp(row, rows, large)) : [home(0)]
+  const land = landOf(b.options),
+    rng = random((b.options.seed ?? 0) ^ 0x3c6ef37)
+  const west = land
+    ? land.sites
+    : rows > 1
+      ? Array.from({ length: rows }, (_, row) => camp(row, rows, large))
+      : [home(0)]
   const east = west.map(mirror)
   const homes = [...west, ...east]
   const nodes = deposits(b)
@@ -375,8 +394,9 @@ function placeCamps(b: Battle) {
     b.pieces.every((q) => dist(q, p) > (isTroop(q.kind) ? 250 : 380)) &&
     nodes.every((d) => dist(d, p) > d.gap)
   const spots: Point[] = []
-  for (let x = 120; x <= W - 120; x += 40)
-    for (let y = 120; y <= H - 120; y += 40) if (open({ x, y })) spots.push({ x, y })
+  const gap = land ? 60 : 40
+  for (let x = 120; x <= W - 120; x += gap)
+    for (let y = 120; y <= H - 120; y += gap) if (open({ x, y })) spots.push({ x, y })
   const pick = (score: (p: Point) => number, paired: boolean) => {
     let best: Point | undefined
     let least = Infinity
@@ -401,10 +421,12 @@ function placeCamps(b: Battle) {
         if (!i) p.item = item
       })
   }
-  const seed = b.factions.reduce((n, f) => n + f.house, b.options.map)
+  const seed = land ? Math.floor(rng() * 12) : b.factions.reduce((n, f) => n + f.house, b.options.map)
+  // Random land also moves the camps a little.
+  const stray = () => (land ? rng() * 260 : 0)
   west.forEach((h, i) =>
     settle(
-      pick((p) => Math.abs(dist(h, p) - 650), true),
+      pick((p) => Math.abs(dist(h, p) - 650) + stray(), true),
       'weak',
       (seed + i) % 4,
     ),
@@ -417,7 +439,7 @@ function placeCamps(b: Battle) {
   settle(lair, 'dragon', 7, false)
   const pairs = Math.max(2, rows - 1)
   for (let i = 0; i < pairs; i++) {
-    const at = pick((p) => dist(p, { x: W / 2 - 450, y: (H * (i + 0.5)) / pairs }), true)
+    const at = pick((p) => dist(p, { x: W / 2 - 450, y: (H * (i + 0.5)) / pairs }) + stray(), true)
     settle(at, i % 2 ? 'golem' : 'troll', 4 + ((seed + i) % 3))
   }
 }
@@ -426,6 +448,7 @@ export function newMatch(options: Options) {
     ...options,
     start: options.start ?? 'Frontier',
     seed: options.seed ?? Math.floor(Math.random() * 0x100000000),
+    size: options.size ?? 0,
   })
 }
 
@@ -545,7 +568,7 @@ export function explored(b: Battle, side: Side, p: Point) {
 }
 export function survey(b: Battle) {
   const sector = sectorSize(b)
-  const rows = worldHeight(b) / sector
+  const rows = Math.ceil(worldHeight(b) / sector)
   for (const p of b.pieces) {
     if (p.sheltered || p.progress < 1 || p.side === neutral) continue
     const known = (b.factions[p.side].known ??= Array(rows).fill(0))

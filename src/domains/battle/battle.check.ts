@@ -39,6 +39,8 @@ import {
   water,
   visible,
   worldHeight,
+  maxWidth,
+  maxHeight,
   crossings,
   W,
   remember,
@@ -134,7 +136,7 @@ test('new games open with four idle villagers and a scout, and hide undiscovered
   }
 })
 
-test('all camps offer four well-spaced gold mines and plentiful nearby food, wood and stone', () => {
+test('all towns offer four well-spaced gold mines and plentiful nearby food, wood and stone', () => {
   for (const map of [0, 1, 2])
     for (const start of ['Frontier', 'Imperial'] as const) {
       const players = Array.from({ length: 8 }, (_, i) => ({ name: String(i), team: 0, house: i % 7 }))
@@ -142,7 +144,7 @@ test('all camps offer four well-spaced gold mines and plentiful nearby food, woo
       for (const hall of b.pieces.filter((p) => p.kind === 'hall')) {
         const local = deposits(b).filter((d) => dist(hall, d) <= 600 && remaining(b, d))
         const mines = local.filter((d) => d.key === 'gold')
-        assert.equal(mines.length, 4)
+        assert.ok(mines.length >= 4)
         for (const mine of mines) {
           assert.equal(remaining(b, mine), 1500)
           assert.ok(dist(mine, hall) > 300)
@@ -156,6 +158,42 @@ test('all camps offer four well-spaced gold mines and plentiful nearby food, woo
           assert.ok(local.filter((d) => d.key === key).reduce((sum, d) => sum + remaining(b, d), 0) >= min)
       }
     }
+})
+
+test('every match has new land with equal banks, and a larger size gives more of it', () => {
+  const board = (seed: number, size: number, count = 8) => ({
+    options: {
+      map: seed % 3,
+      seed,
+      size,
+      difficulty: 'Duel' as const,
+      players: Array.from({ length: count }, (_, i) => ({ name: '', team: (i % 2) + 1, house: 0 })),
+    },
+  })
+  const area = (b: ReturnType<typeof board>) => worldWidth(b) * worldHeight(b)
+  for (const count of [2, 8, 16])
+    assert.ok(
+      area(board(1, 0, count)) < area(board(1, 1, count)) && area(board(1, 1, count)) < area(board(1, 2, count)),
+    )
+  for (const count of [2, 16])
+    for (const size of [0, 2])
+      for (let seed = 0; seed < 6; seed++) {
+        const b = board(seed, size, count)
+        const nodes = deposits(b)
+        assert.notDeepEqual(nodes, deposits(board(seed + 3, size, count)))
+        assert.deepEqual(nodes, deposits(JSON.parse(JSON.stringify(b))))
+        const [w, h] = [worldWidth(b), worldHeight(b)]
+        assert.ok(w <= maxWidth && h <= maxHeight)
+        nodes.forEach((d, i) => {
+          assert.equal(d.id, -i - 1)
+          assert.ok(!water(d, b) && d.x > 0 && d.y > 0 && d.x < w && d.y < h)
+          if (i % 2) assert.ok(dist(d, { x: w - nodes[i - 1].x, y: h - nodes[i - 1].y }) < 0.01)
+        })
+        for (const y of crossings(b)) assert.ok(crossings(b).includes(h - y))
+      }
+  // Matches from before the random land keep the land of their map.
+  const old = { ...board(1, 0).options, size: undefined }
+  assert.deepEqual(deposits({ options: old }), deposits({ options: { ...old, seed: 7 } }))
 })
 
 test('buying every troop type debits once and produces a selectable unit after a save and reload', () => {
@@ -207,7 +245,7 @@ test('five villagers leave a blocked front door in separate open positions', () 
 })
 
 test('one villager builds a cottage, mill and farm in order without Shift, then tends the field', () => {
-  const b = newMatch({ map: 0, seed: 0, difficulty: 'Duel' })
+  const b = createBattle({ map: 0, seed: 0, start: 'Frontier', difficulty: 'Duel' })
   const w = idleVillagers(b, 0)[0],
     a = home(0, b)
   for (const [x, y, kind] of [

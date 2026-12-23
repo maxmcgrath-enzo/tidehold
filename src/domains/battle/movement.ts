@@ -90,15 +90,25 @@ function clear(b: Battle, side: Side, barriers: Piece[], from: Point, to: Point,
 const cell = 30,
   cols = maxWidth / cell
 const center = (i: number) => ({ x: ((i % cols) + 0.5) * cell, y: (Math.floor(i / cols) + 0.5) * cell })
+// The river never moves, so its cells serve every tick of a map.
+let shore: { key: unknown; cells: Uint8Array } | undefined
+function land(b: Battle) {
+  const key = deposits(b)
+  if (shore?.key !== key) {
+    const cells = Uint8Array.from({ length: cols * (worldHeight(b) / cell) }, (_, i) =>
+      center(i).x > worldWidth(b) || water(center(i), b) ? 2 : 0,
+    )
+    shore = { key, cells }
+  }
+  return shore.cells.slice()
+}
 // Each cell is 0 when open, 1 near a building, and 2 when closed.
 function grid(b: Battle, side: Side) {
   const { grids, solids } = scene(b)
   let cells = grids.get(side)
   if (cells) return cells
   const rows = worldHeight(b) / cell
-  cells = Uint8Array.from({ length: cols * rows }, (_, i) =>
-    center(i).x > worldWidth(b) || water(center(i), b) ? 2 : 0,
-  )
+  cells = land(b)
   for (const q of solids) {
     if (passable(b, side, q)) continue
     const r = stats[q.kind].radius + 3,

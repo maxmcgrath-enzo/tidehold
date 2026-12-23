@@ -285,9 +285,12 @@ export const bonus = (f: Pick<Faction, 'items'>, key: keyof Boon) =>
   (f.items ?? []).reduce((n, i) => n + (items[i][key] ?? 0), 0)
 export const levels = ['Peaceful', 'Standard', 'Veteran'] as const
 export type Level = (typeof levels)[number]
+export const sizes = ['Standard', 'Large', 'Huge'] as const
 export type Options = {
   // Stored with the match so clients and replays agree on the starting positions.
   seed?: number
+  // An index of `sizes`. Older matches have no size and keep the fixed land of their map.
+  size?: number
   players?: Commander[]
   map: number
   start?: (typeof starts)[number]
@@ -1223,6 +1226,13 @@ export const plannedMinutes = (b: Pick<Battle, 'options'>) => {
 // The part of the planned length that is over. Battles without a seed have no plan.
 export const progress = (b: Pick<Battle, 'options' | 'tick'>) =>
   b.options.seed === undefined ? 1 : b.tick / 600 / plannedMinutes(b)
+export function levelOf(b: Pick<Battle, 'options'>, side: Side): Level | undefined {
+  const { players, difficulty } = b.options
+  return players ? players[side].computer : side && difficulty !== 'Duel' ? difficulty : undefined
+}
+// A computer never pauses, so it gathers at half speed. Campaign missions have no seed and keep their own strength.
+export const handicap = (b: Pick<Battle, 'options'>, side: Side) =>
+  b.options.seed !== undefined && levelOf(b, side) ? 0.5 : 1
 // The Sunspire wins a match alone, so it must wait for the last part of the planned length.
 export const sunspireReady = (b: Pick<Battle, 'options' | 'tick'>) => progress(b) >= 0.8
 // Town Halls resist early raids. After the planned length they weaken, so that every match ends.

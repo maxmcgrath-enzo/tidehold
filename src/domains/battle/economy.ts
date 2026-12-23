@@ -1,4 +1,5 @@
 import {
+  handicap,
   report,
   type Battle,
   type Faction,
@@ -93,7 +94,7 @@ export function resourceDetail(b: Battle, side: Side, d: Deposit) {
     assigned: workers.length,
     active: workers.filter((p) => p.working).length,
     drop,
-    rate: gatherRate(b.factions[side], d),
+    rate: gatherRate(b.factions[side], d) * handicap(b, side),
     left: remaining(b, d),
     prep: preparation(b, d),
   }
@@ -183,7 +184,7 @@ export function harvest(b: Battle, p: Piece, id: number) {
   }
   if (!contact) return
   if (b.worked) delete b.worked[id]
-  const n = load(p, f, d.key, Math.min(remaining(b, d), cycle * dt * gatherRate(f, d)))
+  const n = load(p, f, d.key, Math.min(remaining(b, d), cycle * dt * gatherRate(f, d) * handicap(b, p.side)))
   b.taken[id] = (b.taken[id] || 0) + n
   if (!remaining(b, d)) p.returning = true
 }
@@ -209,7 +210,12 @@ export function staffed(b: Battle, q: Piece) {
 }
 export function farmRate(b: Battle, q: Piece) {
   const f = b.factions[q.side]
-  return (staffed(b, q) ? 7.5 : 1.6) * (f.research.includes('rotation') ? 1.5 : 1) * (f.house === 0 ? 1.2 : 1)
+  return (
+    handicap(b, q.side) *
+    (staffed(b, q) ? 7.5 : 1.6) *
+    (f.research.includes('rotation') ? 1.5 : 1) *
+    (f.house === 0 ? 1.2 : 1)
+  )
 }
 export function farm(b: Battle, q: Piece) {
   const f = b.factions[q.side]

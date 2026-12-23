@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { type Commander, houses, maps, starts, stats, type Options } from '../catalog'
+import { type Commander, houses, maps, sizes, starts, stats, type Options } from '../catalog'
 import { crossings, river, worldWidth, worldHeight, deposits } from '../world'
 export function Crest({ house }: { house: number }) {
   // Houses 3 to 5 reuse the painted crests in another color.
@@ -9,12 +9,14 @@ export function Crest({ house }: { house: number }) {
       : { backgroundPosition: (house % 3) * 50 + '% center', filter: house > 2 ? 'hue-rotate(110deg)' : undefined }
   return <i className="crest" style={style} />
 }
-export function MapView({ map, count = 2, players }: { map: number; count?: number; players?: Commander[] }) {
+type View = { map: number; size?: number; count?: number; players?: Commander[] }
+export function MapView({ map, size = 0, count = 2, players }: View) {
   const board = useMemo(
     () => ({
       options: {
         map,
         seed: 0,
+        size,
         difficulty: 'Duel' as const,
         players:
           players?.length && players.length >= 2
@@ -22,7 +24,7 @@ export function MapView({ map, count = 2, players }: { map: number; count?: numb
             : Array.from({ length: count }, (_, i) => ({ name: '', house: 0, team: (i % 2) + 1 })),
       },
     }),
-    [map, count, players],
+    [map, size, count, players],
   )
   const H = worldHeight(board)
   const W = worldWidth(board)
@@ -65,16 +67,33 @@ export function MapView({ map, count = 2, players }: { map: number; count?: numb
     </svg>
   )
 }
+export function SizeTabs({ size, setSize }: { size: number; setSize: (n: number) => void }) {
+  return (
+    <>
+      <h3>Map size</h3>
+      <div className="tabs">
+        {sizes.map((s, i) => (
+          <button key={s} aria-pressed={size === i} onClick={() => setSize(i)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <p className="hint">Each match has new land. Every size also grows with the number of commanders.</p>
+    </>
+  )
+}
 type Props = {
   solo: boolean
   house: number
   map: number
+  size: number
   start: Options['start']
   setMap: (n: number) => void
+  setSize: (n: number) => void
   choose: (n: number) => void
   setStart: (s: (typeof starts)[number]) => void
 }
-export function Setup({ solo, house, map, start, setMap, choose, setStart }: Props) {
+export function Setup({ solo, house, map, size, start, setMap, setSize, choose, setStart }: Props) {
   const houseData = houses[house]
   return (
     <>
@@ -94,7 +113,7 @@ export function Setup({ solo, house, map, start, setMap, choose, setStart }: Pro
       <div className="tabs maps">
         {maps.map((name, i) => (
           <button key={name} onClick={() => setMap(i)} aria-pressed={map === i}>
-            <MapView map={i} />
+            <MapView map={i} size={size} />
             <span>
               {name}
               <small>{['Two bridges', 'One bridge', 'Three bridges'][i]}</small>
@@ -102,6 +121,7 @@ export function Setup({ solo, house, map, start, setMap, choose, setStart }: Pro
           </button>
         ))}
       </div>
+      <SizeTabs size={size} setSize={setSize} />
       <h3>{solo ? 'Starting settlement' : 'Host settlement'}</h3>
       <div className="tabs">
         {starts.map((s) => (
