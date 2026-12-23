@@ -448,7 +448,17 @@ export class Field {
       g.font = 'bold 16px Source'
       g.shadowColor = '#111'
       g.shadowBlur = 5
-      g.fillText(s.contested ? 'Contested' : owner === undefined ? 'River shrine' : '+2 gold/s', x, y - 119)
+      g.fillText(
+        s.contested
+          ? 'Contested'
+          : owner === undefined
+            ? s.key
+              ? 'Shrine of ' + s.key
+              : 'River shrine'
+            : '+2 ' + (s.key ?? 'gold') + '/s',
+        x,
+        y - 119,
+      )
       g.shadowBlur = 0
     }
     for (const i of b.items ?? []) {
@@ -555,6 +565,7 @@ export class Field {
       m.save()
       m.translate(s.x / 10, s.y / 10)
       m.rotate(Math.PI / 4)
+      m.scale(Math.max(1, W / 4320), Math.max(1, W / 4320))
       const owner = shrineOwner(s)
       m.fillStyle = owner === undefined ? '#ffce5d' : colors[owner]
       m.strokeStyle = '#211606'

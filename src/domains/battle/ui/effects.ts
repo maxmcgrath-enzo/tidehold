@@ -12,7 +12,7 @@ import {
 } from '../catalog'
 import { clamp, dist, tilt, deposits, remaining, visible } from '../world'
 import { blast } from '../combat'
-import { plan } from '../orders'
+import { plan, tile, tiles } from '../orders'
 import { buildQueue, cropSize, depot } from '../economy'
 import { artFor } from './sprites'
 import { type Art, oval, sprite } from './terrain'
@@ -110,6 +110,23 @@ function tag(g: Brush, text: string, x: number, y: number, color: string) {
   g.fillStyle = color
   g.fillText(text, x, y)
 }
+// The squares below a new building, with the free grid around them.
+function footprint(g: Brush, k: Building, at: Point, color: string) {
+  const half = (tiles(k) * tile) / 2,
+    edge = half + 4 * tile
+  g.fillStyle = color
+  g.fillRect(at.x - half, (at.y - half) * tilt, half * 2, half * 2 * tilt)
+  g.strokeStyle = '#ffffff'
+  g.lineWidth = 1
+  g.beginPath()
+  for (let d = -edge; d <= edge; d += tile) {
+    g.moveTo(at.x + d, (at.y - edge) * tilt)
+    g.lineTo(at.x + d, (at.y + edge) * tilt)
+    g.moveTo(at.x - edge, (at.y + d) * tilt)
+    g.lineTo(at.x + edge, (at.y + d) * tilt)
+  }
+  g.stroke()
+}
 export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building, at: Point, start?: Point) {
   const { sites, error, cost } = plan(b, side, k, start ?? at, start ? at : undefined)
   const bad = error || resources.some((r) => (cost[r] ?? 0) > b.factions[side].stock[r])
@@ -120,12 +137,13 @@ export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building
     const y = pt.y * tilt
     const color = bad ? '#ff715e' : '#a8ffb2'
     g.globalAlpha = 0.46
-    oval(g, pt.x, y, st.radius, color, tilt)
+    if (k === 'wall' || k === 'gate') oval(g, pt.x, y, st.radius, color, tilt)
+    else footprint(g, k, pt, color)
     g.globalAlpha = 0.72
     sprite(g, art[a.sheet][side], a.index, pt.x, y + st.radius * 0.6, st.size)
     g.globalAlpha = 1
     g.lineWidth = 2.5
-    oval(g, pt.x, y, st.radius, color, tilt, true)
+    if (k === 'wall' || k === 'gate') oval(g, pt.x, y, st.radius, color, tilt, true)
   }
   const value = resources
     .filter((r) => cost[r])

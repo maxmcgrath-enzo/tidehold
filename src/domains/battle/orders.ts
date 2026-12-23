@@ -23,6 +23,7 @@ import {
   resources,
   stats,
   isTroop,
+  type Kind,
   maxPopulation,
   population,
   isHealer,
@@ -103,7 +104,6 @@ export function release(b: Battle, p: Piece, host?: Piece) {
   }
 }
 export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
-  if (!barrier(k)) return to
   const near = b.pieces
     .filter((q) => q.side === side && barrier(q.kind))
     .sort((a, c) => dist(a, to) - dist(c, to))[0]
@@ -112,6 +112,20 @@ export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
   if (Math.abs(dist(near, to) - r) > 29) return to
   const angle = (Math.round((Math.atan2(to.y - near.y, to.x - near.x) * 4) / Math.PI) * Math.PI) / 4
   return { x: near.x + Math.cos(angle) * r, y: near.y + Math.sin(angle) * r }
+}
+// Buildings stand on a grid of squares, so that they line up and can touch. Walls keep their own chain.
+export const tile = 25
+export const tiles = (k: Kind) => Math.ceil((stats[k].radius * 2) / tile)
+export function snap(k: Kind, to: Point): Point {
+  const half = (tiles(k) * tile) / 2
+  const fit = (n: number) => Math.round((n - half) / tile) * tile + half
+  return { x: fit(to.x), y: fit(to.y) }
+}
+function crowds(kind: Kind, to: Point, p: Piece) {
+  if (barrier(kind) || barrier(p.kind))
+    return dist(p, to) < stats[kind].radius + stats[p.kind].radius + (barrier(p.kind) && barrier(kind) ? -13 : 10)
+  const room = ((tiles(kind) + tiles(p.kind)) * tile) / 2
+  return Math.abs(p.x - to.x) < room && Math.abs(p.y - to.y) < room
 }
 export function placement(b: Battle, side: Side, kind: Building, to: Point) {
   const r = stats[kind].radius
@@ -125,17 +139,14 @@ export function placement(b: Battle, side: Side, kind: Building, to: Point) {
     return 'Build on open ground'
   if (!visible(b, side, to)) return 'Explore this area first'
   if (
-    b.pieces.some(
-      (p) =>
-        !isTroop(p.kind) && dist(p, to) < r + stats[p.kind].radius + (barrier(p.kind) && barrier(kind) ? -13 : 38),
-    ) ||
+    b.pieces.some((p) => !isTroop(p.kind) && crowds(kind, to, p)) ||
     b.shrines?.some((s) => dist(s, to) < r + 48) ||
-    deposits(b).some((d) => dist(to, d) < r + 24 && remaining(b, d))
+    deposits(b).some((d) => dist(to, d) < r + 12 && remaining(b, d))
   )
     return 'Site is obstructed'
 }
 export function plan(b: Battle, side: Side, k: Building, start: Point, end?: Point) {
-  const first = snapWall(b, side, k, start)
+  const first = barrier(k) ? snapWall(b, side, k, start) : snap(k, start)
   const sites = [first]
   if (k === 'wall' && end) {
     const spacing = 2 * stats.wall.radius - 3

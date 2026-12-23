@@ -29,7 +29,19 @@ import {
   product,
   stepMs,
 } from './catalog'
-import { pieceOf, survey, scoutingGoal, home, dist, spawn, clamp, worldWidth, worldHeight, water } from './world'
+import {
+  pieceOf,
+  repopulate,
+  survey,
+  scoutingGoal,
+  home,
+  dist,
+  spawn,
+  clamp,
+  worldWidth,
+  worldHeight,
+  water,
+} from './world'
 import { startTrade, routeIncome, release } from './orders'
 import { checkMission } from './missions'
 import { playComputers } from './strategy'
@@ -415,7 +427,7 @@ function controlShrines(b: Battle) {
         const recipients = b.factions
           .map((_, i) => i)
           .filter((i) => !b.factions[i].defeated && allied(b, i, owner))
-        for (const i of recipients) collect(b, i, 'gold', (2 * dt) / recipients.length)
+        for (const i of recipients) collect(b, i, s.key ?? 'gold', (2 * dt) / recipients.length)
       }
       continue
     }
@@ -478,6 +490,7 @@ export function step(b: Battle, count = 1) {
     checkMission(b)
     separate(b)
     if (b.tick % 10 === 0) survey(b)
+    if (b.tick % 50 === 0) repopulate(b)
     if (b.options.seed !== undefined && b.tick === plannedMinutes(b) * 600)
       b.factions.forEach((_, side) => report(b, side, home(side, b), 'The long war weakens all Town Halls'))
   }

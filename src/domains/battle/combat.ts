@@ -28,6 +28,7 @@ import {
   stepMs,
 } from './catalog'
 import { pieceOf, dist, trace } from './world'
+import { collect } from './economy'
 
 export const inRange = (b: Battle, p: Piece, t: Piece) => dist(p, t) <= reach(b, p) + stats[t.kind].radius
 export const artillery = (k: Kind) => k === 'catapult' || k === 'trebuchet'
@@ -47,12 +48,31 @@ function hit(b: Battle, side: Side, t: Piece, amount: number) {
   if (side !== neutral && t.side !== neutral) b.factions[side].kills++
   if (t.item !== undefined) (b.items ??= []).push({ ...position(t), item: t.item })
   learn(b, side, t)
+  if (side !== neutral && t.side === neutral) reward(b, side, t)
   trace(b, { ...position(t), tick: b.tick, type: isTroop(t.kind) ? 'fallen' : 'ruin', size: stats[t.kind].size })
   if (t.kind === 'hall') {
     eliminate(b, t.side, 'conquest')
   }
 }
 
+// Creatures pay gold. A dragon pays the complete alliance.
+function reward(b: Battle, side: Side, t: Piece) {
+  const amount = 8 * worth(t.kind)
+  collect(b, side, 'gold', amount)
+  trace(b, { ...position(t), tick: b.tick, type: 'income', side, key: 'gold', amount })
+  if (t.kind !== 'dragon') return
+  b.factions.forEach((f, i) => {
+    if (f.defeated) return
+    const friend = allied(b, i, side)
+    if (friend) collect(b, i, 'gold', 250)
+    report(
+      b,
+      i,
+      t,
+      pieceName(b, t) + ' fell' + (friend ? '. Your alliance gains 250 gold each' : ' to your enemies'),
+    )
+  })
+}
 export const worth = (k: Kind) =>
   k in creatures ? creatures[k as keyof typeof creatures] : k === 'hero' ? 6 : isTroop(k) ? 1 : 3
 function learn(b: Battle, side: Side, fallen: Piece) {

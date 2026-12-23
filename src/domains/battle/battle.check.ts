@@ -1472,7 +1472,7 @@ test('builders return to the original gathering target and honor queued instruct
     const b = start()
     const p = find(b, 'worker')
     const job = p.order
-    const to = { x: 975, y: 2180 }
+    const to = { x: 975, y: 2175 }
     const ids = [p.id]
     assert.equal(command(b, 0, { type: 'build', kind: 'house', to, ids }), undefined)
     if (queued)
@@ -1786,4 +1786,40 @@ test('an order into the river goes to the nearest bank, and a waiting unit defen
   const foe = spawn(b, 1, 'sword', { x: p.x + 40, y: p.y })
   step(b, 20)
   assert.ok(foe.hp < stats.sword.hp)
+})
+
+test('buildings snap to a grid and stand side by side, but never on each other', () => {
+  const b = start()
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall' || p.kind === 'worker')
+  b.factions[0].stock.wood = 1000
+  const ids = [find(b, 'worker').id]
+  const build = (x: number, y: number) => command(b, 0, { type: 'build', ids, kind: 'house', to: { x, y } })
+  assert.equal(build(906, 2181), undefined)
+  const first = b.pieces.at(-1)!
+  assert.deepEqual([first.x % 25, first.y % 25], [0, 0])
+  assert.ok(build(first.x + 80, first.y))
+  assert.equal(build(first.x + 104, first.y + 7), undefined)
+  assert.deepEqual([b.pieces.at(-1)!.x - first.x, b.pieces.at(-1)!.y], [100, first.y])
+})
+
+test('creatures return to a fallen camp unless a commander is near, and their fall pays gold', () => {
+  const players = [1, 2].map((team) => ({ name: 'Player', team, house: 0 }))
+  const b = newMatch({ map: 0, seed: 5, size: 3, start: 'Frontier', difficulty: 'Duel', players })
+  assert.ok(b.camps!.length > 60 && b.shrines!.length > 10)
+  const wild = (i: number) => b.pieces.filter((p) => p.camp === i)
+  const [near, far] = [0, 2]
+  const guard = spawn(b, 0, 'knight', { x: b.camps![near].x + 90, y: b.camps![near].y })
+  guard.stance = 'Passive'
+  const prey = wild(near)[0]
+  prey.hp = 1
+  const gold = b.factions[0].stock.gold
+  command(b, 0, { type: 'order', ids: [guard.id], order: { type: 'target', id: prey.id } })
+  step(b, 40)
+  assert.ok(b.factions[0].stock.gold > gold)
+  b.pieces = b.pieces.filter((p) => p.camp !== near && p.camp !== far)
+  guard.hp = 1e6
+  const loaded = JSON.parse(JSON.stringify(b)) as typeof b
+  step(loaded, 3100)
+  assert.equal(loaded.pieces.filter((p) => p.camp === near).length, 0)
+  assert.equal(loaded.pieces.filter((p) => p.camp === far).length, 3)
 })

@@ -93,7 +93,9 @@ export function Guide() {
               <b>Creature camps</b> · Wild creatures guard camps near the towns and in the middle of the map. They
               attack troops who come close, but they do not go far. Kills near your hero give experience. The
               strongest creature drops an item. Walk your hero over it to take it. A hero carries up to {maxItems}{' '}
-              items and keeps them after a fall. Camps do not come back. The items are{' '}
+              items and keeps them after a fall. Creatures also guard every free town site and the wild shrines.
+              Each kill pays gold, and a dragon pays each ally 250 gold. New creatures come five minutes after a
+              camp falls, but never close to your pieces. The items are{' '}
               {items.map((i) => i.name + ' (' + i.text + ')').join(', ')}.
             </p>
             <p>

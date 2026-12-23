@@ -285,7 +285,7 @@ export const bonus = (f: Pick<Faction, 'items'>, key: keyof Boon) =>
   (f.items ?? []).reduce((n, i) => n + (items[i][key] ?? 0), 0)
 export const levels = ['Peaceful', 'Standard', 'Veteran'] as const
 export type Level = (typeof levels)[number]
-export const sizes = ['Standard', 'Large', 'Huge'] as const
+export const sizes = ['Standard', 'Large', 'Huge', 'Colossal'] as const
 export type Options = {
   // Stored with the match so clients and replays agree on the starting positions.
   seed?: number
@@ -1035,6 +1035,8 @@ export type Piece = Point & {
   healed?: number
   rallyNode?: number
   stance?: Stance
+  // The index of the camp that a creature belongs to.
+  camp?: number
   post?: Point
   inside?: number
   // The tick when each hero skill is ready again.
@@ -1083,7 +1085,10 @@ export type Faction = {
   income?: { window: number; amounts: Cost }[]
 }
 export const score = (f: Faction) => Math.floor(f.gathered / 10) + 25 * f.kills + 100 * f.age
-export type Shrine = Point & { control: number; contested?: boolean; claimant?: Side }
+// A shrine pays gold unless it has a key.
+export type Shrine = Point & { control: number; contested?: boolean; claimant?: Side; key?: Material }
+// Creatures come back to a camp some time after it falls. `due` is the tick of the return.
+export type Camp = Point & { pack: 'weak' | 'troll' | 'golem' | 'dragon'; item: number; due?: number }
 export const captureTicks = 60
 export const shrineOwner = (s: Shrine) =>
   s.control === captureTicks ? (s.claimant ?? 0) : s.control === -captureTicks ? 1 : undefined
@@ -1117,6 +1122,7 @@ export type Battle = {
   worked?: Record<number, number>
   mission?: { chapter: number; progress: number }
   shrines?: Shrine[]
+  camps?: Camp[]
   items?: (Point & { item: number })[]
   options: Options
   tick: number

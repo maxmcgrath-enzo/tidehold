@@ -1,6 +1,7 @@
 import {
   allied,
   type Battle,
+  type Camp,
   type Trace,
   type Kind,
   type Side,
@@ -333,9 +334,19 @@ export function remember(b: Battle, side: Side, seen: Piece[], memory: Sightings
 // Use the same view for the map, hit testing, sounds and camera shortcuts.
 export function observations(b: Battle, side: Side, memory: Sightings) {
   const allies = b.pieces.filter((p) => !p.sheltered && allied(b, side, p.side))
-  const eyes = allies.map((p) => ({ x: p.x, y: p.y, r: sight(p) }))
-  const inSight = (at: Point) =>
-    eyes.some((p) => Math.abs(p.x - at.x) <= p.r && Math.abs(p.y - at.y) <= p.r && dist(p, at) <= p.r)
+  // Each map square lists the allies that can see a part of it, so far places need no check.
+  const eyes = new Map<number, { x: number; y: number; r: number }[]>()
+  const square = (n: number) => Math.floor(n / 300)
+  for (const p of allies) {
+    const eye = { x: p.x, y: p.y, r: sight(p) }
+    for (let y = square(p.y - eye.r); y <= square(p.y + eye.r); y++)
+      for (let x = square(p.x - eye.r); x <= square(p.x + eye.r); x++) {
+        const list = eyes.get(y * 1000 + x)
+        if (list) list.push(eye)
+        else eyes.set(y * 1000 + x, [eye])
+      }
+  }
+  const inSight = (at: Point) => !!eyes.get(square(at.y) * 1000 + square(at.x))?.some((p) => dist(p, at) <= p.r)
   const units = b.pieces.filter((p) => !p.sheltered && (p.side === side || inSight(p)))
   remember(b, side, units, memory)
   const inView = new Set(units.map((p) => p.id))
@@ -375,11 +386,30 @@ function travel(b: Battle, from: Point, to: Point) {
   return Math.min(...crossings(b).map((y) => dist(from, { x: river(y, b), y }) + dist({ x: river(y, b), y }, to)))
 }
 // The first creature of a pack is the strongest and carries the item.
-const packs: Record<'weak' | 'troll' | 'golem' | 'dragon', Troop[]> = {
+const packs: Record<Camp['pack'], Troop[]> = {
   weak: ['bandit', 'wolf', 'wolf'],
   troll: ['troll', 'bandit', 'bandit'],
   golem: ['golem', 'wolf', 'wolf'],
   dragon: ['dragon'],
+}
+function populate(b: Battle, { x, y, pack, item }: Camp, camp?: number) {
+  packs[pack].forEach((kind, i) => {
+    const p = spawn(b, neutral, kind, { x: x + (i ? 48 * (i * 2 - 3) : 0), y: y + (i ? 34 : 0) })
+    p.stance = 'Defensive'
+    if (camp !== undefined) p.camp = camp
+    if (!i) p.item = item
+  })
+}
+// Five minutes after a camp falls, new creatures come, but never next to a commander's pieces.
+export function repopulate(b: Battle) {
+  const alive = new Set(b.pieces.map((p) => p.camp))
+  b.camps?.forEach((camp, i) => {
+    if (alive.has(i)) return
+    camp.due ??= b.tick + 3000
+    if (b.tick < camp.due || b.pieces.some((p) => p.side !== neutral && dist(p, camp) < 600)) return
+    camp.due = undefined
+    populate(b, camp, i)
+  })
 }
 // Camps come in mirrored pairs with equal items. The dragon lies equally far from both banks' towns.
 function placeCamps(b: Battle) {
@@ -413,29 +443,53 @@ function placeCamps(b: Battle) {
   const gap = land ? 60 : 40
   for (let x = 120; x <= W - 120; x += gap)
     for (let y = 120; y <= H - 120; y += gap) if (open({ x, y })) spots.push({ x, y })
-  const pick = (score: (p: Point) => number, paired: boolean) => {
+  const twins = spots.filter((p) => p.x <= W / 2 && open(mirror(p)))
+  // Forest covers most of the wild land, so there a camp stands in a clearing. Settled towns keep all their trees.
+  const towns = b.factions.map((_, i) => home(i, b))
+  const wild: Point[] = []
+  if (land) {
+    const mines = deposits(b).filter((d) => d.key !== 'wood')
+    const ways = towns.flatMap((h) =>
+      crossings(b)
+        .map((y) => ({ x: river(y, b), y }))
+        .sort((p, q) => dist(h, p) - dist(h, q))
+        .slice(0, 2)
+        .map((z) => [h, z]),
+    )
+    const quiet = (p: Point) =>
+      towns.every((h) => dist(h, p) > 810) && ways.every(([a, z]) => roadGap(p, a, z) > 150)
+    for (let x = 120; x < W / 2; x += gap)
+      for (let y = 120; y <= H - 120; y += gap) {
+        const p = { x, y }
+        if (
+          x < river(y, b) - riverHalf - 100 &&
+          b.shrines!.every((s) => dist(s, p) > 320) &&
+          quiet(p) &&
+          quiet(mirror(p)) &&
+          mines.every((d) => dist(d, p) > 110)
+        )
+          wild.push(p)
+      }
+  }
+  const pick = (score: (p: Point) => number, paired: boolean, from = paired ? twins : spots) => {
     let best: Point | undefined
     let least = Infinity
-    for (const p of spots) {
+    for (const p of from) {
       if (taken.some((t) => dist(t, p) < 440)) continue
-      if (paired && (p.x > W / 2 || !open(mirror(p)))) continue
       const n = score(p)
       if (n < least) [best, least] = [p, n]
     }
     if (best) taken.push(best, ...(paired ? [mirror(best)] : []))
     return best
   }
-  const settle = (at: Point | undefined, pack: keyof typeof packs, item: number, paired = true) => {
+  const settle = (at: Point | undefined, pack: Camp['pack'], item: number, paired = true) => {
     if (!at) return
-    for (const site of paired ? [at, mirror(at)] : [at])
-      packs[pack].forEach((kind, i) => {
-        const p = spawn(b, neutral, kind, {
-          x: site.x + (i ? 48 * (i * 2 - 3) : 0),
-          y: site.y + (i ? 34 : 0),
-        })
-        p.stance = 'Defensive'
-        if (!i) p.item = item
-      })
+    for (const { x, y } of paired ? [at, mirror(at)] : [at]) {
+      const camp: Camp = { x, y, pack, item }
+      if (land) for (const d of deposits(b)) if (d.key === 'wood' && dist(camp, d) < 100) b.taken[d.id] = d.amount
+      if (land) (b.camps ??= []).push(camp)
+      populate(b, camp, land && b.camps!.length - 1)
+    }
   }
   const seed = land ? Math.floor(rng() * 12) : b.factions.reduce((n, f) => n + f.house, b.options.map)
   // Random land also moves the camps a little.
@@ -451,12 +505,50 @@ function placeCamps(b: Battle) {
   const lair = pick(
     (p) => Math.abs(nearest(west, p) - nearest(east, p)) + dist(p, { x: W / 2, y: H / 2 }) / 4,
     false,
+    land ? [...spots, ...wild, ...wild.map(mirror)] : spots,
   )
   settle(lair, 'dragon', 7, false)
   const pairs = Math.max(2, rows - 1)
   for (let i = 0; i < pairs; i++) {
-    const at = pick((p) => dist(p, { x: W / 2 - 450, y: (H * (i + 0.5)) / pairs }) + stray(), true)
+    const at = pick(
+      (p) => dist(p, { x: W / 2 - 450, y: (H * (i + 0.5)) / pairs }) + stray(),
+      true,
+      land ? [...twins, ...wild] : twins,
+    )
     settle(at, i % 2 ? 'golem' : 'troll', 4 + ((seed + i) % 3))
+  }
+  if (!land) return
+  // Guards hold each free town site, so a new settlement must be won first.
+  west.forEach((h, i) => {
+    for (const site of [h, mirror(h)]) {
+      if (towns.some((t) => dist(t, site) < 300)) continue
+      settle(site, i % 7 === 6 ? 'dragon' : i % 2 ? 'golem' : 'troll', i % 7 === 6 ? 7 : (seed + i) % 7, false)
+      taken.push(site)
+    }
+  })
+  const area = W * H
+  if (area > 4e7)
+    settle(
+      pick((p) => Math.abs(p.x - W / 4) + stray() * 9, true, wild),
+      'dragon',
+      7,
+    )
+  // Each wild shrine pays one resource, and creatures guard it.
+  for (let i = 0; i < Math.max(2, Math.round(area / 1.6e7)); i++) {
+    const at = pick(() => rng(), true, wild)
+    if (!at) break
+    const key = (['wood', 'food', 'stone', 'gold'] as const)[i % 4]
+    for (const site of [at, mirror(at)]) {
+      b.shrines!.push({ ...site, control: 0, key })
+      for (const d of deposits(b)) if (dist(site, d) < 112) b.taken[d.id] = d.amount
+    }
+    settle(at, i % 2 ? 'golem' : 'troll', (seed + i) % 7)
+  }
+  for (let i = 0; i < Math.round(area / 4e6); i++) {
+    const at = pick(() => rng(), true, wild)
+    if (!at) break
+    const far = nearest(west, at) > 1300
+    settle(at, far ? (i % 2 ? 'golem' : 'troll') : 'weak', (seed + i) % (far ? 7 : 4))
   }
 }
 export function newMatch(options: Options) {

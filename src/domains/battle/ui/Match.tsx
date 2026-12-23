@@ -295,17 +295,18 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         {b.shrines && (
           <button
             className="shrine"
-            title="River shrines · Station soldiers for 6 seconds to earn 2 gold each second"
+            title="Shrines · Station soldiers for 6 seconds to earn 2 of its resource each second"
             onClick={() => {
               const s =
                 b.shrines!.find((s) => shrineOwner(s) === undefined || !allied(b, side, shrineOwner(s)!)) ??
                 b.shrines![0]
               c.field?.pan(s.x, s.y)
-              c.notify('Hold the ring with troops for 6 seconds to earn 2 gold/s')
+              c.notify('Hold the ring with troops for 6 seconds to earn 2 of its resource each second')
             }}
           >
             <i />
-            {b.shrines.filter((s) => shrineOwner(s) !== undefined && allied(b, side, shrineOwner(s)!)).length}/2
+            {b.shrines.filter((s) => shrineOwner(s) !== undefined && allied(b, side, shrineOwner(s)!)).length}/
+            {b.shrines.length}
           </button>
         )}
         {[...c.groups.keys()].sort().map((key) => {

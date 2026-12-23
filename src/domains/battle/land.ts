@@ -26,8 +26,8 @@ export type Land = {
   nodes?: Deposit[]
 }
 export const rowHeight = 1296,
-  maxCols = 3,
-  maxRows = 8
+  maxCols = 4,
+  maxRows = 10
 export const landWidth = (cols: number) => 2160 * (cols + 1)
 const pattern = [[0.2865], [], [0.182]]
 
@@ -36,8 +36,10 @@ function survey({ map, seed = 0, size = 0, start, players }: Options): Land {
   const between = (a: number, z: number) => a + (z - a) * rng()
   const towns = Math.max(3, Math.ceil((players?.length ?? 2) / 2)),
     crowd = towns > 3 ? 1 : 0
-  const cols = Math.min(maxCols, 1 + crowd + size)
-  const rows = Math.min(maxRows, Math.max(3, Math.ceil(towns / cols) + crowd) + [0, 1, 3][size])
+  // Only the largest size uses the full area, so that older matches keep their land.
+  const vast = size === 3
+  const cols = Math.min(vast ? maxCols : 3, 1 + crowd + size)
+  const rows = Math.min(vast ? maxRows : 8, Math.max(3, Math.ceil(towns / cols) + crowd) + [0, 1, 3, 7][size])
   const W = landWidth(cols),
     H = rowHeight * rows
   const bend = between(260, 520) * (rng() < 0.5 ? -1 : 1),
