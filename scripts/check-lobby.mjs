@@ -58,6 +58,9 @@ assert.ok(
   (await send(1, 'sync', { sequence: 2, orders: [{ type: 'train', kind: 'worker', id: ids[0] }] })).warnings
     .length,
 )
+const mixed = await send(2, 'sync', { sequence: 2, orders: [{ type: 'unknown' }, { type: 'bell' }] })
+assert.deepEqual(mixed.warnings, ['Order refused'])
+assert.ok(mixed.battle.factions[mixed.side].alarm)
 const check = await send(0, 'sync')
 assert.equal(check.battle.pieces.filter((p) => p.kind === 'hall' && p.queue.length === 1).length, 8)
 assert.equal((await send(4, 'leave')).battle.winner, undefined)

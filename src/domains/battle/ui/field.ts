@@ -90,7 +90,7 @@ export class Field {
   lastTick = -1
   side: Side
   art: Art
-  pos = new Map<number, Point>()
+  pos = new Map<number, Point & { tick: number }>()
   sparks = Array.from({ length: 115 }, (_, i) => {
     const rng = random(i * 1723)
     return { y: rng(), x: rng() * 160 - 80 }
@@ -214,9 +214,12 @@ export class Field {
       st = stats[p.kind],
       isUnit = isTroop(p.kind),
       r = st.radius
-    const loc = this.pos.get(p.id) ?? { x: p.x, y: p.y }
-    loc.x += (p.x - loc.x) * 0.26
-    loc.y += (p.y - loc.y) * 0.26
+    const loc = this.pos.get(p.id) ?? { x: p.x, y: p.y, tick }
+    // Glide at a constant speed to arrive a little after the next tick, at any frame rate.
+    const part = clamp((tick - loc.tick) / (b.tick + 1.2 - loc.tick), 0, 1)
+    loc.x += (p.x - loc.x) * part
+    loc.y += (p.y - loc.y) * part
+    loc.tick = tick
     this.pos.set(p.id, loc)
     const x = loc.x,
       y = loc.y * tilt,

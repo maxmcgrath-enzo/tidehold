@@ -6,6 +6,7 @@ import {
   VolumeX,
   Volume2,
   Maximize,
+  Minimize,
   Menu,
   Pause,
   Play,
@@ -68,9 +69,9 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
     f = b.factions[side],
     pop = population(b, side)
   const online = !!initial.seat
-  const done = b.winner !== undefined
+  const done = online ? c.ended : b.winner !== undefined
   useEffect(() => {
-    c.pause(!online && (!!panel || manualPause))
+    c.pause(!online && (!!panel || manualPause), !!panel)
   }, [c, panel, manualPause, online])
   useEffect(() => {
     void c
@@ -78,11 +79,36 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       .catch(() => c.notify('Could not load map. Reload the page to retry.'))
     const down = (e: KeyboardEvent) => c.key(e)
     const up = (e: KeyboardEvent) => c.keys.delete(e.key.toLowerCase())
-    const size = () => c.field?.resize()
+    const size = () => {
+      c.edge = { x: 0, y: 0 }
+      c.field?.resize()
+    }
+    const move = (e: PointerEvent) => c.move(e)
+    // Stop page zoom from a pinch and page history from a sideways swipe. React wheel listeners are passive.
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey || !(e.target as Element).closest('.dialog, .standings, .shortcuts')) e.preventDefault()
+    }
+    // In fullscreen, let Esc cancel an order. A long press on Esc still leaves fullscreen.
+    const { keyboard } = navigator as Navigator & {
+      keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void }
+    }
+    const lock = () => {
+      if (document.fullscreenElement) keyboard?.lock?.(['Escape']).catch(() => {})
+    }
+    lock()
+    // In fullscreen, keep moving when the mouse goes on to a second monitor.
+    const leave = () => {
+      if (!document.fullscreenElement) c.edge = { x: 0, y: 0 }
+    }
     const blur = () => {
       c.keys.clear()
+      c.edge = { x: 0, y: 0 }
       c.save()
     }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('wheel', wheel, { passive: false })
+    document.addEventListener('fullscreenchange', lock)
+    document.documentElement.addEventListener('mouseleave', leave)
     window.addEventListener('keyup', up)
     window.addEventListener('keydown', down)
     window.addEventListener('resize', size)
@@ -90,6 +116,11 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
     window.addEventListener('blur', blur)
     return () => {
       c.stop()
+      keyboard?.unlock?.()
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('wheel', wheel)
+      document.removeEventListener('fullscreenchange', lock)
+      document.documentElement.removeEventListener('mouseleave', leave)
       window.removeEventListener('keyup', up)
       window.removeEventListener('keydown', down)
       window.removeEventListener('resize', size)
@@ -111,7 +142,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       mapDrag.current = e.pointerId
     }
     if (e.buttons === 1 && mapDrag.current === e.pointerId) c.field?.pan(x, y)
-    else if (!e.buttons && v.mapAction === 'rally') v.preview = { x, y }
+    else if (!e.buttons) c.previewRally({ x, y })
   }
   async function leave() {
     if (initial.seat && !done) {
@@ -152,17 +183,21 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               ? 'Paused'
               : null)
   return (
-    <div className="battle" data-side={side}>
+    <div
+      className="battle"
+      data-side={side}
+      onContextMenu={(e) => e.preventDefault()}
+      // Keep focus off clicked buttons, or Space presses them again.
+      onMouseDown={(e) => e.preventDefault()}
+    >
       <canvas
         ref={main}
         className={'field ' + (v.placing || v.march || v.mapAction ? 'placing' : '')}
         aria-label="Battlefield"
-        onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           c.down(e.nativeEvent)
         }}
-        onPointerMove={(e) => c.move(e.nativeEvent)}
         onPointerUp={(e) => c.up(e.nativeEvent)}
         onPointerLeave={() => {
           c.clearHover()
@@ -171,7 +206,12 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           c.cancelDrag()
         }}
         onDoubleClick={() => c.double()}
-        onWheel={(e) => c.field?.scale(e.deltaY > 0 ? 0.91 : 1.1, c.field.point(e.clientX, e.clientY))}
+        onWheel={(e) =>
+          c.field?.scale(
+            Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * (e.ctrlKey ? 0.01 : 0.001)),
+            c.field.point(e.clientX, e.clientY),
+          )
+        }
       />
       {!c.field && <div className="loading">Preparing {maps[b.options.map]}…</div>}
       <div className="top">
@@ -226,6 +266,9 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           )}
           <button title="Sound" onClick={toggleSound}>
             {sound.muted ? <VolumeX /> : <Volume2 />}
+          </button>
+          <button title="Fullscreen" aria-label="Fullscreen" onClick={fullscreen}>
+            {document.fullscreenElement ? <Minimize /> : <Maximize />}
           </button>
           <button title="How to play" onClick={() => show('guide')}>
             <HelpCircle />
@@ -320,9 +363,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           width="360"
           height="288"
           aria-label="Minimap"
-          onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId)
+            if (e.button !== 2 && !v.march && !v.mapAction) e.currentTarget.setPointerCapture(e.pointerId)
             mapMove(e)
           }}
           onPointerMove={mapMove}
@@ -354,7 +396,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                               : canRally(unit)
                                 ? 'R to rally · Shift-click to train five · Click a queue item to cancel'
                                 : stats[unit.kind].description
-            : 'Drag to select  ·  WASD to move camera  ·  Scroll to zoom'}
+            : 'Drag to select  ·  WASD or screen edges to move camera  ·  Scroll to zoom'}
         </div>
       </section>
       {(panel || done) && (

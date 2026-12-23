@@ -961,3 +961,33 @@ test('an escort follows an allied worker, intercepts a threat, and returns witho
   command(b, 0, { type: 'order', ids: [guard.id] })
   assert.equal(guard.order, undefined)
 })
+
+test('a battle continued from its JSON snapshot matches the original, as online clients assume', () => {
+  const b = createBattle({ map: 0, start: 'Imperial', difficulty: 'Duel' })
+  const monument = spawn(b, 0, 'monument', { x: 300, y: 700 })
+  monument.progress = 1
+  for (const side of [0, 1]) {
+    const units = b.pieces.filter((p) => p.side === side && isMilitary(p.kind))
+    const to = { x: 700, y: 700 }
+    // Skip the long walk to the front.
+    for (const p of units) Object.assign(p, { x: to.x + (side ? 260 : -260) + (p.x % 90), y: 600 + (p.y % 200) })
+    const ids = units.map((p) => p.id)
+    assert.equal(command(b, side, { type: 'order', ids, order: { type: 'march', to } }), undefined)
+  }
+  const seen = new Set<string>()
+  let copy: Battle = structuredClone(b)
+  for (let i = 0; i < 400 && b.winner === undefined; i++) {
+    copy = JSON.parse(JSON.stringify(copy))
+    if (i === 100) {
+      const ids = b.pieces.filter((p) => p.cargo).map((p) => p.id)
+      const side = b.pieces.find((p) => p.cargo)!.side
+      for (const each of [b, copy]) assert.equal(command(each, side, { type: 'deliver', ids }), undefined)
+    }
+    step(copy)
+    step(b)
+    for (const p of b.pieces)
+      for (const key of ['windup', 'runUp', 'delivery', 'triumph'] as const) if (p[key]) seen.add(key)
+    assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(b)), 'tick ' + b.tick)
+  }
+  assert.equal(seen.size, 4, [...seen].join())
+})

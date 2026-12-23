@@ -56,7 +56,8 @@ export async function exchange(
       code: seat.code || undefined,
       ...extras,
     }),
-    signal: AbortSignal.timeout(9000),
+    // A sync repeats safely, so give up early on a dead connection.
+    signal: AbortSignal.timeout(action === 'sync' ? 4000 : 9000),
     keepalive: action === 'leave',
   })
   if (!r.ok) throw Error('Connection interrupted')

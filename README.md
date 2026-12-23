@@ -38,6 +38,7 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 
 ## Field commands
 
+- Move the camera with the mouse at a screen edge, **WASD**, the arrow keys, a middle-button drag or the minimap. Use the fullscreen button in the top bar to keep the mouse on the battlefield. Shift-click adds or removes a unit.
 - Press **Ctrl + 1–9** to save a control group. Press its number or click its portrait to recall it. Repeat to center on the group. Save an empty selection to clear it.
 - Use **E** to let selected Pathfinders, Knights and Tide Riders explore. A direct movement order takes control again. Your explored area is saved.
 - A trebuchet needs three seconds to pack or deploy. Use **T** to change modes. An attack order on a visible distant building handles movement and deployment automatically. Keep close-range defenders around it.
@@ -71,7 +72,7 @@ Open [Tidehold](http://127.0.0.1:5186/) in a browser. On later runs only the dev
 
 - A solo skirmish autosaves on this device every five game seconds. A new skirmish replaces the previous save. The game menu pauses solo games.
 - Refresh the same tab to reconnect. A seat is tied to the tab. Closing a tab doesn't forfeit a match. Waiting seats expire after 90 seconds without a connection. The match continues while a player is connected, even when the menu is open. Inactive rooms expire after 24 hours.
-- The server advances the match in 100 ms steps, validates orders per seat, and serializes writes with a revision check. Clients predict between snapshots. Fog of war is visual. The full state is sent to all players, so use this for friendly games.
+- The server advances the match in 100 ms steps, validates orders per seat, and serializes writes with a revision check. Clients run one round trip ahead of the server, predict at most 20 steps and correct their clock gradually. Fog of war is visual. The full state is sent to all players, so use this for friendly games.
 - A mouse and keyboard work best for controlling large groups. On touchscreens use taps to select and give orders, drag to pan, and use the army shortcut for groups.
 
 ## Checks
@@ -82,6 +83,8 @@ npm run typecheck
 # With the development server running
 node scripts/check-duel.mjs
 node scripts/check-lobby.mjs
+# Two clients on a slow and unreliable link, about 40 seconds
+node --import tsx scripts/check-latency.mjs
 ```
 
 The battle rules and canvas UI live in src/domains/battle. The rooms context owns seat claims, order sequencing and D1 persistence. The API route translates HTTP requests and returns the room result. Artwork and generation prompts are listed in [ART.md](ART.md). The soundtrack and original effects were generated with Sound. Additional tool and weapon sounds are synthesized in the browser. Font licenses are included in public/fonts.
