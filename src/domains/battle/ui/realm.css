@@ -561,6 +561,68 @@ i.fortArt {
     bottom: 7px;
   }
 }
+.heroIcon {
+  position: absolute;
+  left: 15px;
+  top: 126px;
+  width: 72px;
+  height: 80px;
+  padding: 2px 2px 8px;
+  border: var(--edge);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--pale);
+}
+.heroIcon .sprite {
+  width: 66px;
+  height: 66px;
+}
+.heroIcon.ready {
+  border-color: #ffd873;
+  box-shadow: 0 0 10px #ffc94a99;
+}
+.heroIcon.hurt {
+  border-color: #ff5a45;
+  box-shadow: 0 0 10px #ff4a35b0;
+}
+.heroIcon.away .sprite {
+  filter: grayscale(1) brightness(0.6);
+}
+.heroIcon b,
+.heroIcon em {
+  position: absolute;
+  background: #0b151de0;
+  padding: 0 5px;
+  font: bold 13px Source;
+}
+.heroIcon b {
+  top: 0;
+  left: 0;
+  color: #ffda89;
+}
+.heroIcon em {
+  right: 0;
+  bottom: 6px;
+}
+.heroIcon span {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6px;
+  background: #78c46a;
+}
+.heroIcon span.low {
+  background: #ee5a43;
+}
+.heroIcon.away span {
+  background: #ffcf74;
+}
+.battle .heroIcon ~ .activity {
+  left: 95px;
+}
+.battle .heroIcon ~ .dispatches {
+  top: 215px;
+}
 .activity,
 .countdown {
   position: absolute;
@@ -638,9 +700,25 @@ i.fortArt {
   max-width: 390px;
 }
 @media (max-width: 1000px) {
+  .heroIcon {
+    left: 9px;
+    top: 102px;
+    width: 52px;
+    height: 60px;
+  }
+  .heroIcon .sprite {
+    width: 46px;
+    height: 46px;
+  }
   .activity {
     left: 9px;
     top: 102px;
+  }
+  .battle .heroIcon ~ .activity {
+    left: 67px;
+  }
+  .battle .heroIcon ~ .dispatches {
+    top: 168px;
   }
   .activity button {
     width: 35px;

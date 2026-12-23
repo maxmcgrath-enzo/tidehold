@@ -586,12 +586,18 @@ export class Control {
       this.choose(this.mine.filter((q) => q.kind === p.kind && dist(q, p) < 750 && q.progress === 1))
   }
   get hero() {
-    return this.b.pieces.find((p) => p.side === this.side && p.kind === 'hero' && !p.sheltered)
+    return this.b.pieces.find((p) => p.side === this.side && p.kind === 'hero')
+  }
+  callHero() {
+    const hall = this.mine.find((p) => p.kind === 'hall')
+    if (hall && this.send({ type: 'train', kind: 'hero', id: hall.id })) this.sound.play('click')
   }
   selectHero() {
     const hero = this.hero
     if (!hero) return this.notify('Call your hero at the Town Hall')
-    this.choose([hero])
+    // A hero inside a building is not on the map, so select the building.
+    const host = hero.inside && this.mine.find((p) => p.id === hero.inside)
+    this.choose([host || hero])
     this.field?.pan(hero.x, hero.y)
   }
   unleash() {
