@@ -63,6 +63,25 @@ function produce(b: Battle, p: Piece) {
 // A creature that was hit a moment ago looks and runs farther, so archers cannot kill it for free.
 const provoked = (b: Battle, p: Piece) => p.side === neutral && b.tick - (p.hit ?? -99) < 30
 const widest = Math.max(...Object.values(stats).map((s) => s.radius))
+// The pieces of this tick by map square, so that a search does not read the complete map.
+// The margin covers all movement in one tick. New pieces join at the next tick.
+const square = 300,
+  margin = 60
+let squares = new Map<number, Piece[]>()
+const cell = (x: number, y: number) => Math.floor(y / square) * 100 + Math.floor(x / square)
+function chart(b: Battle) {
+  squares = new Map()
+  for (const p of b.pieces) {
+    const key = cell(p.x, p.y)
+    const list = squares.get(key)
+    if (list) list.push(p)
+    else squares.set(key, [p])
+  }
+}
+function* around(p: Point, r: number) {
+  for (let y = p.y - r - margin; y < p.y + r + margin + square; y += square)
+    for (let x = p.x - r - margin; x < p.x + r + margin + square; x += square) yield* squares.get(cell(x, y)) ?? []
+}
 function opponent(b: Battle, p: Piece, ward?: Piece) {
   if (p.kind === 'worker' || p.stance === 'Passive' || !stats[p.kind].power) return
   const s = stats[p.kind]
@@ -74,7 +93,7 @@ function opponent(b: Battle, p: Piece, ward?: Piece) {
     value = Infinity
   // Most pieces are far away, so reject them before the slower checks.
   const far = range + widest
-  for (const q of b.pieces) {
+  for (const q of around(p, far)) {
     if (Math.abs(p.x - q.x) > far || Math.abs(p.y - q.y) > far) continue
     if (allied(b, p.side, q.side) || q.sheltered || q.hp <= 0) continue
     if (p.side === neutral && !isTroop(q.kind)) continue
@@ -401,6 +420,7 @@ export function step(b: Battle, count = 1) {
     if (b.winner !== undefined) break
     if (b.tick % 30 === 0) playComputers(b)
     if (b.tick % 10 === 0) houseCalls(b)
+    chart(b)
     for (const p of b.pieces) {
       if (p.progress < 1 || p.hp <= 0) continue
       if (!isTroop(p.kind)) produce(b, p)
