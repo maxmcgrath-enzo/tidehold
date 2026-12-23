@@ -791,3 +791,23 @@
     top: 140px;
   }
 }
+.battle .pointer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+}
+.battle .pointer svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: -4px 0 0 -4px;
+  fill: #ffe7ac;
+  stroke: #2a1a0e;
+  stroke-width: 1.5;
+  filter: drop-shadow(1px 2px 1px #000a);
+}
+.battle .pointer[hidden] {
+  display: none;
+}

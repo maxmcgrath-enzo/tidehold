@@ -44,7 +44,7 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 
 ## Field commands
 
-- Move the camera with the mouse at a screen edge, **WASD**, the arrow keys, a middle-button drag or the minimap. Use the fullscreen button in the top bar to keep the mouse on the battlefield. Shift-click adds or removes a unit.
+- Move the camera with the mouse at a screen edge, **WASD**, the arrow keys, a middle-button drag or the minimap. A click on the map keeps the mouse in the game, so all four edges work. Press **Esc** to free the mouse, or turn this off with the mouse button in the top bar. Shift-click adds or removes a unit.
 - Press **Ctrl + 1–9** to save a control group. Press its number or click its portrait to recall it. Repeat to center on the group. Save an empty selection to clear it.
 - Use **E** to let selected Pathfinders, Knights and Tide Riders explore. A direct movement order takes control again. Your explored area is saved.
 - A trebuchet needs three seconds to pack or deploy. Use **T** to change modes. An attack order on a visible distant building handles movement and deployment automatically. Keep close-range defenders around it.

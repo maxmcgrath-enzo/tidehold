@@ -54,8 +54,9 @@ export function Guide() {
             </p>
             <p>
               <b>Move the camera</b> with the mouse at a screen edge, WASD, arrow keys, a middle-button drag or the
-              minimap. The edges also work while you drag a selection box. Scroll to zoom. Play in fullscreen from
-              the top bar to keep the mouse on the battlefield. On touch, drag the field to pan.
+              minimap. The edges also work while you drag a selection box. Scroll to zoom. Click the map to keep
+              the mouse in the game, and press Esc to free it. The mouse button in the top bar turns this off. On
+              touch, drag the field to pan.
             </p>
             <p>
               <b>Scouting and siege</b> · Press E with a Pathfinder, Knight or Tide Rider to explore. Enemy
