@@ -314,11 +314,11 @@ function act(b: Battle, p: Piece) {
   if (walk(b, p, q, reach(b, p) + stats[q.kind].radius) && p.cooldown <= 0) strike(b, p, q)
 }
 function separate(b: Battle) {
-  const units = b.pieces.filter((p) => !p.sheltered && isTroop(p.kind))
-  for (let i = 0; i < units.length; i++) {
-    const p = units[i]
-    for (let j = 0; j < i; j++) {
-      const q = units[j]
+  for (const p of b.pieces) {
+    if (p.sheltered || !isTroop(p.kind)) continue
+    for (const q of around(p, 46)) {
+      // Handle each pair once.
+      if (q.id >= p.id || q.sheltered || q.hp <= 0 || !isTroop(q.kind)) continue
       if (p.deployed && q.deployed) continue
       if (Math.abs(q.x - p.x) > 46 || Math.abs(q.y - p.y) > 46) continue
       const d = dist(p, q)

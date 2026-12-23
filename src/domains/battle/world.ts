@@ -15,6 +15,7 @@ import {
   isTroop,
   type Troop,
   neutral,
+  maxPlayers,
 } from './catalog'
 
 export function trace(b: Battle, e: Trace) {
@@ -31,14 +32,17 @@ export function river(y: number) {
 }
 type Board = Pick<Battle, 'options'>
 const heightFor = (rows: number) => Math.max(H, 1200 * rows)
-export const maxHeight = heightFor(4)
+export const maxHeight = heightFor(maxPlayers / 2)
 export const worldHeight = (b: Board) => heightFor(Math.ceil((b.options.players?.length ?? 2) / 2))
 const bridges = [[825, 2055], [1440], [525, 1440, 2355]]
 export function crossings(map: number | Board) {
   if (typeof map === 'number') return bridges[map]
   const size = worldHeight(map)
   const base = bridges[map.options.map]
-  return size === H ? base : base.map((y) => Math.round((y * size) / H))
+  if (size === H) return base
+  // A very tall map repeats the bridges, or the way to the other bank becomes too long.
+  const parts = Math.max(1, Math.round(size / 4800))
+  return Array.from({ length: parts }, (_, i) => base.map((y) => Math.round(((i + y / H) * size) / parts))).flat()
 }
 export const onBridge = (p: Point, map: number | Board) => crossings(map).some((y) => Math.abs(p.y - y) < 48)
 export function water(p: Point, map: number | Board) {

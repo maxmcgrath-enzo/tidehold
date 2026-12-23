@@ -1,6 +1,24 @@
 export type Side = number
 export type Commander = { name: string; team: number; house: number; computer?: Level }
-export const colors = ['#6bafff', '#ff6255', '#63db89', '#ffd558', '#cd92ff', '#60e4ee', '#ff984e', '#ff99bf']
+export const colors = [
+  '#6bafff',
+  '#ff6255',
+  '#63db89',
+  '#ffd558',
+  '#cd92ff',
+  '#60e4ee',
+  '#ff984e',
+  '#ff99bf',
+  '#b8f05a',
+  '#3f8f7f',
+  '#a9784f',
+  '#f4f1e6',
+  '#8f7bff',
+  '#c43c7c',
+  '#8fa3b5',
+  '#8a2430',
+]
+export const maxPlayers = 16
 // Creatures of the wild belong to no commander.
 export const neutral: Side = -1
 export const banner = (side: Side) => colors[side] ?? '#d9c7a0'

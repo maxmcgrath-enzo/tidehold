@@ -5,6 +5,7 @@ export { command } from './orders'
 export {
   houses,
   levels,
+  maxPlayers,
   starts,
   stepMs,
   type Commander,

@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Lobby, Listing } from '@/domains/rooms'
-import { colors, houses, levels, maps, starts, type Level } from '../catalog'
+import { colors, houses, levels, maxPlayers, maps, starts, type Level } from '../catalog'
 import { Crest, MapView } from './Setup'
 import { exchange, forgetSeat, online, RoomError, type Session, type Seat } from './session'
 import './lobby.css'
@@ -159,7 +159,11 @@ export function Multiplayer({ invite, close, enter }: Props) {
         <header>
           <div>
             <span className="eyebrow">
-              {seat ? (lobby?.listed ? 'Public room' : 'Invite only') : 'Online play · 2–8 commanders'}
+              {seat
+                ? lobby?.listed
+                  ? 'Public room'
+                  : 'Invite only'
+                : 'Online play · 2–' + maxPlayers + ' commanders'}
             </span>
             <h2>{title}</h2>
           </div>
@@ -386,8 +390,8 @@ export function Multiplayer({ invite, close, enter }: Props) {
                       value={capacity}
                       onChange={(e) => setCapacity(+e.target.value)}
                     >
-                      {[2, 3, 4, 5, 6, 7, 8].map((n) => (
-                        <option key={n}>{n}</option>
+                      {Array.from({ length: maxPlayers - 1 }, (_, i) => (
+                        <option key={i}>{i + 2}</option>
                       ))}
                     </select>
                   </label>

@@ -8,6 +8,7 @@ import {
   stepMs,
   command,
   battleCommand,
+  maxPlayers,
   type Battle,
   type Commander,
 } from '@/domains/battle'
@@ -36,7 +37,7 @@ const request = z.object({
     .optional(),
   computer: z.enum(levels).optional(),
   map: z.number().int().min(0).max(2).default(0),
-  capacity: z.number().int().min(2).max(8).optional(),
+  capacity: z.number().int().min(2).max(maxPlayers).optional(),
   listed: z.boolean().default(false),
   teams: z.boolean().default(true),
   team: z.number().int().min(0).max(4).optional(),

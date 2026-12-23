@@ -126,7 +126,7 @@ export class Field {
     this.dots = canvas(360, H / 10)
     this.g = main.getContext('2d')!
     this.mini = mini.getContext('2d')!
-    this.mini.setTransform(1, 0, 0, 2880 / H, 0, 0)
+    this.mini.setTransform(1, 0, 0, (mini.height * 10) / H, 0, 0)
     this.art = art
     this.side = side
     this.center = home(side, b)

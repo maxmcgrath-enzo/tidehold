@@ -2,7 +2,7 @@
 
 [Play Tidehold in your browser](https://tidehold-realms.max-mcgrath22.chatgpt.site)
 
-Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–8 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
+Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–16 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
 
 ## What changed in 6.1
 
@@ -20,7 +20,7 @@ Select a training building, choose **Rally** or press **R**, then click or tap t
 
 1. Choose **Multiplayer**, enter a commander name and select a house. Join an open game, enter a room code or choose **Create game**.
 2. Hosts choose the map, starting settlement, capacity, **Teams** or **Free for all**, and **Public** or **Invite only**. Full rooms and matches in progress disappear from the public lobby. Hosts can remove guests before play starts.
-3. For a 4v4 match, set eight seats and split the roster evenly between Team 1 and Team 2. You can use up to four numbered teams or play solo. Each guest clicks **Ready up**. Once at least two opposing sides are ready, the host clicks **Start battle**. Empty seats are fine.
+3. For a 4v4 match, set eight seats and split the roster evenly between Team 1 and Team 2. A room can have up to 16 seats, and the map grows with the seats. For your whole company against computers, put all people on Team 1 and add computers to Team 2. You can use up to four numbered teams or play solo. Each guest clicks **Ready up**. Once at least two opposing sides are ready, the host clicks **Start battle**. Empty seats are fine.
    To play against the computer, the host clicks **Add computer** for each open seat, then sets its house, team and difficulty. Put every person on Team 1 for a match of people against computers.
 4. Allies share scouting, gates and shrine income. Press **L** and click the field or minimap to signal allies. Click a teammate in the standings to center on their town and send 100 food, wood, gold or stone. Losing a hall eliminates that commander. Surviving teammates can still win.
 

@@ -18,6 +18,7 @@ import {
   neutral,
   speed,
   pieceName,
+  maps,
   type Battle,
 } from './catalog'
 import {
@@ -29,6 +30,7 @@ import {
   water,
   visible,
   worldHeight,
+  crossings,
   W,
   remember,
   type Sightings,
@@ -1451,4 +1453,26 @@ test('unload during the town bell lets the villagers out and back to work', () =
     workers.map((p) => p.order?.type),
     jobs.map((o) => o?.type),
   )
+})
+
+test('sixteen commanders each get their own dry town, and an army can cross the river between them', () => {
+  for (const [map] of maps.entries()) {
+    const players = Array.from({ length: 16 }, (_, i) => ({ name: 'P' + i, team: i < 12 ? 1 : 2, house: i % 7 }))
+    const b = createBattle({ map, difficulty: 'Duel', players })
+    const towns = players.map((_, i) => home(i, b))
+    towns.forEach((t, i) => {
+      assert.ok(!water(t, b))
+      assert.ok(towns.every((o, j) => i === j || dist(t, o) > 900))
+    })
+    // The longest way along a bank to a bridge stays short enough for an attack.
+    const ways = crossings(b)
+    assert.ok(towns.every((t) => Math.min(...ways.map((y) => Math.abs(y - t.y))) < 2700))
+    const west = towns.findIndex((t) => t.x < W / 2)
+    const east = towns.findIndex((t) => t.x > W / 2 && Math.abs(t.y - towns[west].y) < 1500)
+    const p = spawn(b, west, 'knight', { x: towns[west].x + 200, y: towns[west].y })
+    command(b, west, { type: 'order', ids: [p.id], order: { type: 'move', to: towns[east] } })
+    b.pieces = b.pieces.filter((q) => (q.side === west && (q === p || q.kind === 'hall')) || q.kind === 'hall')
+    step(b, 900)
+    assert.ok(dist(p, towns[east]) < 200, maps[map] + ' ' + Math.round(dist(p, towns[east])))
+  }
 })
