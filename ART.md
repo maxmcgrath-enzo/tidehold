@@ -136,3 +136,5 @@ BOTTOM CENTER, dragon (mirrored), seed 25: An ancient red dragon with folded win
 BOTTOM RIGHT, chest, seed 26: An open wooden treasure chest with iron bands, full of gold coins, with a glowing red gem on top.
 
 Each prompt ends with: Full body, turned toward the bottom left of the picture. Highly detailed realistic oil-painted 3D render, AAA medieval fantasy strategy game monster, not cartoon, not flat. Golden sunlight from upper left, deep ambient occlusion. Seen from slightly above in three-quarter view. One single isolated subject, centered, entire subject visible with wide margins, on a plain pure white background, no ground, no shadow, no text.
+
+`heroes.webp`, `champion.webp` and the four troops in `houses.webp` were painted with Gemini image generation, with four soldiers of this game as the style reference. The cut-out step also raised brightness and saturation a little. `labor.webp` shows villagers at work and with their loads.

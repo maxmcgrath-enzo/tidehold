@@ -4,10 +4,9 @@ const houseArt: Kind[] = ['nurse', 'sentinel', 'ranger', 'lancer', 'house', 'hal
 export function artFor(kind: Kind, age = 0, f?: Pick<Faction, 'house' | 'research'>, deployed = true) {
   const wild = Object.keys(creatures).indexOf(kind)
   if (wild >= 0) return { sheet: 'creatures', index: wild } as const
-  // Highmoor's champion rides, so it uses the painted lancer of that house.
   if (kind === 'hero' && f?.house !== 4)
     return { sheet: 'heroes', index: [0, 1, 2, 3, 0, 4, 5][f?.house ?? 0] } as const
-  if (kind === 'hero') return { sheet: 'houses', index: 3 } as const
+  if (kind === 'hero') return { sheet: 'champion', index: 0 } as const
   const own = houseArt.indexOf(kind)
   if (own >= 0 && (isTroop(kind) || f?.house === 6)) return { sheet: 'houses', index: own } as const
   const upgraded = f && promotion(f, kind)
