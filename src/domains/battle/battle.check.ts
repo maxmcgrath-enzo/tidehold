@@ -34,6 +34,7 @@ import {
 import { command, price } from './orders'
 import { step } from './simulation'
 import { battleCommand } from './validate'
+import { glide, mourn, type Pose } from './ui/battleMotion'
 
 const start = (map = 0) => createBattle({ map, difficulty: 'Duel' })
 const find = (b: Battle, kind: string, side = 0) => b.pieces.find((p) => p.side === side && p.kind === kind)!
@@ -1184,4 +1185,32 @@ test('a battle continued from its JSON snapshot matches the original, as online 
     assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(b)), 'tick ' + b.tick)
   }
   assert.equal(seen.size, 4, [...seen].join())
+})
+
+test('motion on the screen is the same at each frame rate and forgets lost pieces', () => {
+  const run = (hz: number) => {
+    const b = start()
+    const p = spawn(b, 0, 'sword', { x: 900, y: 1200 })
+    p.order = { type: 'move', to: { x: 1100, y: 1200 } }
+    const poses = new Map<number, Pose>()
+    for (let i = 0; i <= hz * 2; i++) {
+      const tick = (i * 10) / hz
+      while (b.tick < Math.floor(tick + 1e-6)) step(b)
+      poses.set(p.id, glide(poses.get(p.id), b, p, tick))
+    }
+    return { b, p, poses, pose: poses.get(p.id)! }
+  }
+  const slow = run(30),
+    fast = run(120)
+  assert.ok(slow.pose.pace > 0.8 && slow.pose.turn === 1)
+  for (const key of ['x', 'walk', 'pace'] as const) assert.ok(Math.abs(slow.pose[key] - fast.pose[key]) < 1, key)
+
+  const { b, p, poses } = fast
+  b.pieces = b.pieces.filter((q) => q !== p)
+  b.traces = [{ type: 'fallen', x: p.x, y: p.y, tick: b.tick, size: 50 }]
+  mourn(b, poses)
+  assert.equal(poses.get(p.id)?.fell, b.tick)
+  b.tick += 8
+  mourn(b, poses)
+  assert.equal(poses.size, 0)
 })

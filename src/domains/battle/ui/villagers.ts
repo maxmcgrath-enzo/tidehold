@@ -135,7 +135,7 @@ function tool(g: Brush, kind: Tool, grip: Joint, angle: number) {
   g.restore()
 }
 
-export function villager(g: Brush, b: Battle, p: Piece, tick: number, fill: number) {
+export function villager(g: Brush, b: Battle, p: Piece, tick: number, fill: number, walk: number, pace: number) {
   const target = p.order?.type === 'target' ? p.order.id : 0
   const d = target < 0 ? deposits(b)[-target - 1] : undefined
   const field = target > 0 && b.pieces.some((q) => q.id === target && q.kind === 'farm' && q.progress === 1)
@@ -159,16 +159,11 @@ export function villager(g: Brush, b: Battle, p: Piece, tick: number, fill: numb
   const phase = ((p.labor ?? 0) + (tick - b.tick)) / rhythm(d)
   const lift = job ? Math.sin(Math.PI * Math.min(1, Math.max(0, (phase - 0.12) / 0.88))) ** 1.5 : 0
   const raise = p.windup ? 1 - (tick - p.windup.start) / (p.windup.release - p.windup.start) : fighting ? 0 : lift
-  const swing = tick * 0.97 + p.id * 2.1
-  const stride = p.moving ? Math.sin(swing) : 0
-  const kick = p.moving ? Math.cos(swing) : 0
-  const bend = job
-    ? (job === 'hand' || job === 'sickle' ? 0.85 : 0.6) * (1 - raise)
-    : carry
-      ? 0.18
-      : p.moving
-        ? 0.12
-        : 0
+  // The foot on the ground moves back about as fast as the body moves forward.
+  const swing = walk * 0.15
+  const stride = Math.sin(swing) * pace
+  const kick = Math.cos(swing) * pace
+  const bend = job ? (job === 'hand' || job === 'sickle' ? 0.85 : 0.6) * (1 - raise) : carry ? 0.18 : 0.12 * pace
   const hip: Joint = [-bend * 3, -18 + Math.abs(kick) * -1.6 + bend * 4 + Math.sin(tick * 0.2 + p.id) * 0.45]
   const variant = p.id % 3,
     skin = ['#edb17d', '#d5915d', '#b17048'][variant],
@@ -176,8 +171,8 @@ export function villager(g: Brush, b: Battle, p: Piece, tick: number, fill: numb
   g.save()
   g.lineCap = 'round'
   g.lineJoin = 'round'
-  leg(g, hip, [4 + stride * 8, -3 - Math.max(0, kick) * 6], false)
-  leg(g, hip, [-4 - stride * 8, -2 - Math.max(0, -kick) * 6], true)
+  leg(g, hip, [4 + stride * 10, -3 - Math.max(0, kick) * 6], false)
+  leg(g, hip, [-4 - stride * 10, -2 - Math.max(0, -kick) * 6], true)
   const chest: Joint = [hip[0] + Math.sin(bend) * 14, hip[1] - Math.cos(bend) * 13]
   const [x, y] = chest
   const angle = job === 'sickle' ? 0.8 - raise * 0.8 : job === 'spear' ? 0.42 - raise * 0.65 : 0.66 - raise * 2.7
