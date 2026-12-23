@@ -12,6 +12,7 @@ import {
   isMilitary,
   canExplore,
   canGuard,
+  isHealer,
   ages,
   formations,
   stepMs,
@@ -348,7 +349,7 @@ export class Control {
         hit &&
         (('key' in hit && selected.some((p) => p.kind === 'worker')) ||
           ('side' in hit && hit.side !== this.side) ||
-          ('kind' in hit && isTroop(hit.kind) && selected.some((p) => p.kind === 'medic' || canGuard(p.kind))) ||
+          ('kind' in hit && isTroop(hit.kind) && selected.some((p) => isHealer(p.kind) || canGuard(p.kind))) ||
           (selected.some((p) => p.kind === 'worker') && 'kind' in hit && !isTroop(hit.kind)))
       if (
         !this.send({

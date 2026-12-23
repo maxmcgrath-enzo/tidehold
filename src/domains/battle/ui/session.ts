@@ -1,6 +1,6 @@
 import { Soundscape } from './soundscape'
 import type { Lobby, Listing } from '@/domains/rooms'
-import type { Battle, Options, Command, Side } from '../catalog'
+import type { Battle, Options, Command, Level, Side } from '../catalog'
 
 export type Seat = { code: string; token: string }
 export type Session = { battle: Battle; side: Side; seat?: Seat; sequence?: number }
@@ -30,10 +30,11 @@ type Reply = Session & {
 }
 export class RoomError extends Error {}
 export async function exchange(
-  action: 'list' | 'start' | 'ready' | 'configure' | 'kick' | 'create' | 'join' | 'sync' | 'leave',
+  action: 'list' | 'start' | 'ready' | 'configure' | 'kick' | 'recruit' | 'create' | 'join' | 'sync' | 'leave',
   seat: Seat,
   extras: {
     member?: string
+    computer?: Level
     team?: number
     ready?: boolean
     capacity?: number

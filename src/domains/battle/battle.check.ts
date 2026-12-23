@@ -124,7 +124,7 @@ test('solo enemy builds and attacks on standard while peaceful stays home', () =
     step(b, 1580)
     assert.ok(b.factions[1].age >= 1)
     assert.ok(find(b, 'stable', 1))
-    assert.equal(!!b.raid, difficulty === 'Standard')
+    assert.equal(!!b.factions[1].raid, difficulty === 'Standard')
     assert.equal(
       b.pieces.some((p) => p.side === 1 && p.x < 1700),
       difficulty === 'Standard',
@@ -162,14 +162,14 @@ test('each starting settlement is symmetric, and only the chosen house guard is 
     ['Town', 9],
     ['Stronghold', 17],
   ] as const) {
-    for (let house = 0; house < 3; house++) {
+    for (let house = 0; house < houses.length; house++) {
       const b = createBattle({ start, house, map: 1, difficulty: 'Duel' })
       for (const side of [0, 1] as const) {
         assert.equal(population(b, side).used, count)
         if (start !== 'Stronghold') continue
         const id = find(b, 'keep', side).id
         const h = b.factions[side].house
-        assert.ok(command(b, side, { type: 'train', id, kind: houses[(h + 1) % 3].elite }))
+        assert.ok(command(b, side, { type: 'train', id, kind: houses[(h + 1) % houses.length].elite }))
         assert.equal(command(b, side, { type: 'train', id, kind: houses[h].elite }), undefined)
         step(b, 140)
         assert.ok(find(b, houses[h].elite, side))
@@ -752,6 +752,54 @@ test('towers can focus a chosen enemy and resume local defense when it leaves ra
   step(b, 15)
   assert.equal(tower.order, undefined)
   assert.ok(near.hp < stats.worker.hp)
+})
+
+test('computers on a team build, spare each other and raid the opposing commanders', () => {
+  const b = createBattle({
+    map: 0,
+    start: 'Stronghold',
+    difficulty: 'Duel',
+    players: [1, 1, 2, 2].map((team, i) => ({
+      team,
+      house: 3 + i,
+      name: 'Player ' + i,
+      computer: i > 1 ? 'Veteran' : undefined,
+    })),
+  })
+  const before = b.pieces.map((p) => p.side)
+  step(b, 1200)
+  const count = (side: number, list = b.pieces.map((p) => p.side)) => list.filter((n) => n === side).length
+  for (const side of [2, 3]) {
+    assert.ok(count(side) > count(side, before))
+    assert.ok(b.factions[side].raid)
+  }
+  assert.equal(b.factions[0].raid, undefined)
+  assert.ok(b.factions[2].kills + b.factions[3].kills > 0)
+  assert.equal(b.winner, undefined)
+  command(b, 3, { type: 'resign' })
+  step(b, 300)
+  assert.equal(count(3), 0)
+})
+
+test('Enzo homes heal allies only, and only Enzo can research telehealth', () => {
+  const b = multiplayer([1, 1, 2])
+  b.factions[0].house = 6
+  b.pieces = []
+  spawn(b, 0, 'house', { x: 600, y: 600 })
+  const [ally, foe, far] = [1, 2, 1].map((side, i) =>
+    spawn(b, side, 'worker', { x: 620 + (i > 1 ? 280 : i * 40), y: 640 }),
+  )
+  for (const p of [ally, foe, far]) p.hp = 10
+  step(b, 10)
+  assert.deepEqual([ally.hp, foe.hp, far.hp], [13, 10, 10])
+  for (const f of b.factions) Object.assign(f, { age: 2, stock: { food: 500, wood: 500, gold: 500, stone: 500 } })
+  const clinics = [0, 1].map((side) => spawn(b, side, 'abbey', { x: 300 + side * 300, y: 1200 }))
+  assert.equal(command(b, 0, { type: 'train', id: clinics[0].id, kind: 'telehealth' }), undefined)
+  assert.ok(command(b, 1, { type: 'train', id: clinics[1].id, kind: 'telehealth' }))
+  step(b, 180)
+  far.hp = 10
+  step(b, 10)
+  assert.equal(far.hp, 15)
 })
 
 function multiplayer(teams: number[], map = 0, start: (typeof starts)[number] = 'Town') {

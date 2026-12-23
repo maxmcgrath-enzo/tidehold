@@ -21,6 +21,7 @@ Select a training building, choose **Rally** or press **R**, then click or tap t
 1. Choose **Multiplayer**, enter a commander name and select a house. Join an open game, enter a room code or choose **Create game**.
 2. Hosts choose the map, starting settlement, capacity, **Teams** or **Free for all**, and **Public** or **Invite only**. Full rooms and matches in progress disappear from the public lobby. Hosts can remove guests before play starts.
 3. For a 4v4 match, set eight seats and split the roster evenly between Team 1 and Team 2. You can use up to four numbered teams or play solo. Each guest clicks **Ready up**. Once at least two opposing sides are ready, the host clicks **Start battle**. Empty seats are fine.
+   To play against the computer, the host clicks **Add computer** for each open seat, then sets its house, team and difficulty. Put every person on Team 1 for a match of people against computers.
 4. Allies share scouting, gates and shrine income. Press **L** and click the field or minimap to signal allies. Click a teammate in the standings to center on their town and send 100 food, wood, gold or stone. Losing a hall eliminates that commander. Surviving teammates can still win.
 
 The battlefield expands for five or more players. Click a training, research, construction or attack notice to jump there. The standings award one point per ten resources gathered, 25 per kill and 100 per age advanced.
@@ -48,7 +49,7 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 ## Skirmishes and online battles
 
 - **Frontier** opens with three villagers and a Pathfinder. **Town** starts with a working settlement. **Stronghold** starts in the Crown Age with a citadel, market, villagers and an army. **Imperial** adds veteran units, a siege workshop, an academy, a trebuchet and funds to raise the Sunspire.
-- Each house trains a different guard at its citadel. Westmere has Crown Wardens, Ironcliff has Axe Hurlers and Stormbay has Tide Riders. The Tech Tree shows training costs, research, bonuses and the building that provides each one.
+- Each house trains a different guard at its citadel. Westmere has Crown Wardens, Ironcliff has Axe Hurlers, Stormbay has Tide Riders, Thornwood has Thorn Rangers, Highmoor has Moor Lancers, Duskhaven has Dusk Sentinels and Enzo has Visiting Nurses. Enzo is a home health house: its homes heal nearby allies, and only Enzo can research Scribe notes and Telehealth visits. The Tech Tree shows training costs, research, bonuses and the building that provides each one.
 - Build windmills near food and storehouses near wood, stone or gold. Select the hall and right-click a resource to rally new workers to it. Press B to call everyone home during a raid and again to send them back to work.
 - Hold Shift while placing buildings to queue them. Walls snap together. An allied gate lets friendly units pass. Right-click with Shift to queue movement orders. Press P for patrol or M for attack-move, then choose a destination. Space centers the view on the latest attack.
 - Station troops on a river shrine for six seconds to earn two gold per second. A contested shrine pays nothing. The two gold diamonds on the minimap mark their locations. Existing saves and rooms from the first release keep their original map without shrines.

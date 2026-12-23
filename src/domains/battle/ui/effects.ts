@@ -4,6 +4,7 @@ import {
   type Piece,
   type Point,
   type Building,
+  allied,
   stats,
   isTroop,
   resources,
@@ -75,7 +76,7 @@ export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building
   const { sites, error, cost } = plan(b, side, k, start ?? at, start ? at : undefined)
   const bad = error || resources.some((r) => (cost[r] ?? 0) > b.factions[side].stock[r])
   const st = stats[k]
-  const a = artFor(k)
+  const a = artFor(k, b.factions[side].age, b.factions[side])
   g.save()
   for (const pt of sites) {
     const y = pt.y * tilt
@@ -145,7 +146,7 @@ export function effects(g: Brush, b: Battle, side: Side, frac: number) {
     const t = Math.min(1, (b.tick + frac - s.start) / (s.end - s.start))
     const x = s.from.x + (s.to.x - s.from.x) * t
     const y = s.from.y + (s.to.y - s.from.y) * t
-    if (s.side !== side && !visible(b, side, { x, y })) continue
+    if (!allied(b, s.side, side) && !visible(b, side, { x, y })) continue
     const rock = blast(s.kind) > 0
     const rise = isTroop(s.kind) ? 34 : stats[s.kind].size * 0.58
     const arc = s.kind === 'gunner' ? 0 : Math.min(rock ? 150 : 48, dist(s.from, s.to) * (rock ? 0.38 : 0.15))

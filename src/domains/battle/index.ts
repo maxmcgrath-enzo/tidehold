@@ -2,5 +2,15 @@ export { createBattle } from './world'
 export { battleCommand } from './validate'
 export { step } from './simulation'
 export { command } from './orders'
-export { starts, stepMs, type Commander, type Options, type Command, type Battle, type Side } from './catalog'
+export {
+  houses,
+  levels,
+  starts,
+  stepMs,
+  type Commander,
+  type Options,
+  type Command,
+  type Battle,
+  type Side,
+} from './catalog'
 export { Game } from './ui/Game'

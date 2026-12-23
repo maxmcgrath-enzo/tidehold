@@ -1,5 +1,4 @@
 import {
-  allied,
   eliminate,
   report,
   type Battle,
@@ -7,7 +6,7 @@ import {
   canGuard,
   type Good,
   type Order,
-  houses,
+  offered,
   type Piece,
   type Side,
   type Point,
@@ -19,6 +18,8 @@ import {
   stats,
   isTroop,
   population,
+  isHealer,
+  allied,
   product,
 } from './catalog'
 import { W, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
@@ -110,8 +111,8 @@ export function gathersAtRally(p: Piece) {
 }
 export function available(b: Battle, p: Piece) {
   const f = b.factions[p.side]
-  if (p.kind === 'keep') return [houses[f.house].elite]
-  return stats[p.kind].products.filter(
+  if (isTroop(p.kind)) return []
+  return offered(p.kind, f.house).filter(
     (k) =>
       isTroop(k) ||
       !(
@@ -294,20 +295,21 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     return
   }
   const target = order?.type === 'target' ? b.pieces.find((p) => p.id === order.id) : undefined
+  const hostile = !!target && !allied(b, target.side, side)
   if (order?.type === 'target') {
     if (target?.sheltered) return 'Target sheltered'
     if (target && allied(b, side, target.side) && isTroop(target.kind)) {
-      const escorts = selected.filter((p) => p !== target && (canGuard(p.kind) || p.kind === 'medic'))
+      const escorts = selected.filter((p) => p !== target && (canGuard(p.kind) || isHealer(p.kind)))
       if (!escorts.length) return 'Select soldiers to guard or healers to assist'
       for (const p of escorts) assign(p, order, c.append)
       return
     }
     if (target && target.side !== side && allied(b, side, target.side)) return 'Allied building'
     if (!target && !deposits(b)[-order.id - 1]) return 'Target lost'
-    if (target && target.side !== side && !visible(b, side, target)) return 'Out of sight'
+    if (target && hostile && !visible(b, side, target)) return 'Out of sight'
     if (
       target &&
-      target.side !== side &&
+      hostile &&
       !selected.some((p) => isTroop(p.kind) || (p.progress === 1 && stats[p.kind].power && inRange(b, p, target)))
     )
       return 'No defense in range'
@@ -359,7 +361,11 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
         p.delivery = target.id
         continue
       }
-      if (p.kind === 'worker' || (p.kind !== 'medic' && p.kind !== 'cart' && target && target.side !== side))
+      if (
+        isHealer(p.kind)
+          ? target && !hostile && isTroop(target.kind)
+          : p.kind === 'worker' || (p.kind !== 'cart' && hostile)
+      )
         assign(p, order, c.append)
       continue
     }
