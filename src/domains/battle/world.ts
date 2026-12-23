@@ -11,6 +11,8 @@ import {
   stats,
   maxHp,
   type Research,
+  type Faction,
+  isTroop,
 } from './catalog'
 
 export function trace(b: Battle, e: Trace) {
@@ -221,6 +223,23 @@ export const sight = (p: Piece) =>
 export function visible(b: Battle, side: Side, at: Point) {
   return b.pieces.some((p) => allied(b, p.side, side) && !p.sheltered && dist(p, at) <= sight(p))
 }
+// Enemy buildings as this side last saw them, with the look of their owner at that time.
+export type Sightings = Map<number, { piece: Piece; faction: Faction }>
+export function remember(b: Battle, side: Side, seen: Piece[], memory: Sightings) {
+  for (const [id, { piece }] of memory)
+    if (b.factions[piece.side].defeated || visible(b, side, piece)) memory.delete(id)
+  for (const p of seen) {
+    if (isTroop(p.kind) || allied(b, p.side, side)) continue
+    const f = b.factions[p.side]
+    memory.set(p.id, {
+      piece: { ...p, queue: [], training: 0, cooldown: 0, hit: undefined, healed: undefined, windup: undefined },
+      faction: { ...f, research: [...f.research] },
+    })
+  }
+}
+export function explored(b: Battle, side: Side, at: Point) {
+  return !!((b.factions[side].known?.[Math.floor(at.y / sector)] ?? 0) & (1 << Math.floor(at.x / sector)))
+}
 export function spawn(b: Battle, side: Side, kind: Kind, at: Point, progress = 1) {
   const p: Piece = {
     id: b.nextId++,
@@ -274,7 +293,6 @@ export function createBattle(options: Options): Battle {
       faction(options.house ?? 0),
       faction(options.rival ?? ((options.house ?? 0) + 1) % 3),
     ],
-    raid: 0,
     shrines: shrineSites({ options }),
   }
   for (const side of b.factions.keys()) {

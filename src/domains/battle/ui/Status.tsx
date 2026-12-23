@@ -1,4 +1,16 @@
-import { type Battle, type Piece, stats, reach, pieceName, charging, canGuard, allied } from '../catalog'
+import {
+  type Battle,
+  type Piece,
+  stats,
+  reach,
+  pieceName,
+  braced,
+  lodging,
+  occupants,
+  charging,
+  canGuard,
+  allied,
+} from '../catalog'
 import { Sprite, Portrait, Action } from './Commands'
 import type { Control } from './control'
 import { deposits, type Deposit } from '../world'
@@ -74,8 +86,13 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
         {!!p.next?.length && <> · {p.next.length} queued</>}
       </small>
     )
-  if (p.kind === 'hall' && f.alarm)
-    return <small>{b.pieces.filter((q) => q.side === p.side && q.sheltered).length} sheltered</small>
+  const inside = lodging[p.kind] ? occupants(b, p).length : 0
+  if (inside)
+    return (
+      <small>
+        {inside} / {lodging[p.kind]} inside{p.kind !== 'ram' && ' · more attack'}
+      </small>
+    )
   if (p.windup)
     return (
       <small>
@@ -100,7 +117,7 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
     )
   if (p.next?.length) return <small>{p.next.length} orders queued</small>
   if (p.order?.type === 'patrol') return <small>Patrolling</small>
-  if (p.kind === 'pike' && p.holding) return <small>Braced · +50% vs riders</small>
+  if (braced(p)) return <small>Braced · +50% vs riders</small>
   if (!stats[p.kind].power) return null
   return (
     <small>
@@ -110,7 +127,7 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
           ? p.deployed
             ? 'Deployed'
             : 'Packed'
-          : p.holding
+          : p.stance === 'Hold'
             ? 'Holding'
             : reach(b, p) + ' range'}{' '}
       · {p.cooldown > 0 ? p.cooldown.toFixed(1) + 's' : reload(b, p).toFixed(1) + 's / hit'}

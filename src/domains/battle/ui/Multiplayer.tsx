@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  Bot,
   Castle,
   Check,
   Copy,
@@ -14,7 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Lobby, Listing } from '@/domains/rooms'
-import { colors, houses, maps, starts } from '../catalog'
+import { colors, houses, levels, maps, starts, type Level } from '../catalog'
 import { Crest, MapView } from './Setup'
 import { exchange, online, RoomError, type Session, type Seat } from './session'
 import './lobby.css'
@@ -214,73 +215,94 @@ export function Multiplayer({ invite, close, enter }: Props) {
                     {lobby.members.length} / {lobby.capacity}
                   </span>
                 </div>
-                {lobby.members.map((m, i) => (
-                  <div className={'member ' + (i === side ? 'mine' : '')} key={m.id}>
-                    <span className="swatch" style={{ background: colors[i] }} />
-                    <b>
-                      {m.name}
-                      {i === side && <small> · You</small>}
-                    </b>
-                    {i === side ? (
-                      <select
-                        aria-label="Your house"
-                        disabled={busy}
-                        value={m.house}
-                        onChange={(e) => send('configure', { house: +e.target.value })}
-                      >
-                        {houses.map((h, j) => (
-                          <option key={h.name} value={j}>
-                            {h.name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span>{houses[m.house].name}</span>
-                    )}
-                    {i === side && lobby.teams ? (
-                      <select
-                        aria-label="Your team"
-                        disabled={busy}
-                        value={m.team}
-                        onChange={(e) => send('configure', { team: +e.target.value })}
-                      >
-                        {[0, 1, 2, 3, 4].map((n) => (
-                          <option value={n} key={n}>
-                            {teamLabel(n)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span>{teamLabel(m.team)}</span>
-                    )}
-                    <em className={m.ready ? 'prepared' : ''}>
-                      {i === 0 ? (
-                        <>
-                          <Crown size={14} /> Host
-                        </>
-                      ) : m.ready ? (
-                        'Ready'
+                {lobby.members.map((m, i) => {
+                  const editable = i === side || (host && !!m.computer)
+                  const label = i === side ? 'Your' : m.name
+                  const member = i === side ? undefined : m.id
+                  return (
+                    <div className={'member ' + (i === side ? 'mine' : '')} key={m.id}>
+                      <span className="swatch" style={{ background: colors[i] }} />
+                      <b>
+                        {m.name}
+                        {i === side && <small> · You</small>}
+                      </b>
+                      {editable ? (
+                        <select
+                          aria-label={label + ' house'}
+                          disabled={busy}
+                          value={m.house}
+                          onChange={(e) => send('configure', { member, house: +e.target.value })}
+                        >
+                          {houses.map((h, j) => (
+                            <option key={h.name} value={j}>
+                              {h.name}
+                            </option>
+                          ))}
+                        </select>
                       ) : (
-                        'Waiting'
+                        <span>{houses[m.house].name}</span>
                       )}
-                    </em>
-                    {host && i > 0 && (
-                      <button
-                        disabled={busy}
-                        aria-label={'Remove ' + m.name}
-                        title="Remove player"
-                        onClick={() => send('kick', { member: m.id })}
-                      >
-                        <X size={16} />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                      {editable && lobby.teams ? (
+                        <select
+                          aria-label={label + ' team'}
+                          disabled={busy}
+                          value={m.team}
+                          onChange={(e) => send('configure', { member, team: +e.target.value })}
+                        >
+                          {[0, 1, 2, 3, 4].map((n) => (
+                            <option value={n} key={n}>
+                              {teamLabel(n)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span>{teamLabel(m.team)}</span>
+                      )}
+                      {m.computer && host ? (
+                        <select
+                          aria-label={label + ' difficulty'}
+                          disabled={busy}
+                          value={m.computer}
+                          onChange={(e) => send('configure', { member, computer: e.target.value as Level })}
+                        >
+                          {levels.map((l) => (
+                            <option key={l}>{l}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <em className={m.ready ? 'prepared' : ''}>
+                          {i === 0 ? (
+                            <>
+                              <Crown size={14} /> Host
+                            </>
+                          ) : (
+                            (m.computer ?? (m.ready ? 'Ready' : 'Waiting'))
+                          )}
+                        </em>
+                      )}
+                      {host && i > 0 && (
+                        <button
+                          disabled={busy}
+                          aria-label={'Remove ' + m.name}
+                          title="Remove player"
+                          onClick={() => send('kick', { member: m.id })}
+                        >
+                          <X size={16} />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
                 {lobby.capacity > lobby.members.length && (
                   <div className="spots">
                     <Users size={17} />
                     {lobby.capacity - lobby.members.length} open{' '}
                     {lobby.capacity - lobby.members.length === 1 ? 'seat' : 'seats'}
+                    {host && (
+                      <button className="plain" disabled={busy} onClick={() => send('recruit')}>
+                        <Bot size={16} /> Add computer
+                      </button>
+                    )}
                   </div>
                 )}
                 <p className="hint">

@@ -1,5 +1,5 @@
 export type Side = number
-export type Commander = { name: string; team: number; house: number }
+export type Commander = { name: string; team: number; house: number; computer?: Level }
 export const colors = ['#6bafff', '#ff6255', '#63db89', '#ffd558', '#cd92ff', '#60e4ee', '#ff984e', '#ff99bf']
 export type Point = { x: number; y: number }
 export const resources = ['food', 'wood', 'gold', 'stone'] as const
@@ -8,18 +8,62 @@ export type Cost = Partial<Record<Material, number>>
 export const ages = ['Founding', 'Guild', 'Crown', 'Imperial']
 export const maps = ['Kingsford', 'Amber Vale', 'Pinewatch'] as const
 export const starts = ['Frontier', 'Town', 'Stronghold', 'Imperial'] as const
-export const houses = [
-  { name: 'Westmere', elite: 'warden' as const, bonus: 'Farms yield 35% more food. Villagers gather 15% faster.' },
-  { name: 'Ironcliff', elite: 'breaker' as const, bonus: 'Infantry deal 25% more damage. Towers deal 20% more.' },
-  { name: 'Stormbay', elite: 'rider' as const, bonus: 'Knights ride 20% faster. Archers fire 20% more often.' },
+export const houses: { name: string; elite: Troop; bonus: string; names?: Partial<Record<Kind, string>> }[] = [
+  { name: 'Westmere', elite: 'warden', bonus: 'Farms yield 35% more food. Villagers gather 15% faster.' },
+  { name: 'Ironcliff', elite: 'breaker', bonus: 'Infantry deal 25% more damage. Towers deal 20% more.' },
+  { name: 'Stormbay', elite: 'rider', bonus: 'Knights ride 20% faster. Archers fire 20% more often.' },
+  { name: 'Thornwood', elite: 'ranger', bonus: 'Archers gain 30 range. Villagers cut wood 25% faster.' },
+  { name: 'Highmoor', elite: 'lancer', bonus: 'Mounted troops deal 20% more damage.' },
+  { name: 'Duskhaven', elite: 'sentinel', bonus: 'Siege deals 25% more damage. Mining is 25% faster.' },
+  {
+    name: 'Enzo',
+    elite: 'nurse',
+    bonus: 'House calls: allies near your homes recover 3 health per second. Healers restore 50% more.',
+    names: {
+      hall: 'Enzo Headquarters',
+      house: 'Patient Home',
+      farm: 'Kitchen Garden',
+      mill: 'Meal Kitchen',
+      depot: 'Supply Closet',
+      barracks: 'Clinician Office',
+      range: 'Scheduling Office',
+      stable: 'Mileage Garage',
+      market: 'Referral Office',
+      forge: 'Compliance Office',
+      workshop: 'Billing Department',
+      tower: 'Triage Tower',
+      keep: 'Home Health Agency',
+      abbey: 'Care Clinic',
+      borough: 'Branch Office',
+      academy: 'OASIS Academy',
+      beacon: 'Care Lookout',
+      monument: 'Five-Star Rating',
+      worker: 'Caregiver',
+      sword: 'Case Manager',
+      pike: 'Physical Therapist',
+      archer: 'Scheduler',
+      bowman: 'Medical Coder',
+      skirmisher: 'Phlebotomist',
+      gunner: 'Compliance Officer',
+      knight: 'On-Call Clinician',
+      scout: 'Intake Coordinator',
+      medic: 'Home Health Aide',
+      cart: 'Supply Van',
+      ram: 'Appeals Ram',
+      catapult: 'Prior Auth Launcher',
+      trebuchet: 'Medicare Audit',
+    },
+  },
 ]
+export const levels = ['Peaceful', 'Standard', 'Veteran'] as const
+export type Level = (typeof levels)[number]
 export type Options = {
   players?: Commander[]
   map: number
   start?: (typeof starts)[number]
   house?: number
   rival?: number
-  difficulty: 'Peaceful' | 'Standard' | 'Veteran' | 'Duel'
+  difficulty: Level | 'Duel'
 }
 export const buildings = [
   'hall',
@@ -61,6 +105,10 @@ export const troops = [
   'cart',
   'gunner',
   'trebuchet',
+  'ranger',
+  'lancer',
+  'sentinel',
+  'nurse',
 ] as const
 export type Building = (typeof buildings)[number]
 export type Troop = (typeof troops)[number]
@@ -102,7 +150,7 @@ export const stats: Record<Kind, Stats> = {
     1650,
     90,
     227,
-    ['worker', 'advance', 'tools'],
+    ['worker', 'advance', 'tools', 'scribe'],
     10,
     255,
   ),
@@ -193,7 +241,7 @@ export const stats: Record<Kind, Stats> = {
     680,
     57,
     174,
-    ['medic', 'herbs', 'vows'],
+    ['medic', 'herbs', 'vows', 'telehealth'],
   ),
   wall: building(
     item(
@@ -450,6 +498,42 @@ export const stats: Record<Kind, Stats> = {
     1.15,
     80,
   ),
+  ranger: unit(
+    item('Thorn Ranger', { wood: 75, gold: 50 }, 13, 2, 'Thornwood longbowman. Outranges every other archer.'),
+    82,
+    18,
+    104,
+    285,
+    1.5,
+    60,
+  ),
+  lancer: unit(
+    item('Moor Lancer', { food: 95, gold: 65 }, 14, 2, 'Highmoor heavy cavalry. Rides down archers and siege.'),
+    215,
+    25,
+    152,
+    30,
+    1.25,
+    82,
+  ),
+  sentinel: unit(
+    item('Dusk Sentinel', { food: 70, gold: 50 }, 13, 2, 'Duskhaven halberdier. Double damage to mounted troops.'),
+    165,
+    21,
+    96,
+    44,
+    1.3,
+    64,
+  ),
+  nurse: unit(
+    item('Visiting Nurse', { food: 60, gold: 55 }, 11, 2, 'Enzo healer. Faster and tougher than other healers.'),
+    125,
+    0,
+    128,
+    195,
+    1,
+    58,
+  ),
 }
 export const tech = {
   saws: item(
@@ -551,6 +635,20 @@ export const tech = {
   ),
   steel: item('Tempered steel', { food: 100, gold: 80 }, 15, 1, 'Adds 4 attack to all military units.'),
   armor: item('Chain mail', { gold: 110, stone: 50 }, 17, 2, 'Reduces damage to troops by 3 per hit.'),
+  scribe: item(
+    'Scribe notes',
+    { food: 110, gold: 80 },
+    15,
+    1,
+    'Enzo only. Less paperwork, so villagers gather 20% faster.',
+  ),
+  telehealth: item(
+    'Telehealth visits',
+    { food: 120, gold: 150 },
+    18,
+    2,
+    'Enzo only. House calls reach twice as far and restore 5 health per second.',
+  ),
   tools: item('Iron tools', { wood: 75, gold: 65 }, 12, 0, 'Villagers gather 50% faster.'),
 }
 export const advances = [
@@ -567,8 +665,17 @@ export const advances = [
 export function isTroop(k: string): k is Troop {
   return troops.some((t) => t === k)
 }
-export function product(k: Product, age: number): Entry {
-  if (isTroop(k)) return stats[k]
+// Research that only one house can do.
+const exclusive: Partial<Record<Product, number>> = { scribe: 6, telehealth: 6 }
+export const offered = (k: Building, house: number): Product[] =>
+  k === 'keep' ? [houses[house].elite] : stats[k].products.filter((p) => (exclusive[p] ?? house) === house)
+// The same unit or building, with the name that this house uses.
+export const local = (k: Kind, house: number): Entry & Stats => ({
+  ...stats[k],
+  name: houses[house].names?.[k] ?? stats[k].name,
+})
+export function product(k: Product, age: number, house?: number): Entry {
+  if (isTroop(k)) return house === undefined ? stats[k] : local(k, house)
   return k === 'advance' ? advances[age] : tech[k]
 }
 export const promotions = {
@@ -581,7 +688,7 @@ export const promotions = {
   tower: { tech: 'cannons', name: 'Cannon Tower', hp: 0, power: 18, range: 55, index: 4 },
   house: { tech: 'estates', name: 'Manor', hp: 0, power: 0, range: 0, index: 5 },
 } as const
-export function promotion(f: Faction, k: Kind) {
+export function promotion(f: Pick<Faction, 'research'>, k: Kind) {
   const bonus = promotions[k as keyof typeof promotions]
   return bonus && f.research.includes(bonus.tech) ? bonus : undefined
 }
@@ -589,16 +696,30 @@ export function maxHp(b: Battle, p: Piece) {
   return stats[p.kind].hp + (promotion(b.factions[p.side], p.kind)?.hp ?? 0)
 }
 export function pieceName(b: Battle, p: Piece) {
-  return promotion(b.factions[p.side], p.kind)?.name ?? stats[p.kind].name
+  const f = b.factions[p.side]
+  return houses[f.house].names?.[p.kind] ?? promotion(f, p.kind)?.name ?? stats[p.kind].name
 }
 export const monumentTicks = 1200
 export const isMilitary = (k: Kind) => isTroop(k) && k !== 'worker' && k !== 'cart'
-export const canGuard = (k: Kind) =>
-  isMilitary(k) && k !== 'catapult' && k !== 'trebuchet' && k !== 'ram' && k !== 'medic'
-export const canExplore = (k: Kind) => k === 'scout' || k === 'knight' || k === 'rider'
+export const canGuard = (k: Kind) => isMilitary(k) && !['catapult', 'trebuchet', 'ram'].includes(k) && !isHealer(k)
+export const isHealer = (k: Kind) => k === 'medic' || k === 'nurse'
+export const canExplore = (k: Kind) => ['scout', 'knight', 'rider', 'lancer'].includes(k)
+export const stances = ['Aggressive', 'Defensive', 'Hold', 'Passive'] as const
+export type Stance = (typeof stances)[number]
+export const braced = (p: Partial<Piece>) => p.kind === 'pike' && p.stance === 'Hold' && !p.order && !p.moving
+// How many troops fit inside.
+export const lodging: Partial<Record<Kind, number>> = { hall: 15, keep: 20, tower: 5, ram: 4 }
+const infantry: Kind[] = ['sword', 'pike', 'warden', 'breaker', 'sentinel']
+export const canEnter = (p: Piece, host: Piece) =>
+  isTroop(p.kind) &&
+  !['ram', 'catapult', 'trebuchet', 'cart'].includes(p.kind) &&
+  (host.kind !== 'tower' || !canExplore(p.kind)) &&
+  (host.kind !== 'ram' || infantry.includes(p.kind))
+export const occupants = (b: Battle, host: { id?: number }) => b.pieces.filter((q) => q.inside === host.id)
 export const formations = ['Block', 'Line', 'Spread'] as const
 export type Order =
-  { type: 'move' | 'march' | 'patrol' | 'bombard'; to: Point; origin?: Point } | { type: 'target'; id: number }
+  | { type: 'move' | 'march' | 'patrol' | 'bombard'; to: Point; origin?: Point }
+  | { type: 'target'; id: number; enter?: boolean }
 export type Piece = Point & {
   id: number
   side: Side
@@ -618,7 +739,9 @@ export type Piece = Point & {
   triumph?: number
   healed?: number
   rallyNode?: number
-  holding?: boolean
+  stance?: Stance
+  post?: Point
+  inside?: number
   rally?: Point
   cargo?: { key: Material; amount: number }
   returning?: boolean
@@ -643,6 +766,7 @@ export type Piece = Point & {
 }
 export type Faction = {
   defeated?: boolean
+  raid?: number
   house: number
   age: number
   stock: Record<Material, number>
@@ -689,7 +813,6 @@ export type Battle = {
   taken: Record<number, number>
   winner?: Side
   victory?: 'monument' | 'surrender' | 'conquest' | 'mission'
-  raid: number
   prices?: Cost
 }
 export function allied(b: Battle, a: Side, z: Side) {
@@ -735,7 +858,9 @@ export type Command =
   | { type: 'train'; id: number; kind: Product }
   | { type: 'cancel'; id: number; index: number }
   | { type: 'build'; ids: number[]; kind: Building; to: Point; end?: Point; append?: boolean }
-  | { type: 'hold'; ids: number[] }
+  | { type: 'stance'; ids: number[]; stance: Stance }
+  | { type: 'garrison'; ids: number[]; id: number; append?: boolean }
+  | { type: 'unload'; id: number }
   | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
   | { type: 'resign' }
 export const stepMs = 100
@@ -752,14 +877,15 @@ export function population(b: Battle, side: Side) {
     }
   return { used, limit: Math.min(limit, 80), queued }
 }
-export const isBow = (k: Kind) => ['archer', 'bowman', 'rider'].includes(k)
+export const isBow = (k: Kind) => ['archer', 'bowman', 'rider', 'ranger'].includes(k)
 const mounted = (k: Kind) => canExplore(k)
 export function reach(b: Battle, p: Piece) {
-  const r = b.factions[p.side].research
+  const { research: r, house } = b.factions[p.side]
   return (
     stats[p.kind].range +
     (promotion(b.factions[p.side], p.kind)?.range ?? 0) +
-    (isBow(p.kind) && r.includes('fletching') ? 40 : p.kind === 'catapult' && r.includes('engines') ? 75 : 0)
+    (isBow(p.kind) && r.includes('fletching') ? 40 : p.kind === 'catapult' && r.includes('engines') ? 75 : 0) +
+    (house === 3 && isBow(p.kind) ? 30 : 0)
   )
 }
 export function speed(b: Battle, p: Piece) {
@@ -776,32 +902,41 @@ export function charging(p: Pick<Piece, 'kind' | 'runUp'>) {
 }
 export function damage(
   b: Battle,
-  p: Pick<Piece, 'side' | 'kind' | 'holding' | 'runUp'>,
+  p: Pick<Piece, 'side' | 'kind' | 'runUp'> & Partial<Pick<Piece, 'id' | 'stance' | 'moving' | 'order'>>,
   t?: Piece,
   power?: number,
 ) {
   const f = b.factions[p.side]
   let n = stats[p.kind].power + (promotion(f, p.kind)?.power ?? 0)
   if (!n) return 0
-  if (p.kind === 'hall') n += 2 * b.pieces.filter((q) => q.side === p.side && q.sheltered).length
+  if (p.id && lodging[p.kind]) for (const q of occupants(b, p)) n += isBow(q.kind) || q.kind === 'gunner' ? 5 : 2
   if (p.kind === 'ram' && f.research.includes('engines')) n *= 2
   if (f.research.includes('steel') && isTroop(p.kind) && p.kind !== 'worker') n += 4
   if (f.house === 1) {
     if (p.kind === 'pike' || p.kind === 'sword') n *= 1.25
     if (p.kind === 'tower') n *= 1.2
   }
+  if (f.house === 4 && mounted(p.kind)) n *= 1.2
+  if (f.house === 5 && ['ram', 'catapult', 'trebuchet'].includes(p.kind)) n *= 1.25
   if (f.age === 3) n *= 1.3
   n = power ?? n
   if (t) {
-    if (charging(p) && isTroop(t.kind) && !(t.kind === 'pike' && t.holding)) n *= 1.5
+    if (charging(p) && isTroop(t.kind) && !braced(t)) n *= 1.5
     if (p.kind === 'trebuchet' && !isTroop(t.kind)) n *= 5
-    if (p.kind === 'gunner' && ['sword', 'pike', 'warden', 'breaker', 'skirmisher'].includes(t.kind)) n *= 2
+    if (p.kind === 'gunner' && ['sword', 'pike', 'warden', 'breaker', 'skirmisher', 'sentinel'].includes(t.kind))
+      n *= 2
     if (p.kind === 'skirmisher' && isBow(t.kind)) n *= 3
     if (t.kind === 'skirmisher' && isBow(p.kind)) n *= 0.4
-    if (p.kind === 'pike' && mounted(t.kind)) n *= p.holding ? 4.5 : 3
+    if (p.kind === 'pike' && mounted(t.kind)) n *= braced(p) ? 4.5 : 3
+    if (p.kind === 'sentinel' && mounted(t.kind)) n *= 2
     if (p.kind === 'sword' && t.kind === 'pike') n *= 1.8
-    if ((isBow(p.kind) || p.kind === 'breaker') && ['pike', 'sword', 'warden'].includes(t.kind)) n *= 1.5
-    if (p.kind === 'knight' && ['archer', 'bowman', 'medic', 'catapult', 'ram'].includes(t.kind)) n *= 1.7
+    if ((isBow(p.kind) || p.kind === 'breaker') && ['pike', 'sword', 'warden', 'sentinel'].includes(t.kind))
+      n *= 1.5
+    if (
+      (p.kind === 'knight' || p.kind === 'lancer') &&
+      ['archer', 'bowman', 'ranger', 'medic', 'nurse', 'catapult', 'ram'].includes(t.kind)
+    )
+      n *= 1.7
     if (p.kind === 'catapult' && !isTroop(t.kind)) n *= 4
     if (p.kind === 'ram' && !isTroop(t.kind)) n *= 9
     if (p.kind === 'breaker' && !isTroop(t.kind)) n *= 2
@@ -811,7 +946,7 @@ export function damage(
     if (
       p.kind !== 'gunner' &&
       r.includes('plate') &&
-      ['warden', 'pike', 'sword', 'knight', 'rider', 'breaker'].includes(t.kind)
+      ['warden', 'pike', 'sword', 'knight', 'rider', 'breaker', 'lancer', 'sentinel'].includes(t.kind)
     )
       n -= 5
   }

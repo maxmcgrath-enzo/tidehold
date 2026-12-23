@@ -1,5 +1,9 @@
 import { troops, buildings, promotion, isTroop, type Faction, type Kind } from '../catalog'
-export function artFor(kind: Kind, age = 0, f?: Faction, deployed = true) {
+// Cells of the houses sheet. The two buildings belong to house Enzo only.
+const houseArt: Kind[] = ['nurse', 'sentinel', 'ranger', 'lancer', 'house', 'hall']
+export function artFor(kind: Kind, age = 0, f?: Pick<Faction, 'house' | 'research'>, deployed = true) {
+  const own = houseArt.indexOf(kind)
+  if (own >= 0 && (isTroop(kind) || f?.house === 6)) return { sheet: 'houses', index: own } as const
   const upgraded = f && promotion(f, kind)
   if (upgraded) return { sheet: isTroop(kind) ? 'veterans' : 'dominion', index: upgraded.index } as const
   if (kind === 'trebuchet' && !deployed) return { sheet: 'expedition', index: 5 } as const
