@@ -339,6 +339,7 @@
   padding: 6px;
   color: var(--gold);
 }
+.action[aria-pressed='true'],
 .action:hover {
   border-color: var(--gold);
   filter: none;

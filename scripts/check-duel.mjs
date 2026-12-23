@@ -42,12 +42,14 @@ const keep = start.pieces.find((p) => p.side === 1 && p.kind === 'keep')
 const owned = (kind) => start.pieces.find((p) => p.side === 1 && p.kind === kind)
 const engine = owned('trebuchet')
 const scout = owned('scout')
+const rally = { x: 2400, y: 1200 }
 const orders = [
   { type: 'special', action: 'deploy', ids: [engine.id] },
   { type: 'special', action: 'explore', ids: [scout.id] },
   { type: 'train', id: owned('academy').id, kind: 'gunner' },
   { type: 'trade', key: 'wood', buy: true },
   { type: 'train', id: keep.id, kind: 'rider' },
+  { type: 'order', ids: [keep.id], order: { type: 'move', to: rally } },
   { type: 'bell' },
 ]
 const expanded = await post(guest, 'sync', { code, sequence: 3, orders })
@@ -60,6 +62,7 @@ assert.ok(other.pieces.some((p) => p.id === engine.id && (p.setup || p.deployed)
 assert.deepEqual(other.pieces.find((p) => p.id === owned('academy').id).queue, ['gunner'])
 assert.equal(other.factions[1].alarm, true)
 assert.deepEqual(other.pieces.find((p) => p.id === keep.id).queue, ['rider'])
+assert.deepEqual(other.pieces.find((p) => p.id === keep.id).rally, rally)
 const farm = start.pieces.find((p) => p.kind === 'farm' && p.side === 0)
 const worker = start.pieces.find((p) => p.kind === 'worker' && p.side === 0)
 const artillery = start.pieces.find((p) => p.kind === 'trebuchet' && p.side === 0)
@@ -90,5 +93,5 @@ assert.equal(
 await post(guest, 'leave', { code })
 assert.equal((await post(0, 'sync', { code })).battle.winner, 0)
 console.log(
-  'Concurrent join, ownership, order retries, Imperial, siege, gunners, scouting, elite troops, trade, bell, wall lines, cancellations, crop settings, bombardment, synchronization and resignation passed.',
+  'Concurrent join, ownership, order retries, Imperial, siege, gunners, scouting, elite troops, rally points, trade, bell, wall lines, cancellations, crop settings, bombardment, synchronization and resignation passed.',
 )

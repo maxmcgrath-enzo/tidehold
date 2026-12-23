@@ -36,12 +36,17 @@ export function Guide() {
               troop to queue up to five, spread across your selection.
             </p>
             <p>
-              <b>Right-click</b> to move, gather, build, repair, attack or set a building’s rally point. On touch,
-              select a unit and tap a destination or target.
+              <b>Right-click</b> to move, gather, build, repair or attack. On touch, select a unit and tap a
+              destination or target.
+            </p>
+            <p>
+              <b>Rally (R).</b> Select a building that trains units. Choose Rally, then tap the field or minimap.
+              You can also right-click a destination directly. Pick a resource with a Town Hall or Guild Hall to
+              send new villagers straight to work. Each building keeps its flag until you move it or choose Clear.
             </p>
             <p>
               <b>Hold Shift</b> when placing several buildings, or Shift + right-click to queue orders. Finish with
-              Esc. Right-click a resource with your Town Hall selected to send new villagers straight to work.
+              Esc.
             </p>
             <p>
               <b>Ring the town bell (B)</b> to call villagers inside. They heal and boost the hall’s attack while

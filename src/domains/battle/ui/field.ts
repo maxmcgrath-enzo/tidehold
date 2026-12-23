@@ -29,6 +29,7 @@ import {
   deposits,
   type Deposit,
 } from '../world'
+import { drawRallies, miniRallies } from './rally'
 import { actor, impact } from './battleMotion'
 import { Cutaway, resource, structure } from './worksites'
 import { capacity, preparation } from '../economy'
@@ -43,7 +44,8 @@ export type View = {
   cursor: Point
   box?: Point
   placing?: Building
-  signalling?: boolean
+  mapAction?: 'signal' | 'rally'
+  preview?: Point
   wallStart?: Point
   march?: 'march' | 'patrol' | 'bombard'
   ping?: Point & { start: number; hostile: boolean }
@@ -243,11 +245,6 @@ export class Field {
       oval(g, x, y, r + 6, friendly ? '#fff2b6' : '#fc6c55', 0.64, true)
       g.lineWidth = 1.1 / this.zoom
       oval(g, x, y, r + 9, '#291a0caa', 0.64, true)
-      if (sel && p.rally) {
-        g.fillStyle = color
-        g.fillRect(p.rally.x, p.rally.y * tilt - 27, 3, 27)
-        g.fillRect(p.rally.x, p.rally.y * tilt - 27, 16, 10)
-      }
     }
     if (sel && friendly && v.selected.length < 7) {
       g.save()
@@ -263,7 +260,6 @@ export class Field {
         if (to) g.lineTo(to.x, to.y * tilt)
       }
       if (p.destination) g.lineTo(p.destination.x, p.destination.y * tilt)
-      if (p.rally) g.lineTo(p.rally.x, p.rally.y * tilt)
       g.stroke()
       g.restore()
     }
@@ -411,6 +407,7 @@ export class Field {
     }
     effects(g, b, this.side, fraction)
     g.drawImage(this.fog.canvas, 0, 0, W, H * tilt)
+    const flags = drawRallies(g, b, this.side, v, this.zoom, time)
     for (const e of b.reports ?? [])
       if (e.type === 'signal' && allied(b, this.side, e.side)) {
         g.lineWidth = 3
@@ -483,6 +480,7 @@ export class Field {
         m.fillStyle = colors[p.side]
         m.fillRect(p.x / 10 - r / 2, p.y / 10 - r / 2, r, r)
       }
+    miniRallies(m, flags)
     m.strokeStyle = '#fff5ce'
     m.lineWidth = 2
     m.strokeRect(start.x / 10, start.y / 10, (end.x - start.x) / 10, (end.y - start.y) / 10)

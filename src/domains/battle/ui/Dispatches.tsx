@@ -34,7 +34,7 @@ export function Dispatches({ c }: { c: Control }) {
               Players <ChevronDown size={14} />
             </button>
             {team && !lost && (
-              <button title="Signal allies on the map (L)" onClick={() => c.signal()}>
+              <button title="Signal allies on the map (L)" onClick={() => c.aim('signal')}>
                 <Flag size={15} />
                 Ping
               </button>

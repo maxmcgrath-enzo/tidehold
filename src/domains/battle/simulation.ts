@@ -38,7 +38,7 @@ function produce(b: Battle, p: Piece) {
   report(b, p.side, p, product(k, f.age).name + (isTroop(k) ? ' trained' : ' complete'))
   if (isTroop(k)) {
     const q = spawn(b, p.side, k, { x: p.x, y: clamp(p.y + stats[p.kind].radius + 25, 26, worldHeight(b) - 22) })
-    if (k === 'cart') startTrade(b, q, p)
+    if (k === 'cart' && !p.rally) startTrade(b, q, p)
     else if (p.rallyNode && k === 'worker') q.order = { type: 'target', id: p.rallyNode }
     else if (p.rally) q.order = { type: 'move', to: p.rally }
   } else if (k === 'advance') f.age++

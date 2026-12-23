@@ -102,6 +102,12 @@ export function plan(b: Battle, side: Side, k: Building, start: Point, end?: Poi
 export function finished(b: Battle, side: Side) {
   return b.pieces.filter((p) => p.side === side && p.progress === 1)
 }
+export function canRally(p: Piece) {
+  return p.progress === 1 && (p.kind === 'keep' || stats[p.kind].products.some(isTroop))
+}
+export function gathersAtRally(p: Piece) {
+  return canRally(p) && stats[p.kind].products.includes('worker')
+}
 export function available(b: Battle, p: Piece) {
   const f = b.factions[p.side]
   if (p.kind === 'keep') return [houses[f.house].elite]
@@ -307,27 +313,27 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       return 'No defense in range'
     if (
       (!target || target.side === side) &&
-      !selected.some((p) => p.kind === 'worker' || (!target && (p.kind === 'hall' || p.kind === 'borough')))
+      !selected.some((p) => p.kind === 'worker' || (!target && gathersAtRally(p)))
     )
       return 'Select villagers to work'
   } else if (order && water(order.to, b)) return 'Cross the river at a bridge'
   const workers = selected.filter((p) => p.kind === 'worker')
   const patch = order?.type === 'target' && order.id < 0 ? deposits(b)[-order.id - 1] : undefined
+  if (patch && !remaining(b, patch)) return 'Resource depleted'
   const sites = patch && workers.length > 2 ? workSites(b, patch, workers.length) : undefined
   let count = 0
   const width = c.formation === 'Line' ? Math.min(selected.length, 12) : Math.ceil(Math.sqrt(selected.length))
   const spacing = c.formation === 'Spread' ? 72 : 39
   for (const p of selected) {
     if (!isTroop(p.kind)) {
-      if (!order) p.order = undefined
+      if (!order && !canRally(p)) p.order = undefined
       if (target && target.side !== side && p.progress === 1 && stats[p.kind].power && inRange(b, p, target))
         p.order = order
-      if (order?.type === 'target' && order.id < 0 && (p.kind === 'hall' || p.kind === 'borough')) {
-        const { x, y } = deposits(b)[-order.id - 1]
-        p.rally = { x, y }
-        p.rallyNode = order.id
-      } else if (order && order.type !== 'target' && (p.kind === 'keep' || stats[p.kind].products.some(isTroop))) {
-        p.rally = order.to
+      if (patch && gathersAtRally(p)) {
+        p.rally = { x: patch.x, y: patch.y }
+        p.rallyNode = patch.id
+      } else if (canRally(p) && (!order || order.type === 'move')) {
+        p.rally = order?.to
         p.rallyNode = undefined
       }
       continue

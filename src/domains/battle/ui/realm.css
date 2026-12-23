@@ -710,6 +710,10 @@ i.fortArt {
   .battle .actionList .action {
     min-width: 0;
   }
+  .battle .actionList:has(.action[aria-pressed]) .action {
+    flex: 1 1 auto;
+    padding-inline: 1px;
+  }
   .battle .commands:has(.exchange) .actionList {
     display: flex;
     gap: 5px;

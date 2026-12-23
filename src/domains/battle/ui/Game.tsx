@@ -199,7 +199,7 @@ export function Game() {
             </div>
           </div>
           <footer>
-            <span>v6.0</span>
+            <span>v6.1</span>
             <button
               className="now"
               title={sound.track && !sound.track.paused ? 'Pause music' : 'Play music'}

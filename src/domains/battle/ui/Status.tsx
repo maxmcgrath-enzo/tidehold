@@ -90,6 +90,7 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
     if (ward && allied(b, p.side, ward.side)) return <small>Guarding {pieceName(b, ward)}</small>
   }
   if (p.order?.type === 'target' && !stats[p.kind].speed) return <small>Focusing fire</small>
+  if (p.rallyNode) return <small>Rally · Gather {deposits(b)[-p.rallyNode - 1]?.key}</small>
   if (p.rally) return <small>Rally point set</small>
   if (p.setup)
     return (

@@ -44,6 +44,7 @@ import { Dispatches } from './Dispatches'
 import { Activity } from './Activity'
 import { Portrait, Sprite } from './Commands'
 import { Selection } from './Selection'
+import { canRally, gathersAtRally } from '../orders'
 import { ledger } from '../economy'
 import './match.css'
 
@@ -96,12 +97,21 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       window.removeEventListener('blur', blur)
     }
   }, [c])
+  const mapDrag = useRef<number | null>(null)
   function mapMove(e: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = e.currentTarget.getBoundingClientRect()
     const x = ((e.clientX - bounds.left) * W) / bounds.width,
       y = ((e.clientY - bounds.top) * worldHeight(b)) / bounds.height
-    if (e.button === 2 || v.march || v.signalling) c.act({ x, y }, false, true, e.shiftKey)
-    else c.field?.pan(x, y)
+    if (e.type === 'pointerdown') {
+      if (e.button === 2 || v.march || v.mapAction) {
+        mapDrag.current = null
+        c.act({ x, y }, false, true, e.shiftKey)
+        return
+      }
+      mapDrag.current = e.pointerId
+    }
+    if (e.buttons === 1 && mapDrag.current === e.pointerId) c.field?.pan(x, y)
+    else if (!e.buttons && v.mapAction === 'rally') v.preview = { x, y }
   }
   async function leave() {
     if (initial.seat && !done) {
@@ -124,26 +134,28 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   const action =
     c.network ||
     c.message ||
-    (v.signalling
-      ? 'Click the field or minimap to signal your team'
-      : v.placing
-        ? v.placing === 'wall'
-          ? 'Drag a wall line · Shift to queue'
-          : 'Place ' + stats[v.placing].name + ' · Shift to queue'
-        : v.march
-          ? v.march === 'bombard'
-            ? 'Choose ground to bombard · Stop to cease fire'
-            : v.march === 'patrol'
-              ? 'Choose the far end of the patrol route'
-              : 'Choose where to attack-move'
-          : manualPause
-            ? 'Paused'
-            : null)
+    (v.mapAction === 'rally'
+      ? 'Rally point · Choose a spot on the field or minimap'
+      : v.mapAction === 'signal'
+        ? 'Click the field or minimap to signal your team'
+        : v.placing
+          ? v.placing === 'wall'
+            ? 'Drag a wall line · Shift to queue'
+            : 'Place ' + stats[v.placing].name + ' · Shift to queue'
+          : v.march
+            ? v.march === 'bombard'
+              ? 'Choose ground to bombard · Stop to cease fire'
+              : v.march === 'patrol'
+                ? 'Choose the far end of the patrol route'
+                : 'Choose where to attack-move'
+            : manualPause
+              ? 'Paused'
+              : null)
   return (
     <div className="battle" data-side={side}>
       <canvas
         ref={main}
-        className={'field ' + (v.placing || v.march || v.signalling ? 'placing' : '')}
+        className={'field ' + (v.placing || v.march || v.mapAction ? 'placing' : '')}
         aria-label="Battlefield"
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
@@ -285,7 +297,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       {action && (
         <div className="message">
           {action}
-          {(v.march || v.placing || v.signalling) && (
+          {(v.march || v.placing || v.mapAction) && (
             <button aria-label="Cancel" onClick={() => c.cancelMode()}>
               <X />
             </button>
@@ -313,9 +325,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
             e.currentTarget.setPointerCapture(e.pointerId)
             mapMove(e)
           }}
-          onPointerMove={(e) => {
-            if (e.buttons === 1) mapMove(e)
-          }}
+          onPointerMove={mapMove}
+          onPointerLeave={() => c.clearHover()}
         />
       </div>
       <section className="console">
@@ -334,15 +345,15 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                       ? 'Link two markets · Longer journeys earn more gold'
                       : isTroop(unit.kind)
                         ? 'Right-click an ally to guard  ·  M to attack-move  ·  P to patrol'
-                        : unit.kind === 'tower' || unit.kind === 'keep'
+                        : unit.kind === 'tower'
                           ? 'Right-click an enemy in range to focus fire'
-                          : unit.kind === 'hall'
-                            ? 'Right-click a resource to send new villagers there  ·  B for town bell'
+                          : gathersAtRally(unit)
+                            ? 'R to rally · Pick a resource to send new villagers straight to work'
                             : unit.kind === 'market'
-                              ? 'Trade in lots of 100  ·  Prices shift for both players'
-                              : stats[unit.kind].products.length
-                                ? 'Right-click to rally · Shift-click to train five · Click a queue item to cancel'
-                                : 'Select a villager to repair'
+                              ? 'R to rally new caravans · Clear to resume automatic trade'
+                              : canRally(unit)
+                                ? 'R to rally · Shift-click to train five · Click a queue item to cancel'
+                                : stats[unit.kind].description
             : 'Drag to select  ·  WASD to move camera  ·  Scroll to zoom'}
         </div>
       </section>

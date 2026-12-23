@@ -1,5 +1,7 @@
 import {
   Castle,
+  Flag,
+  FlagOff,
   Compass,
   Tent,
   Package,
@@ -39,7 +41,7 @@ import {
   damage,
 } from '../catalog'
 import { deposits, remaining } from '../world'
-import { available, price, routeIncome } from '../orders'
+import { available, price, routeIncome, canRally } from '../orders'
 import { artillery } from '../combat'
 import { salvage, seedCost, staffed } from '../economy'
 import { Portrait, Action, Sprite, icon } from './Commands'
@@ -304,6 +306,33 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 </Action>
               )
             })}
+            {list.every(canRally) && (
+              <>
+                <button
+                  className="action"
+                  aria-pressed={v.mapAction === 'rally'}
+                  title="Set rally point (R)"
+                  onClick={() => c.aim('rally')}
+                >
+                  <Flag fill={p.rally ? 'currentColor' : 'none'} />
+                  <span>Rally</span>
+                </button>
+                {list.some((q) => q.rally) && (
+                  <button
+                    className="action"
+                    title="Clear rally point"
+                    aria-label="Clear rally point"
+                    onClick={() => {
+                      c.cancelMode()
+                      if (c.send({ type: 'order', ids: v.selected })) c.notify('Rally point cleared')
+                    }}
+                  >
+                    <FlagOff />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </>
+            )}
             {p.kind === 'hall' && (
               <Action
                 age={age}

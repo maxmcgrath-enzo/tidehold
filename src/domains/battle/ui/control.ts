@@ -7,6 +7,7 @@ import {
   type Side,
   type Point,
   type Command,
+  type Order,
   isTroop,
   isMilitary,
   canExplore,
@@ -17,7 +18,7 @@ import {
 } from '../catalog'
 import { home, dist } from '../world'
 import { artillery } from '../combat'
-import { command, available } from '../orders'
+import { command, available, canRally, gathersAtRally } from '../orders'
 import { step } from '../simulation'
 import { Field, type View } from './field'
 import { loadArt } from './terrain'
@@ -87,6 +88,7 @@ export class Control {
   }
   clearHover() {
     this.view.hover = undefined
+    this.view.preview = undefined
   }
   cancelDrag() {
     this.drag = undefined
@@ -141,14 +143,17 @@ export class Control {
     this.choose(group)
     this.render()
   }
-  signal() {
+  aim(action: 'signal' | 'rally') {
+    const active = this.view.mapAction === action
     this.cancelMode()
-    this.view.signalling = true
+    this.message = ''
+    if (!active) this.view.mapAction = action
     this.render()
   }
   cancelMode() {
     this.view.wallStart = undefined
-    this.view.signalling = false
+    this.view.mapAction = undefined
+    this.view.preview = undefined
     this.view.placing = undefined
     this.view.march = undefined
     this.view.box = undefined
@@ -281,6 +286,7 @@ export class Control {
           ),
         )
       }
+      if (!this.view.selected.length && this.view.mapAction === 'rally') this.cancelMode()
       if (!this.paused || time - refresh > 100) f.draw(this.b, this.view, time, acc / stepMs)
       if (this.b.tick > audibleTick && !this.paused) {
         audibleTick = this.b.tick
@@ -301,7 +307,7 @@ export class Control {
     window.clearTimeout(this.hide)
   }
   act(at: Point, touch = false, ground = false, append = false) {
-    if (this.view.signalling) {
+    if (this.view.mapAction === 'signal') {
       this.send({ type: 'signal', to: at })
       this.cancelMode()
       return
@@ -323,17 +329,27 @@ export class Control {
         return
       this.sound.play('build')
     } else {
-      if (!ids.length || !this.selection.some((p) => p.side === this.side)) return
+      const selected = this.selection
+      if (!selected.some((p) => p.side === this.side)) return
+      const enemy = hit && 'side' in hit && !allied(this.b, hit.side, this.side)
+      const focusFire = enemy && selected.some((p) => stats[p.kind].power)
+      if (selected.every(canRally) && (!focusFire || v.mapAction === 'rally')) {
+        const node = hit && 'key' in hit && selected.every(gathersAtRally) ? hit : undefined
+        const order: Order = node ? { type: 'target', id: node.id } : { type: 'move', to: at }
+        if (this.send({ type: 'order', ids, order })) {
+          this.cancelMode()
+          this.sound.play('click')
+          this.notify(node ? 'New villagers will gather ' + node.key : 'Rally point set')
+        }
+        return
+      }
       const target =
         !v.march &&
         hit &&
-        (('key' in hit &&
-          this.selection.some((p) => p.kind === 'worker' || p.kind === 'hall' || p.kind === 'borough')) ||
+        (('key' in hit && selected.some((p) => p.kind === 'worker')) ||
           ('side' in hit && hit.side !== this.side) ||
-          ('kind' in hit &&
-            isTroop(hit.kind) &&
-            this.selection.some((p) => p.kind === 'medic' || canGuard(p.kind))) ||
-          (this.selection.some((p) => p.kind === 'worker') && 'kind' in hit && !isTroop(hit.kind)))
+          ('kind' in hit && isTroop(hit.kind) && selected.some((p) => p.kind === 'medic' || canGuard(p.kind))) ||
+          (selected.some((p) => p.kind === 'worker') && 'kind' in hit && !isTroop(hit.kind)))
       if (
         !this.send({
           type: 'order',
@@ -358,7 +374,7 @@ export class Control {
     const at = this.field.point(e.clientX, e.clientY)
     this.view.cursor = at
     if (e.button === 2) {
-      if (this.view.placing || this.view.march || this.view.signalling) this.cancelMode()
+      if (this.view.placing || this.view.march || this.view.mapAction) this.cancelMode()
       else this.act(at, false, false, e.shiftKey)
       return
     }
@@ -382,9 +398,10 @@ export class Control {
       else if (d.pan || d.touch) {
         d.pan = true
         f.pan(f.center.x + d.at.x - at.x, f.center.y + d.at.y - at.y)
-      } else if (!this.view.placing) this.view.box = d.at
+      } else if (!this.view.placing && !this.view.mapAction) this.view.box = d.at
     }
     this.view.hover = f.pick(at)?.id
+    if (this.view.mapAction === 'rally') this.view.preview = at
   }
   up(e: PointerEvent) {
     const d = this.drag,
@@ -396,7 +413,7 @@ export class Control {
     const hit = f.pick(at)
     const own = hit && 'side' in hit && hit.side === this.side
     const useTap = d.touch && this.selection.some((p) => p.side === this.side && isTroop(p.kind))
-    if (v.signalling || v.placing || v.march || (useTap && (!own || ('progress' in hit && hit.progress < 1)))) {
+    if (v.mapAction || v.placing || v.march || (useTap && (!own || ('progress' in hit && hit.progress < 1)))) {
       this.act(at, d.touch, false, e.shiftKey)
       v.wallStart = undefined
       return
@@ -427,14 +444,14 @@ export class Control {
   key(e: KeyboardEvent) {
     const k = e.key.toLowerCase()
     if (k === 'escape') {
-      if (this.view.march || this.view.placing || this.view.signalling) this.cancelMode()
+      if (this.view.march || this.view.placing || this.view.mapAction) this.cancelMode()
       else this.menu()
       return
     }
     if (this.paused || this.b.winner !== undefined || (e.metaKey && !/^[1-9]$/.test(k))) return
     this.keys.add(k)
     if (e.repeat) return
-    if (k === 'l' && this.b.options.players) this.signal()
+    if (k === 'l' && this.b.options.players) this.aim('signal')
     if (k === 'b') this.send({ type: 'bell' })
     if (k === 'i') this.selectIdle()
     if (k === 'h') this.selectHome()
@@ -442,6 +459,7 @@ export class Control {
     if (k === 'e' && this.selection.some((p) => canExplore(p.kind)))
       this.send({ type: 'special', action: 'explore', ids: this.view.selected })
     if (k === 'g' && this.selection.some((p) => p.side === this.side && artillery(p.kind))) this.route('bombard')
+    if (k === 'r' && this.selection.some((p) => p.side === this.side && canRally(p))) this.aim('rally')
     if (k === 'r' && this.selection.some((p) => p.side === this.side && p.kind === 'worker'))
       this.send({ type: 'deliver', ids: this.view.selected })
     if (k === 't' && this.selection.some((p) => p.kind === 'trebuchet'))

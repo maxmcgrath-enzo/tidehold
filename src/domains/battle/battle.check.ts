@@ -216,6 +216,67 @@ test('the bell shelters workers, heals them, arms the hall and preserves job ord
   assert.equal(damage(b, hall), before)
 })
 
+test('moving a rally point affects the queue, clearing it leaves existing units alone', () => {
+  const b = start()
+  const hall = find(b, 'hall')
+  const id = hall.id
+  const order = { type: 'order' as const, ids: [id] }
+  const training = { type: 'train', kind: 'worker', id } as const
+  assert.equal(command(b, 0, training), undefined)
+  assert.equal(command(b, 0, training), undefined)
+  const ore = deposits(b).find((d) => d.key === 'gold')!
+  assert.equal(command(b, 0, { ...order, order: { type: 'target', id: ore.id } }), undefined)
+  step(b, 45)
+  const move = { type: 'move', to: { x: 975, y: 2180 } } as const
+  assert.equal(command(b, 0, { ...order, order: move }), undefined)
+  assert.equal(hall.rallyNode, undefined)
+  step(b, 15)
+  const first = b.pieces.at(-1)!
+  assert.deepEqual(first.order, move)
+  assert.equal(command(b, 0, order), undefined)
+  assert.equal(hall.rally, undefined)
+  assert.deepEqual(first.order, move)
+  step(b, 60)
+  const second = b.pieces.at(-1)!
+  assert.notEqual(second.id, first.id)
+  assert.equal(second.order, undefined)
+  assert.ok(dist(first, move.to) < 22)
+})
+
+test('barracks keep their own rally, including after a save and rejected commands', () => {
+  const b = start()
+  const id = find(b, 'barracks').id
+  const set = { type: 'order' as const, ids: [id] }
+  const move = { type: 'move', to: { x: 1300, y: 1660 } } as const
+  assert.equal(command(b, 0, { ...set, order: move }), undefined)
+  assert.ok(command(b, 1, set))
+  assert.ok(command(b, 0, { ...set, order: { type: 'move', to: { x: 1800, y: 1440 } } }))
+  assert.equal(find(b, 'hall').rally, undefined)
+  assert.equal(command(b, 0, { type: 'train', kind: 'sword', id }), undefined)
+  const loaded = JSON.parse(JSON.stringify(b))
+  step(loaded, 80)
+  assert.deepEqual(loaded.pieces.at(-1).order, move)
+})
+
+test('a market flag overrides automatic trade until cleared', () => {
+  const b = start()
+  b.factions[0].age = 1
+  const id = spawn(b, 0, 'market', { x: 950, y: 2270 }).id
+  spawn(b, 0, 'market', { x: 1200, y: 1500 })
+  const market = { type: 'order' as const, ids: [id] }
+  const train = { type: 'train', kind: 'cart', id } as const
+  const move = { type: 'move', to: { x: 1000, y: 1400 } } as const
+  assert.equal(command(b, 0, { ...market, order: move }), undefined)
+  assert.equal(command(b, 0, train), undefined)
+  step(b, 120)
+  assert.deepEqual(b.pieces.at(-1)!.order, move)
+  assert.equal(b.pieces.at(-1)!.caravan, undefined)
+  assert.equal(command(b, 0, market), undefined)
+  assert.equal(command(b, 0, train), undefined)
+  step(b, 120)
+  assert.equal(b.pieces.at(-1)!.caravan?.home, id)
+})
+
 test('a Town Hall resource rally gives new villagers a job, with nearby warehouse drop-off', () => {
   const b = start()
   const hall = find(b, 'hall')
