@@ -379,6 +379,19 @@
   width: 24px;
   height: 24px;
 }
+.ageTarget {
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+.ageTarget strong {
+  color: var(--gold);
+}
+.ageTarget span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
 .queue progress {
   height: 8px;
   flex: 1;

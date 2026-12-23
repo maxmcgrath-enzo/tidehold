@@ -350,7 +350,9 @@ export function createBattle(options: Options): Battle {
       ? { food: 1450, wood: 1750, gold: 1350, stone: 1100 }
       : advanced
         ? { food: 950, wood: 1100, gold: 800, stone: 550 }
-        : { food: 330, wood: 320, gold: 160, stone: 160 },
+        : options.seed !== undefined
+          ? { food: 180, wood: 220, gold: 40, stone: 160 }
+          : { food: 330, wood: 320, gold: 160, stone: 160 },
     research: (imperial ? ['tools', 'guards', 'halberds', 'marksmen', 'estates'] : []) as Research[],
     kills: 0,
     gathered: 0,

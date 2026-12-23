@@ -84,6 +84,11 @@ export function Guide() {
         {tab === 1 && (
           <>
             <p>
+              <b>Opening economy.</b> In Frontier and Town, try two villagers on food, one on wood and one on gold.
+              The Guild Age costs 220 food and 60 gold. Select your Town Hall to see what you still need. Training
+              more villagers first can pay off on longer maps.
+            </p>
+            <p>
               In new skirmishes and online games, four deposits near your Town Hall each contain 1,500 gold. Build
               windmills and storehouses nearby for shorter trips. A market exchanges lots of 100 goods for gold.
               Each trade shifts prices for both sides. Choose a building and click a clear patch to start work.

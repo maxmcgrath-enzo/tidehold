@@ -41,6 +41,50 @@ import { battleCommand } from './validate'
 const start = (map = 0) => createBattle({ map, difficulty: 'Duel' })
 const find = (b: Battle, kind: string, side = 0) => b.pieces.find((p) => p.side === side && p.kind === kind)!
 
+test('a balanced opening funds the Guild Age through deliveries without an extra building requirement', () => {
+  for (const start of ['Frontier', 'Town'] as const) {
+    const b = newMatch({ map: 0, seed: 1, difficulty: 'Duel', start })
+    const f = b.factions[0],
+      id = find(b, 'hall').id
+    const advance = { type: 'train', id, kind: 'advance' } as const
+    const initial = { ...f.stock }
+    assert.equal(initial.wood, stats.house.cost.wood! + stats.mill.cost.wood! + stats.depot.cost.wood!)
+    assert.equal(command(b, 0, advance), 'Need 40 more food · 20 more gold')
+    assert.deepEqual(f.stock, initial)
+    assert.deepEqual(find(b, 'hall').queue, [])
+    assert.equal(command(b, 0, { type: 'train', id, kind: 'worker' }), undefined)
+    assert.match(command(b, 0, advance)!, /85 more food/)
+    assert.equal(command(b, 0, { type: 'cancel', id, index: 0 }), undefined)
+    assert.deepEqual(f.stock, initial)
+    const jobs = ['food', 'food', 'wood', 'gold']
+    for (const [i, w] of idleVillagers(b, 0).entries()) {
+      const node = deposits(b)
+        .filter((d) => d.key === jobs[i] && remaining(b, d))
+        .sort((a, z) => dist(w, a) - dist(w, z))[0]
+      assert.equal(
+        command(b, 0, { type: 'order', ids: [w.id], order: { type: 'target', id: node.id } }),
+        undefined,
+      )
+    }
+    step(b, 300)
+    assert.ok(f.stock.wood > initial.wood)
+    assert.equal(command(b, 0, advance), undefined)
+    step(b, 200)
+    assert.equal(f.age, 1)
+    assert.equal(b.factions[1].age, 0)
+    assert.equal(b.factions[1].stock.gold, initial.gold)
+  }
+})
+
+test('a computer develops its opening economy from the same supplies', () => {
+  const b = newMatch({ map: 1, seed: 6, difficulty: 'Standard' })
+  assert.deepEqual(b.factions[0].stock, b.factions[1].stock)
+  step(b, 1800)
+  assert.equal(b.factions[0].gathered, 0)
+  assert.ok(b.factions[1].age >= 1)
+  assert.ok(b.pieces.filter((p) => p.side === 1 && p.kind === 'worker').length > 4)
+})
+
 test('new games open with four idle villagers and a scout, and hide undiscovered towns on each map', () => {
   for (const map of [0, 1, 2]) {
     const starts = new Set<number>()

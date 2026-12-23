@@ -5,6 +5,7 @@ import {
   canExplore,
   canGuard,
   type Good,
+  type Faction,
   type Order,
   offered,
   type Piece,
@@ -28,13 +29,18 @@ import { barrier } from './movement'
 import { accepts, buildQueue, depot, replant, salvage, workSites } from './economy'
 import { artillery, inRange } from './combat'
 
+export function shortfall(stock: Faction['stock'], cost: Cost) {
+  return resources.flatMap((key) => {
+    const amount = Math.ceil((cost[key] ?? 0) - stock[key])
+    return amount > 0 ? [{ key, amount }] : []
+  })
+}
 function changeStock(b: Battle, side: Side, cost: Cost, refund = false) {
   const stock = b.factions[side].stock
-  if (!refund)
-    for (const key of resources) {
-      const need = (cost[key] || 0) - stock[key]
-      if (need > 0) return 'Need ' + Math.ceil(need) + ' more ' + key
-    }
+  if (!refund) {
+    const missing = shortfall(stock, cost)
+    if (missing.length) return 'Need ' + missing.map(({ key, amount }) => amount + ' more ' + key).join(' · ')
+  }
   for (const key of resources) stock[key] += (refund ? 1 : -1) * (cost[key] || 0)
 }
 export function price(b: Battle, side: Side, key: Good, buy: boolean) {
