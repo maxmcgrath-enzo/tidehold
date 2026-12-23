@@ -1,9 +1,28 @@
-import { type Battle, type Piece, stats, reach, pieceName, charging, canGuard, allied } from '../catalog'
+import { Bone, Flame, Footprints, Gem, Heart, HeartPulse, Hourglass, Shield } from 'lucide-react'
+import {
+  type Battle,
+  items,
+  type Piece,
+  stats,
+  reach,
+  heroLevel,
+  nextRank,
+  pieceName,
+  braced,
+  lodging,
+  occupants,
+  charging,
+  canGuard,
+  allied,
+} from '../catalog'
 import { Sprite, Portrait, Action } from './Commands'
 import type { Control } from './control'
 import { deposits, type Deposit } from '../world'
 import { resourceDetail, construction, capacity, cropSize, farmRate, preparation, staffed } from '../economy'
 import { reload } from '../combat'
+
+// In the order of the items in the catalog.
+const itemIcons = [Bone, Footprints, HeartPulse, Shield, Heart, Hourglass, Flame, Gem]
 
 function occupation(b: Battle, p: Piece) {
   if (p.delivery || (p.returning && p.order?.type === 'target')) return 'Delivering'
@@ -74,8 +93,36 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
         {!!p.next?.length && <> · {p.next.length} queued</>}
       </small>
     )
-  if (p.kind === 'hall' && f.alarm)
-    return <small>{b.pieces.filter((q) => q.side === p.side && q.sheltered).length} sheltered</small>
+  const inside = lodging[p.kind] ? occupants(b, p).length : 0
+  if (inside)
+    return (
+      <small>
+        {inside} / {lodging[p.kind]} inside{p.kind !== 'ram' && ' · more attack'}
+      </small>
+    )
+  if (p.kind === 'hero') {
+    const next = nextRank(f)
+    return (
+      <>
+        <small>
+          Level {heroLevel(f)} · {next ? (f.valor ?? 0) + ' / ' + next + ' XP' : 'highest level'}
+        </small>
+        {!!f.items?.length && (
+          <div className="items">
+            {f.items.map((item, i) => {
+              const Icon = itemIcons[item]
+              const label = items[item].name + ' · ' + items[item].text
+              return (
+                <span key={i} role="img" aria-label={label} title={label}>
+                  <Icon size={17} />
+                </span>
+              )
+            })}
+          </div>
+        )}
+      </>
+    )
+  }
   if (p.windup)
     return (
       <small>
@@ -100,7 +147,7 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
     )
   if (p.next?.length) return <small>{p.next.length} orders queued</small>
   if (p.order?.type === 'patrol') return <small>Patrolling</small>
-  if (p.kind === 'pike' && p.holding) return <small>Braced · +50% vs riders</small>
+  if (braced(p)) return <small>Braced · +50% vs riders</small>
   if (!stats[p.kind].power) return null
   return (
     <small>
@@ -110,7 +157,7 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
           ? p.deployed
             ? 'Deployed'
             : 'Packed'
-          : p.holding
+          : p.stance === 'Hold'
             ? 'Holding'
             : reach(b, p) + ' range'}{' '}
       · {p.cooldown > 0 ? p.cooldown.toFixed(1) + 's' : reload(b, p).toFixed(1) + 's / hit'}

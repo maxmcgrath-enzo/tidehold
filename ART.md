@@ -1,6 +1,6 @@
 # Tidehold artwork
 
-Original game artwork made with the built-in imagegen tool. WebP files preserve the alpha channels for the sprites.
+Original game artwork made with the built-in imagegen tool, unless an entry names another model. WebP files preserve the alpha channels for the sprites.
 
 ## public/art/title.webp
 
@@ -100,3 +100,39 @@ BOTTOM LEFT: a medieval timber-frame construction crane, an upright wooden mast 
 BOTTOM CENTER: a compact stack of building materials, oak planks, a small ladder, thick coils of rope and a few squared limestone bricks.
 BOTTOM RIGHT: a low wooden mining handcart brimming with a few glistening gold ore rocks and a pickaxe on the side, two spoked wheels.
 Ensure every individual object fits completely inside its own separate cell. Keep all empty areas completely transparent.
+
+### public/art/houses.webp
+
+Made on a local computer with Z-Image Turbo 4-bit (filipstrand/Z-Image-Turbo-mflux-4bit) through mflux 0.25.0, 9 steps, 768x768, one image for each cell. A script then removed the white background, raised the brightness by 15% and the color by 10%, and put the six images in the 3x2 sheet.
+
+TOP LEFT, nurse, seed 11: A medieval visiting nurse, adult woman walking toward the bottom left, white linen apron and headscarf over a vivid cobalt blue gown with gold embroidery, long flowing cobalt blue cape, leather medical satchel, holding up a glowing brass lantern.
+
+TOP CENTER, sentinel, seed 11: A medieval halberdier on foot facing the bottom left, dark blackened steel plate armor with gold trim, vivid cobalt blue surcoat and cape, holding a tall halberd with a large axe head.
+
+TOP RIGHT, ranger, seed 22: Front view of a medieval forest ranger on foot, his face and chest visible to the viewer, aiming toward the left side of the picture. Hooded vivid cobalt blue cloak trimmed with golden leaves, small antlers on the hood, cobalt blue tunic, leather armor, his outstretched arm holds a long yew bow at the left, drawing an arrow that points left.
+
+BOTTOM LEFT, lancer, seed 21: A highland heavy cavalry knight riding a galloping black horse toward the bottom left. The horse wears a long flowing vivid cobalt blue cloth caparison with gold embroidery that covers its body, neck and flanks. The knight wears steel armor, a brown fur mantle and a flowing cobalt blue cape, and holds a long wooden lance under his arm, the lance passes beside the horse's neck and points left.
+
+BOTTOM CENTER, home, seed 11: A cozy medieval timber-framed cottage building, white plaster, terracotta tile roof, vivid cobalt blue shutters, small wooden access ramp to the front door, hanging wooden sign with a red heart, warm lit windows.
+
+BOTTOM RIGHT, hq, seed 11: A grand medieval town hall building with a tall bell tower, timber and pale stone, terracotta roofs, large vivid cobalt blue banners with a white heart emblem, wide entrance stairs, ornate.
+
+Each prompt ends with: Highly detailed realistic oil-painted 3D render, AAA medieval strategy game asset, intricate engraved metal, worn leather and embroidered cloth texture, realistic adult face and proportions, not cartoon, not flat. Golden sunlight from upper left, deep ambient occlusion. Seen from above in isometric three-quarter view. One single isolated subject, centered, entire subject visible with wide margins, on a plain pure white background, no ground, no shadow, no text.
+
+### public/art/creatures.webp
+
+Made on a local computer with Z-Image Turbo 4-bit (filipstrand/Z-Image-Turbo-mflux-4bit) through mflux 0.25.0, 9 steps, 768x768, one image for each cell. A script then removed the white background and put the six images in the 3x2 sheet.
+
+TOP LEFT, wolf, seed 21: A large snarling grey dire wolf with thick fur, walking.
+
+TOP CENTER, bandit, seed 22: A hooded forest bandit in ragged brown leather, holding a rusty axe and a small round wooden shield.
+
+TOP RIGHT, troll, seed 23: A hulking green-grey forest troll with tusks, wearing crude hides, holding a heavy wooden club.
+
+BOTTOM LEFT, golem, seed 24: A massive stone golem made of mossy boulders with faint orange glowing cracks and eyes.
+
+BOTTOM CENTER, dragon (mirrored), seed 25: An ancient red dragon with folded wings, standing on four legs, roaring, dark crimson scales.
+
+BOTTOM RIGHT, chest, seed 26: An open wooden treasure chest with iron bands, full of gold coins, with a glowing red gem on top.
+
+Each prompt ends with: Full body, turned toward the bottom left of the picture. Highly detailed realistic oil-painted 3D render, AAA medieval fantasy strategy game monster, not cartoon, not flat. Golden sunlight from upper left, deep ambient occlusion. Seen from slightly above in three-quarter view. One single isolated subject, centered, entire subject visible with wide margins, on a plain pure white background, no ground, no shadow, no text.

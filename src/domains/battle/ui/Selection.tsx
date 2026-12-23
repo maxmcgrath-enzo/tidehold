@@ -5,7 +5,8 @@ import {
   Compass,
   Tent,
   Package,
-  Shield,
+  DoorOpen,
+  Sparkles,
   Grid2X2,
   Grip,
   AlignJustify,
@@ -26,6 +27,14 @@ import {
   allied,
   canExplore,
   isMilitary,
+  heroes,
+  localName,
+  neutral,
+  recharge,
+  lodging,
+  occupants,
+  stances,
+  type Stance,
   pieceName,
   maxHp,
   type Kind,
@@ -36,6 +45,8 @@ import {
   resources,
   stats,
   product,
+  local,
+  houses,
   ages,
   isTroop,
   damage,
@@ -74,11 +85,18 @@ const labels: Partial<Record<Kind, string>> = {
   ram: 'Ram',
   bowman: 'Crossbow',
 }
+const orders: Record<Stance, string> = {
+  Aggressive: 'Attack and chase every enemy in sight',
+  Defensive: 'Attack nearby enemies, then return to this place',
+  Hold: 'Attack only enemies in reach. Pikemen brace against riders',
+  Passive: 'Attack only on your order',
+}
 export function Selection({ c, update }: { c: Control; update: () => void }) {
   const { b, side, view: v } = c
   const list = c.selection,
     p = list[0],
-    age = b.factions[side].age
+    { age, house } = b.factions[side]
+  const short = (k: Kind) => localName(k, house) ?? labels[k] ?? stats[k].name
   const node = deposits(b)[-v.selected[0] - 1]
   if (!p) {
     if (node && remaining(b, node)) return <Supplies c={c} node={node} />
@@ -101,6 +119,8 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
     units.find((q) => q.kind === 'trebuchet') ??
     units.find((q) => canExplore(q.kind)) ??
     units.find((q) => q.kind === 'cart')
+  const hero = units.find((q) => q.kind === 'hero')
+  const waiting = (hero?.ready ?? 0) - b.tick
   const cap = maxHp(b, p)
   const a = p.caravan && b.pieces.find((q) => q.id === p.caravan!.home)
   const z = p.caravan && b.pieces.find((q) => q.id === p.caravan!.away)
@@ -152,7 +172,9 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               </small>
               {!mine ? (
                 <small>
-                  {allied(b, p.side, side) ? 'Ally' : 'Enemy'} {b.options.players?.[p.side].name}
+                  {p.side === neutral
+                    ? 'Wild creature'
+                    : (allied(b, p.side, side) ? 'Ally ' : 'Enemy ') + (b.options.players?.[p.side].name ?? '')}
                 </small>
               ) : p.kind === 'cart' ? (
                 <small>{a && z ? routeIncome(a, z) + ' gold / trip' : 'Awaiting route'}</small>
@@ -197,7 +219,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               {p.queue.map((k, i) => (
                 <button
                   key={i}
-                  title={'Cancel ' + product(k, age).name}
+                  title={'Cancel ' + product(k, age, house).name}
                   onClick={() => c.send({ type: 'cancel', id: p.id, index: i })}
                 >
                   {icon(k, b.factions[side])}
@@ -216,6 +238,20 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                   }}
                 >
                   {g.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!builder && military && (
+            <div className="categories">
+              {stances.map((stance) => (
+                <button
+                  key={stance}
+                  title={orders[stance]}
+                  aria-pressed={units.every((q) => (q.stance ?? 'Aggressive') === stance)}
+                  onClick={() => c.send({ type: 'stance', ids: v.selected, stance })}
+                >
+                  {stance}
                 </button>
               ))}
             </div>
@@ -276,12 +312,12 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
             )}
             {builder &&
               groups[c.category].items.map((k) => (
-                <Action key={k} onClick={() => build(k)} label={labels[k] ?? stats[k].name} s={stats[k]} age={age}>
-                  <Portrait kind={k} />
+                <Action key={k} onClick={() => build(k)} label={short(k)} s={local(k, house)} age={age}>
+                  <Portrait kind={k} f={b.factions[side]} />
                 </Action>
               ))}
             {available(b, p).map((k) => {
-              const item = product(k, age)
+              const item = product(k, age, house)
               return (
                 <Action
                   key={k}
@@ -297,7 +333,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                           : k === 'armor'
                             ? 'Armor'
                             : isTroop(k)
-                              ? (labels[k] ?? item.name)
+                              ? short(k)
                               : item.name.split(' ')[0]
                   }
                   onClick={(e) => c.train(k, e.shiftKey)}
@@ -345,8 +381,29 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 {alarm ? <BellOff /> : <BellRing />}
               </Action>
             )}
+            {!multi && !!lodging[p.kind] && occupants(b, p).length > 0 && (
+              <Action age={age} label="Unload" onClick={() => c.send({ type: 'unload', id: p.id })}>
+                <DoorOpen />
+              </Action>
+            )}
             {units.length > 0 && (
               <>
+                {hero && (
+                  <Action
+                    age={age}
+                    label={waiting > 0 ? 'Ready in ' + Math.ceil(waiting / 10) + 's' : heroes[house].power}
+                    s={{
+                      name: heroes[house].power + ' (V)',
+                      cost: {},
+                      seconds: recharge(b.factions[side]) / 10,
+                      age: 0,
+                      description: heroes[house].text,
+                    }}
+                    onClick={() => c.unleash()}
+                  >
+                    <Sparkles />
+                  </Action>
+                )}
                 {builder && (
                   <Action age={age} label="Drop off" onClick={() => c.send({ type: 'deliver', ids: v.selected })}>
                     <PackageCheck />
@@ -409,18 +466,6 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 {!builder && military && (
                   <Action label="Patrol" age={age} onClick={() => c.route('patrol')}>
                     <Repeat />
-                  </Action>
-                )}
-                {!builder && military && (
-                  <Action
-                    label="Hold"
-                    age={age}
-                    onClick={() => {
-                      c.send({ type: 'hold', ids: v.selected })
-                      c.notify('Holding position')
-                    }}
-                  >
-                    <Shield />
                   </Action>
                 )}
                 {!builder && military && multi && (

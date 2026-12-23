@@ -2,7 +2,12 @@ import { useMemo } from 'react'
 import { colors, type Commander, houses, maps, starts, stats, type Options } from '../catalog'
 import { crossings, river, W, worldHeight, home, deposits } from '../world'
 export function Crest({ house }: { house: number }) {
-  return <i className="crest" style={{ backgroundPosition: house * 50 + '% center' }} />
+  // Houses 3 to 5 reuse the painted crests in another color.
+  const style =
+    house === 6
+      ? { background: 'url(/art/enzo.svg) center/contain no-repeat' }
+      : { backgroundPosition: (house % 3) * 50 + '% center', filter: house > 2 ? 'hue-rotate(110deg)' : undefined }
+  return <i className="crest" style={style} />
 }
 export function MapView({ map, count = 2, players }: { map: number; count?: number; players?: Commander[] }) {
   const board = useMemo(

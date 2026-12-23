@@ -208,7 +208,7 @@
 .member {
   border-top: 1px solid #b69b6136;
   display: grid;
-  grid-template-columns: 10px minmax(95px, 1fr) 112px 95px 72px 20px;
+  grid-template-columns: 10px minmax(95px, 1fr) 112px 95px 102px 20px;
   gap: 9px;
   align-items: center;
   padding: 5px 7px;
@@ -256,7 +256,7 @@
     gap: 14px;
   }
   .member {
-    grid-template-columns: 9px 1fr 100px 79px 57px 17px;
+    grid-template-columns: 9px 1fr 100px 79px 88px 17px;
     gap: 5px;
     font-size: 14px;
   }

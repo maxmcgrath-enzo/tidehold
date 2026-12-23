@@ -115,7 +115,13 @@ export function gatherRate(f: Faction, d: Deposit) {
           ? 1.45
           : 1.05
         : (d.key === 'stone' ? 0.85 : 1) * (f.research.includes('mining') ? 1.4 : 1)
-  return bonus * (f.house === 0 ? 1.15 : 1) * (f.research.includes('tools') ? 6 : 4)
+  const local = f.house === 0 || (d.key === 'wood' ? f.house === 3 : d.key !== 'food' && f.house === 5)
+  return (
+    bonus *
+    (local ? (f.house === 0 ? 1.15 : 1.25) : 1) *
+    (f.research.includes('scribe') ? 1.2 : 1) *
+    (f.research.includes('tools') ? 6 : 4)
+  )
 }
 function findResource(b: Battle, p: Piece, accept: (d: Deposit) => boolean, range = Infinity) {
   let best: Deposit | undefined

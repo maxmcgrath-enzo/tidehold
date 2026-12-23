@@ -1,11 +1,12 @@
 import { Soundscape } from './soundscape'
 import type { Lobby, Listing } from '@/domains/rooms'
-import type { Battle, Options, Command, Side } from '../catalog'
+import type { Battle, Options, Command, Level, Side } from '../catalog'
 
 export type Seat = { code: string; token: string }
 export type Session = { battle: Battle; side: Side; seat?: Seat; sequence?: number }
 export const saved = 'tidehold-campaign-v1',
-  online = 'tidehold-room-v1'
+  online = 'tidehold-room-v1',
+  started = 'tidehold-match-v1'
 export const chapterKey = (n: number) => 'tidehold-chapter-' + n
 export function saveBattle(b: Battle) {
   const key = b.mission ? chapterKey(b.mission.chapter) : saved
@@ -30,10 +31,11 @@ type Reply = Session & {
 }
 export class RoomError extends Error {}
 export async function exchange(
-  action: 'list' | 'start' | 'ready' | 'configure' | 'kick' | 'create' | 'join' | 'sync' | 'leave',
+  action: 'list' | 'start' | 'ready' | 'configure' | 'kick' | 'recruit' | 'create' | 'join' | 'sync' | 'leave',
   seat: Seat,
   extras: {
     member?: string
+    computer?: Level
     team?: number
     ready?: boolean
     capacity?: number
@@ -56,7 +58,8 @@ export async function exchange(
       code: seat.code || undefined,
       ...extras,
     }),
-    signal: AbortSignal.timeout(9000),
+    // A sync repeats safely, so give up early on a dead connection.
+    signal: AbortSignal.timeout(action === 'sync' ? 4000 : 9000),
     keepalive: action === 'leave',
   })
   if (!r.ok) throw Error('Connection interrupted')
@@ -64,6 +67,25 @@ export async function exchange(
   if (data.retry) throw Error(data.error)
   if (data.error) throw new RoomError(data.error)
   return data
+}
+// shortcut: one seat per browser, the last tab to enter or close wins. Keep a list if players hold more.
+export function keptSeat(): Seat | undefined {
+  return JSON.parse(localStorage.getItem(started) ?? 'null') ?? undefined
+}
+export function forgetSeat(seat?: Seat) {
+  // Another tab can have stored its own seat.
+  if (seat && keptSeat()?.token === seat.token) localStorage.removeItem(started)
+}
+export async function findMatch(): Promise<Session | undefined> {
+  const seat = keptSeat()
+  if (!seat) return
+  try {
+    const { battle, side, sequence } = await exchange('sync', seat)
+    if (battle && battle.winner === undefined) return { seat, battle, side, sequence }
+  } catch (e) {
+    if (!(e instanceof RoomError)) throw e
+  }
+  forgetSeat(seat)
 }
 export class AudioBus {
   scene = new Soundscape()
