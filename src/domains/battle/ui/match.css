@@ -1,0 +1,636 @@
+.battle {
+  --panel: linear-gradient(150deg, #222d32f8, #101921fa 78%);
+  --edge: 1px solid #c09a60;
+  --shadow: 0 5px 14px #0b100a70, inset 0 0 0 3px #0a11167d, inset 0 0 0 4px #ad936245;
+  --accent: #3988cd;
+  --map: clamp(162px, 16vw, 245px);
+  background: #17231d;
+  font-size: 16px;
+}
+.battle[data-side='1'] {
+  --accent: #cb4536;
+}
+.field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: default;
+}
+.placing {
+  cursor: crosshair;
+}
+.loading {
+  position: absolute;
+  inset: 45% auto auto 50%;
+  transform: translateX(-50%);
+  font: 600 23px var(--title);
+  color: var(--gold);
+}
+.top,
+.stock,
+.stock span,
+.tools,
+.age,
+.shortcuts,
+.commands,
+.actionList,
+.portrait,
+.queue,
+.objective,
+.counts {
+  display: flex;
+  align-items: center;
+}
+.top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 60px;
+  padding: 0 16px;
+  background: var(--panel);
+  border-bottom: var(--edge);
+  box-shadow: var(--shadow);
+  color: var(--pale);
+  gap: 12px;
+}
+.top button,
+.shortcuts button,
+.zoom button {
+  height: 37px;
+  min-width: 36px;
+}
+.top svg,
+.shortcuts svg,
+.zoom svg {
+  width: 20px;
+}
+.top button:hover,
+.shortcuts button:hover,
+.zoom button:hover {
+  background: #edc98819;
+}
+.home {
+  background: var(--accent);
+  border: 1px solid #e1ba78;
+  clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%);
+  color: white;
+}
+.stock {
+  gap: clamp(11px, 1.5vw, 25px);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.stock span {
+  gap: 6px;
+}
+.stock b {
+  font-weight: 630;
+  min-width: 2em;
+}
+.sprite {
+  display: inline-block;
+  background-repeat: no-repeat;
+  background-size: 300% 200%;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  filter: drop-shadow(1px 2px 2px #0006);
+}
+.age {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 650 17px var(--title);
+  color: var(--gold);
+  gap: 12px;
+  white-space: nowrap;
+}
+.age span {
+  border: 1px solid #aa8e50;
+  display: grid;
+  place-content: center;
+  width: 31px;
+  height: 31px;
+  background: #081523;
+}
+.tools {
+  margin-left: auto;
+  gap: 7px;
+}
+.tools time {
+  font-variant-numeric: tabular-nums;
+  color: #eee5cf;
+  margin-right: 6px;
+}
+.shortcuts,
+.zoom,
+.message,
+.hoverLabel,
+.mapFrame,
+.console {
+  position: absolute;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  border: var(--edge);
+  color: var(--pale);
+}
+.shortcuts {
+  top: 74px;
+  left: 15px;
+  padding: 2px 6px;
+}
+.shortcuts button {
+  min-width: 60px;
+  gap: 5px;
+}
+.shortcuts button + button {
+  border-left: 1px solid #ceb48844;
+}
+.zoom {
+  right: 15px;
+  top: 74px;
+  display: grid;
+  padding: 3px;
+}
+.message,
+.hoverLabel {
+  left: 50%;
+  top: 78px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 22px;
+  text-align: center;
+  max-width: 70vw;
+  font-weight: 550;
+  pointer-events: none;
+}
+.message button {
+  pointer-events: auto;
+}
+.hoverLabel {
+  text-transform: capitalize;
+  top: auto;
+  bottom: 184px;
+  padding: 7px 16px;
+  background: #09121bde;
+}
+.mapFrame,
+.console {
+  bottom: 15px;
+}
+.mapFrame {
+  left: 15px;
+  padding: 6px;
+  width: var(--map);
+}
+.mapFrame canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+.console {
+  left: calc(var(--map) + 27px);
+  max-width: calc(100vw - var(--map) - 43px);
+  display: flex;
+  align-items: stretch;
+  padding: 14px 14px 37px;
+  min-height: 136px;
+}
+.portrait,
+.objective {
+  gap: 13px;
+  padding: 0 10px 0 2px;
+  min-width: 226px;
+}
+.portrait > .sprite {
+  width: 76px;
+  height: 76px;
+  background-color: #08101870;
+  border: 1px solid #a88d5569;
+}
+.portrait h3,
+.objective h3 {
+  color: var(--gold);
+  font: 650 16px var(--title);
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+.portrait small {
+  font-size: 14px;
+  display: block;
+  color: #dedbcf;
+  margin-top: 3px;
+}
+.bar {
+  height: 5px;
+  background: #080d13;
+  margin-top: 5px;
+}
+.bar div {
+  height: 100%;
+}
+.counts {
+  max-width: 177px;
+  flex-wrap: wrap;
+}
+.counts button {
+  gap: 1px;
+  margin-right: 5px;
+}
+.counts .sprite {
+  width: 24px;
+  height: 24px;
+}
+.objective {
+  padding: 0 20px;
+  max-width: 370px;
+}
+.objective svg {
+  width: 37px;
+  height: 37px;
+}
+.commands {
+  justify-content: center;
+  flex-direction: column;
+  border-left: 1px solid #ad936259;
+  padding-left: 14px;
+  gap: 5px;
+}
+.queue {
+  width: 100%;
+  gap: 4px;
+  min-height: 23px;
+  font-size: 14px;
+}
+.queue span {
+  white-space: nowrap;
+}
+.queue .sprite,
+.queue svg {
+  width: 24px;
+  height: 24px;
+}
+.queue progress {
+  height: 8px;
+  flex: 1;
+  min-width: 15px;
+  width: 28px;
+  accent-color: var(--gold);
+  margin: 0 4px;
+}
+.actionList {
+  gap: 6px;
+}
+.action {
+  position: relative;
+  min-width: clamp(64px, 5.75vw, 90px);
+  padding: 5px;
+  flex-direction: column;
+  gap: 1px;
+  background: linear-gradient(#3a4141, #192530);
+  height: 75px;
+  border: 1px solid #bea46d8c;
+  box-shadow: inset 0 0 10px #0004;
+  font-weight: 550;
+  font-size: 14px;
+}
+.action > .sprite,
+.action > svg {
+  height: 42px;
+  width: 42px;
+}
+.action > svg {
+  padding: 6px;
+  color: var(--gold);
+}
+.action:hover {
+  border-color: var(--gold);
+  filter: none;
+  background: #52452c;
+}
+.action.locked > :not(.tip) {
+  opacity: 0.48;
+}
+.tip {
+  position: absolute;
+  display: none;
+  text-align: left;
+  bottom: calc(100% + 13px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 205px;
+  background: #111922fa;
+  border: var(--edge);
+  box-shadow: var(--shadow);
+  padding: 14px;
+  font-weight: 420;
+  color: #efe5cb;
+  font-size: 15px;
+  pointer-events: none;
+}
+.tip b,
+.tip em,
+.tip strong {
+  display: block;
+  color: var(--gold);
+  margin-bottom: 4px;
+}
+.tip em {
+  margin: 4px 0 0;
+  font-style: normal;
+}
+.tip strong {
+  color: #f79973;
+  font-weight: 500;
+}
+.action:hover .tip,
+.action:focus-visible .tip {
+  display: block;
+}
+.structure {
+  max-width: 180px;
+}
+.advice {
+  position: absolute;
+  bottom: 9px;
+  width: calc(100% - 28px);
+  border-top: 1px solid #cca57635;
+  padding: 5px 0 0;
+  text-align: center;
+  color: #c7bcab;
+  font-size: 13px;
+  line-height: 1.1;
+}
+.battle .plain {
+  margin-top: 10px;
+}
+@media (max-width: 1170px) {
+  .age {
+    position: static;
+    transform: none;
+    margin: auto;
+    font-size: 15px;
+  }
+  .tools {
+    margin: 0;
+  }
+  .stock {
+    font-size: 16px;
+    gap: 9px;
+  }
+  .stock .sprite {
+    width: 29px;
+    height: 29px;
+  }
+  .age span {
+    display: none;
+  }
+  .tools {
+    gap: 1px;
+  }
+  .tip {
+    left: auto;
+    right: -12px;
+    transform: none;
+  }
+}
+@media (max-width: 950px), (max-height: 600px) {
+  .battle {
+    --map: 140px;
+  }
+  .top {
+    height: 48px;
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .stock span {
+    gap: 2px;
+  }
+  .age {
+    font-size: 13px;
+  }
+  .tools button {
+    min-width: 29px;
+  }
+  .tools time {
+    margin-right: 0;
+  }
+  .console {
+    padding: 9px 10px 31px;
+    min-height: 110px;
+    left: calc(var(--map) + 14px);
+    max-width: calc(100% - var(--map) - 21px);
+  }
+  .mapFrame,
+  .console {
+    bottom: 7px;
+  }
+  .mapFrame {
+    left: 7px;
+  }
+  .portrait > .sprite {
+    height: 47px;
+    width: 47px;
+  }
+  .portrait {
+    min-width: 156px;
+    gap: 6px;
+  }
+  .portrait h3 {
+    font-size: 14px;
+  }
+  .portrait small {
+    font-size: 13px;
+  }
+  .commands {
+    padding-left: 7px;
+  }
+  .action {
+    min-width: 54px;
+    height: 60px;
+    font-size: 12px;
+    padding: 2px;
+  }
+  .actionList {
+    gap: 3px;
+  }
+  .action > .sprite,
+  .action > svg {
+    width: 34px;
+    height: 34px;
+  }
+  .shortcuts,
+  .zoom {
+    top: 57px;
+  }
+  .zoom {
+    right: 8px;
+  }
+  .shortcuts {
+    left: 8px;
+  }
+  .shortcuts button,
+  .zoom button {
+    height: 30px;
+    min-width: 32px;
+    padding: 0 5px;
+  }
+  .message {
+    top: 56px;
+    font-size: 14px;
+    padding: 8px 12px;
+  }
+  .hoverLabel {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .age,
+  .tools button[title='Sound'],
+  .tools button[title='How to play'],
+  .tools time {
+    display: none;
+  }
+  .tools {
+    margin-left: auto;
+  }
+  .battle {
+    --map: 116px;
+  }
+  .console {
+    padding: 8px;
+    min-height: 80px;
+  }
+  .advice,
+  .portrait > .sprite {
+    display: none;
+  }
+  .portrait {
+    min-width: 98px;
+    padding-right: 5px;
+  }
+  .action {
+    min-width: 48px;
+  }
+}
+@media (max-width: 640px) {
+  .stock {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .stock b {
+    min-width: 0;
+  }
+  .stock .sprite,
+  .stock svg {
+    width: 22px;
+    height: 22px;
+  }
+  .tools button {
+    min-width: 25px;
+  }
+  .top {
+    gap: 4px;
+  }
+  .home {
+    min-width: 27px !important;
+    height: 32px !important;
+  }
+  .console {
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+    max-width: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 7px;
+  }
+  .portrait {
+    display: flex;
+    justify-content: center;
+  }
+  .portrait > div {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .bar {
+    display: none;
+  }
+  .commands {
+    border: 0;
+    padding: 0;
+  }
+  .actionList {
+    width: 100%;
+    justify-content: center;
+  }
+  .action {
+    flex: 1;
+    min-width: 0;
+    max-width: 82px;
+  }
+  .tip {
+    display: none !important;
+  }
+  .mapFrame {
+    bottom: 144px;
+  }
+  .objective {
+    font-size: 14px;
+  }
+  .message {
+    top: 108px;
+    max-width: 84vw;
+    width: max-content;
+  }
+}
+@media (max-width: 390px) {
+  .tools button[title='Game speed'] {
+    display: none;
+  }
+  .stock {
+    gap: 4px;
+  }
+}
+@media (hover: none) {
+  .hoverLabel,
+  .advice {
+    display: none;
+  }
+  .console {
+    padding-bottom: 10px;
+  }
+  .tip {
+    display: none !important;
+  }
+}
+.top:has(.resource:hover) {
+  z-index: 5;
+}
+.resource {
+  position: relative;
+}
+.resource em {
+  display: none;
+  position: absolute;
+  top: calc(100% + 12px);
+  padding: 9px 13px;
+  color: #ffdf99;
+  background: #101d28ed;
+  white-space: nowrap;
+  font: 500 14px Source;
+  border: var(--edge);
+  pointer-events: none;
+}
+.resource:hover em {
+  display: block;
+}

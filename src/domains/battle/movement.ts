@@ -1,0 +1,89 @@
+import { type Battle, type Point, type Piece, speed as pace, isTroop, stats, stepMs } from './catalog'
+import { dist, waypoint, water, river } from './world'
+import { strike } from './combat'
+const dt = stepMs / 1000
+export const barrier = (kind: Piece['kind']) => kind === 'wall' || kind === 'gate'
+// A turn around one segment or a push from a crowd must not clip through its neighbor.
+export function blocked(b: Battle, p: Piece, next: Point) {
+  return b.pieces.some((w) => {
+    if (!barrier(w.kind) || (w.kind === 'gate' && w.side === p.side && w.progress === 1)) return false
+    const r = stats[w.kind].radius + 3
+    if (Math.abs(w.x - next.x) >= r || Math.abs(w.y - next.y) >= r) return false
+    const d = dist(w, next)
+    return d < r && d < dist(w, p)
+  })
+}
+// Approach a friendly gate squarely so adjacent masonry cannot trap a unit on a diagonal.
+function gateRoute(b: Battle, p: Piece, goal: Point) {
+  for (const gate of b.pieces) {
+    if (gate.kind !== 'gate' || gate.side !== p.side || gate.progress < 1 || dist(p, gate) > 465) continue
+    const wall = b.pieces.find((t) => t.kind === 'wall' && t.side === p.side && dist(t, gate) < 90)
+    if (!wall) continue
+    const len = dist(wall, gate)
+    if (!len) continue
+    const nx = (wall.y - gate.y) / len,
+      ny = (gate.x - wall.x) / len
+    const normal = (t: Point) => (t.x - gate.x) * nx + (t.y - gate.y) * ny
+    const along = (t: Point) => (t.x - gate.x) * ny - (t.y - gate.y) * nx
+    const a = normal(p),
+      z = normal(goal)
+    if (a * z >= 0 || Math.abs(z) < 15 || Math.abs(a) > 125) continue
+    const crossing = (along(goal) * a - along(p) * z) / (a - z)
+    if (Math.abs(crossing) > 320 || Math.abs(crossing) < 19) continue
+    if (
+      !b.pieces.some(
+        (w) =>
+          w.kind === 'wall' && w.side === p.side && Math.abs(normal(w)) < 20 && Math.abs(along(w) - crossing) < 44,
+      )
+    )
+      continue
+    const offset = Math.sign(a) * (Math.abs(along(p)) < 16 ? -34 : 68)
+    return { x: gate.x + nx * offset, y: gate.y + ny * offset }
+  }
+  return goal
+}
+export function walk(b: Battle, p: Piece, goal: Point, range: number) {
+  if (dist(p, goal) <= range) return true
+  const to = gateRoute(b, p, waypoint(p, goal, b.options.map))
+  const length = dist(p, to) || 1
+  let dx = (to.x - p.x) / length,
+    dy = (to.y - p.y) / length
+  const speed = Math.min(length, pace(b, p) * dt)
+  // Follow a tangent around the footprint of large buildings.
+  for (const q of b.pieces) {
+    if (q === goal || isTroop(q.kind) || q.kind === 'farm') continue
+    if (q.kind === 'gate' && p.side === q.side && q.progress === 1) continue
+    if (!barrier(q.kind) && dist(q, goal) < stats[q.kind].radius + 6) continue
+    const r = stats[q.kind].radius + 5,
+      x = q.x - p.x,
+      y = q.y - p.y
+    if (Math.abs(x) > r + speed || Math.abs(y) > r + speed || x * dx + y * dy <= 0) continue
+    if (Math.hypot(x - dx * speed, y - dy * speed) < r) {
+      if (
+        barrier(q.kind) &&
+        q.side !== p.side &&
+        p.kind !== 'trebuchet' &&
+        p.order?.type !== 'move' &&
+        stats[p.kind].power
+      ) {
+        if (!p.cooldown) strike(b, p, q)
+        return false
+      }
+      const sign = x * dy - y * dx < 0 ? -1 : 1
+      const len = Math.hypot(x, y) || 1
+      dx = (-sign * y) / len
+      dy = (sign * x) / len
+    }
+  }
+  const next = { x: p.x + dx * speed, y: p.y + dy * speed }
+  if (blocked(b, p, next)) return false
+  if (water(next, b.options.map)) {
+    p.x += Math.sign(p.x - river(p.y)) * speed
+  } else {
+    p.x = next.x
+    p.y = next.y
+  }
+  if (Math.abs(dx) > 0.1) p.facing = Math.sign(dx)
+  p.moving = true
+  return false
+}

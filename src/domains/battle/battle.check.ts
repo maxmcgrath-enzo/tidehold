@@ -1,0 +1,681 @@
+import { test } from 'node:test'
+import { strict as assert } from 'node:assert'
+import { campaign } from './missions'
+import {
+  population,
+  maxHp,
+  monumentTicks,
+  isMilitary,
+  damage,
+  houses,
+  shrineOwner,
+  stats,
+  type Battle,
+} from './catalog'
+import { createBattle, deposits, spawn, dist, home, water } from './world'
+import { command, price } from './orders'
+import { step } from './simulation'
+import { battleCommand } from './validate'
+
+const start = (map = 0) => createBattle({ map, difficulty: 'Duel' })
+const find = (b: Battle, kind: string, side = 0) => b.pieces.find((p) => p.side === side && p.kind === kind)!
+
+test('villagers supply both towns and consume deposits', () => {
+  const b = start()
+  const before = structuredClone(b.factions)
+  step(b, 240)
+  for (const side of [0, 1]) {
+    for (const key of ['food', 'wood', 'gold', 'stone'] as const)
+      assert.ok(b.factions[side].stock[key] > before[side].stock[key])
+  }
+  assert.ok(Object.values(b.taken).length >= 8)
+})
+
+test('training reserves population and supplies. Canceling returns them', () => {
+  const b = start()
+  const id = find(b, 'hall').id
+  const train = { type: 'train', kind: 'worker', id } as const
+  assert.ok(command(b, 1, train))
+  assert.equal(b.factions[1].stock.food, 330)
+  for (let i = 0; i < 5; i++) assert.equal(command(b, 0, train), undefined)
+  assert.equal(population(b, 0).queued, 5)
+  assert.match(command(b, 0, train)!, /cottage/)
+  assert.equal(command(b, 0, { type: 'cancel', id, index: 1 }), undefined)
+  assert.equal(b.factions[0].stock.food, 330 - 4 * 45)
+  step(b, 60)
+  assert.equal(population(b, 0).used, 10)
+  assert.equal(population(b, 0).queued, 3)
+})
+
+test('construction needs clear land and a builder. Housing only counts after completion', () => {
+  const b = start()
+  const w = b.pieces.find((p) => p.kind === 'worker' && !p.side && !p.order)!
+  const build = { type: 'build', kind: 'house', ids: [w.id], to: { x: 975, y: 2180 } } as const
+  assert.ok(command(b, 0, { ...build, ids: [w.id], to: home(0) }))
+  assert.ok(command(b, 0, { ...build, ids: [find(b, 'sword').id] }))
+  assert.equal(b.factions[0].stock.wood, 320)
+  assert.equal(command(b, 0, { ...build, ids: [w.id] }), undefined)
+  assert.equal(population(b, 0).limit, 14)
+  step(b, 125)
+  assert.equal(population(b, 0).limit, 20)
+})
+
+test('research unlocks ranged training, prevents duplicate advances and stops at age four', () => {
+  const b = start()
+  const train = { type: 'train', kind: 'archer', id: spawn(b, 0, 'range', { x: 940, y: 2300 }).id } as const
+  const advance = { type: 'train', kind: 'advance', id: find(b, 'hall').id } as const
+  assert.match(command(b, 0, train)!, /Guild/)
+  for (let i = 1; i <= 3; i++) {
+    assert.equal(command(b, 0, advance), undefined)
+    assert.ok(command(b, 0, advance))
+    step(b, 1500)
+    assert.equal(b.factions[0].age, i)
+    if (i === 1) assert.equal(command(b, 0, train), undefined)
+  }
+  assert.ok(find(b, 'archer'))
+  assert.ok(command(b, 0, advance))
+})
+
+test('formations cross on bridges on all maps and obey seat ownership', () => {
+  for (const map of [0, 1, 2]) {
+    const b = start(map)
+    const knight = find(b, 'knight'),
+      enemy = find(b, 'knight', 1)
+    const to = { x: 2250, y: 1640 }
+    const move = { type: 'order', ids: [knight.id, enemy.id], order: { type: 'move', to } } as const
+    command(b, 0, { ...move, ids: [...move.ids] })
+    assert.equal(enemy.order, undefined)
+    for (let i = 0; i < 200; i++) {
+      step(b)
+      assert.ok(!water(knight, map))
+    }
+    assert.ok(dist(knight, to) < 20, 'Map ' + map)
+  }
+})
+
+test('pikemen counter knights and an assault can end a match', () => {
+  const b = start()
+  const pike = find(b, 'pike'),
+    enemy = find(b, 'knight', 1)
+  enemy.x = pike.x + 39
+  enemy.y = pike.y
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall' || p === enemy || p === pike)
+  step(b)
+  assert.equal(enemy.hp, stats.knight.hp - stats.pike.power * 3)
+  const hall = find(b, 'hall', 1)
+  Object.assign(hall, { hp: 1, x: pike.x - 90, y: pike.y + 70 })
+  assert.equal(command(b, 0, { type: 'order', ids: [pike.id], order: { type: 'target', id: hall.id } }), undefined)
+  step(b, 24)
+  assert.equal(b.winner, 0)
+  const end = b.tick
+  step(b, 10)
+  assert.equal(b.tick, end)
+})
+
+test('solo enemy builds and attacks on standard while peaceful stays home', () => {
+  for (const difficulty of ['Standard', 'Peaceful'] as const) {
+    const b = createBattle({ difficulty, map: 0 })
+    step(b, 1580)
+    assert.ok(b.factions[1].age >= 1)
+    assert.ok(find(b, 'stable', 1))
+    assert.equal(!!b.raid, difficulty === 'Standard')
+    assert.equal(
+      b.pieces.some((p) => p.side === 1 && p.x < 1700),
+      difficulty === 'Standard',
+    )
+  }
+})
+
+test('rejects invalid kinds and out-of-bounds orders', () => {
+  for (const input of [
+    { type: 'train', id: 1, kind: 'castle' },
+    { type: 'build', ids: [12], kind: 'tower', to: { x: 9, y: -80 } },
+  ])
+    assert.equal(battleCommand.safeParse(input).success, false)
+})
+
+test('line formation and holding ground apply equally to a group', () => {
+  const b = start()
+  const army = b.pieces.filter((p) => p.side === 0 && ['sword', 'pike', 'knight'].includes(p.kind))
+  const ids = army.map((p) => p.id)
+  const to = { x: 1250, y: 2000 }
+  command(b, 0, { type: 'order', ids, formation: 'Line', order: { type: 'move', to } })
+  step(b, 60)
+  for (const p of army) assert.ok(Math.abs(p.y - to.y) < 15)
+  command(b, 0, { type: 'hold', ids })
+  const enemy = find(b, 'knight', 1)
+  Object.assign(enemy, { x: 1390, y: 2000 })
+  command(b, 1, { type: 'hold', ids: [enemy.id] })
+  step(b, 20)
+  assert.ok(army.every((p) => p.x < 1320 && p.holding))
+})
+
+test('each starting settlement is symmetric, and only the chosen house guard is trainable', () => {
+  for (const [start, count] of [
+    ['Frontier', 4],
+    ['Town', 9],
+    ['Stronghold', 17],
+  ] as const) {
+    for (let house = 0; house < 3; house++) {
+      const b = createBattle({ start, house, map: 1, difficulty: 'Duel' })
+      for (const side of [0, 1] as const) {
+        assert.equal(population(b, side).used, count)
+        if (start !== 'Stronghold') continue
+        const id = find(b, 'keep', side).id
+        const h = b.factions[side].house
+        assert.ok(command(b, side, { type: 'train', id, kind: houses[(h + 1) % 3].elite }))
+        assert.equal(command(b, side, { type: 'train', id, kind: houses[h].elite }), undefined)
+        step(b, 140)
+        assert.ok(find(b, houses[h].elite, side))
+      }
+    }
+  }
+})
+
+test('trade settles in lots of 100, moves shared prices and rejects overdrafts', () => {
+  const b = start()
+  const buy = { type: 'trade', buy: true, key: 'wood' } as const
+  assert.ok(command(b, 0, buy))
+  spawn(b, 0, 'market', { x: 1100, y: 2300 })
+  const f = b.factions[0]
+  assert.equal(command(b, 0, buy), undefined)
+  assert.equal(f.stock.wood, 420)
+  assert.equal(f.stock.gold, 35)
+  assert.equal(price(b, 1, 'wood', true), 130)
+  assert.ok(command(b, 0, buy))
+  assert.equal(f.stock.gold, 35)
+  assert.equal(command(b, 0, { ...buy, buy: false }), undefined)
+  assert.equal(f.stock.gold, 115)
+  assert.equal(price(b, 1, 'wood', true), 125)
+  f.research.push('coinage')
+  assert.equal(price(b, 0, 'wood', true), 115)
+  assert.equal(price(b, 0, 'wood', false), 85)
+})
+
+test('the bell shelters workers, heals them, arms the hall and preserves job orders', () => {
+  const b = start()
+  const hall = find(b, 'hall')
+  const w = find(b, 'worker')
+  const job = w.order
+  w.hp = 23
+  const before = damage(b, hall)
+  command(b, 0, { type: 'bell' })
+  step(b, 135)
+  assert.equal(b.pieces.filter((p) => p.sheltered).length, 6)
+  assert.equal(damage(b, hall), before + 12)
+  assert.equal(w.hp, stats.worker.hp)
+  command(b, 0, { type: 'bell' })
+  assert.equal(w.sheltered, false)
+  assert.deepEqual(w.order, job)
+  assert.equal(damage(b, hall), before)
+})
+
+test('a Town Hall resource rally gives new villagers a job, with nearby warehouse drop-off', () => {
+  const b = start()
+  const hall = find(b, 'hall')
+  const ore = deposits(b).find((d) => d.key === 'gold')!
+  command(b, 0, { type: 'order', ids: [hall.id], order: { type: 'target', id: ore.id } })
+  command(b, 0, { type: 'train', kind: 'worker', id: hall.id })
+  step(b, 60)
+  const worker = b.pieces.at(-1)!
+  assert.deepEqual(worker.order, { type: 'target', id: ore.id })
+  const stock = b.factions[0].stock.gold
+  const { x, y } = ore
+  Object.assign(worker, { x, y, cargo: { key: 'gold', amount: 12 }, returning: true })
+  spawn(b, 0, 'depot', { x: x + 59, y })
+  step(b)
+  assert.equal(b.factions[0].stock.gold, stock + 12)
+})
+
+test('workers build queued adjoining wall sections, then return to idle', () => {
+  const b = start()
+  b.factions[0].age = 1
+  const ids = [find(b, 'worker').id]
+  for (const x of [965, 1040]) {
+    assert.equal(command(b, 0, { type: 'build', ids, kind: 'wall', append: true, to: { x, y: 2260 } }), undefined)
+  }
+  const [left, right] = b.pieces.filter((p) => p.kind === 'wall')
+  assert.equal(dist(left, right), 69)
+  step(b, 220)
+  assert.equal(left.progress, 1)
+  assert.equal(right.progress, 1)
+  assert.equal(find(b, 'worker').order, undefined)
+})
+
+test('healers restore allied health and siege engines hit groups without friendly fire', () => {
+  const b = start()
+  const at = { x: 830, y: 655 }
+  const medic = spawn(b, 0, 'medic', at)
+  const wounded = spawn(b, 0, 'worker', { x: 865, y: 655 })
+  wounded.hp = 20
+  step(b)
+  assert.equal(wounded.hp, 32)
+  assert.ok(medic.cooldown)
+  const enemy = spawn(b, 1, 'sword', { x: 1115, y: 650 })
+  const flank = spawn(b, 1, 'sword', { x: 1115, y: 690 })
+  // Keep the guards from closing on the bystander while the stone is in flight.
+  command(b, 1, { type: 'hold', ids: [enemy.id, flank.id] })
+  const ally = spawn(b, 0, 'worker', { x: 1175, y: 675 })
+  spawn(b, 0, 'catapult', { x: 830, y: 725 })
+  step(b)
+  assert.equal(enemy.hp, 100)
+  assert.equal(b.shots?.length, 1)
+  step(b, 9)
+  assert.ok(enemy.hp < 100 && flank.hp < 100)
+  assert.equal(ally.hp, 48)
+})
+
+test('shrines require military presence to capture and stop paying when contested', () => {
+  const b = start()
+  const s = b.shrines![0]
+  const { x, y } = s
+  const w = spawn(b, 0, 'worker', { x, y })
+  step(b, 70)
+  assert.equal(s.control, 0)
+  const defender = spawn(b, 0, 'pike', { x: x + 72, y })
+  command(b, 0, { type: 'hold', ids: [defender.id] })
+  step(b, 60)
+  assert.equal(shrineOwner(s), 0)
+  const gold = b.factions[0].stock.gold
+  step(b, 10)
+  assert.ok(Math.abs(b.factions[0].stock.gold - gold - 2) < 0.001)
+  const enemy = spawn(b, 1, 'sword', { x: x - 73, y })
+  command(b, 1, { type: 'hold', ids: [enemy.id] })
+  step(b)
+  assert.equal(s.contested, true)
+  defender.x = w.x = x + 330
+  step(b, 120)
+  assert.equal(shrineOwner(s), 1)
+})
+
+test('patrol reverses course, fights intruders, resumes and obeys stop', () => {
+  const b = start()
+  const p = find(b, 'knight')
+  b.pieces = [p]
+  const at = { x: p.x, y: p.y }
+  const to = { x: p.x + 300, y: p.y }
+  const ids = [p.id]
+  command(b, 0, { type: 'order', ids, order: { type: 'patrol', to } })
+  step(b, 12)
+  const q = spawn(b, 1, 'worker', { x: p.x + 27, y: p.y })
+  q.hp = 1
+  step(b)
+  assert.ok(!b.pieces.includes(q))
+  step(b, 13)
+  assert.equal(p.order?.type, 'patrol')
+  if (p.order?.type === 'patrol') assert.deepEqual(p.order.to, at)
+  step(b, 14)
+  assert.ok(dist(at, p) < 80)
+  command(b, 0, { type: 'order', ids })
+  const x = p.x
+  step(b, 30)
+  assert.equal(p.x, x)
+})
+
+test('promotions improve the existing army and apply to future recruits', () => {
+  const b = createBattle({ map: 0, difficulty: 'Duel', start: 'Stronghold' })
+  const barracks = find(b, 'barracks')
+  b.pieces = b.pieces.filter((p) => p.kind !== 'medic')
+  const veteran = find(b, 'sword')
+  veteran.hp -= 20
+  assert.equal(command(b, 0, { type: 'train', kind: 'guards', id: barracks.id }), undefined)
+  assert.equal(command(b, 0, { type: 'train', kind: 'sword', id: barracks.id }), undefined)
+  step(b, 280)
+  const recruit = b.pieces.at(-1)!
+  assert.equal(recruit.kind, 'sword')
+  assert.equal(recruit.hp, 135)
+  assert.equal(maxHp(b, veteran), 135)
+  assert.equal(veteran.hp, 115)
+  assert.equal(damage(b, veteran), 20)
+  assert.ok(command(b, 0, { type: 'train', kind: 'guards', id: barracks.id }))
+})
+
+test('automatic scouting reveals unexplored ground and yields to direct orders', () => {
+  const b = createBattle({ map: 1, difficulty: 'Duel', start: 'Frontier' })
+  const p = find(b, 'scout')
+  const initial = b.factions[0].known!.slice()
+  const ids = [p.id]
+  const cmd = { type: 'special', action: 'explore', ids } as const
+  assert.ok(command(b, 1, cmd))
+  assert.equal(command(b, 0, cmd), undefined)
+  step(b, 100)
+  assert.notDeepEqual(b.factions[0].known, initial)
+  const restored: Battle = JSON.parse(JSON.stringify(b))
+  step(restored, 20)
+  step(b, 20)
+  assert.deepEqual(restored.factions[0].known, b.factions[0].known)
+  command(b, 0, { type: 'order', ids })
+  assert.ok(!p.scout)
+  assert.ok(!p.destination)
+})
+
+test('trebuchets must deploy before firing, ignore near targets and pack to move', () => {
+  const b = start()
+  b.pieces = []
+  const engine = spawn(b, 0, 'trebuchet', { x: 600, y: 550 })
+  const far = spawn(b, 1, 'house', { x: 1100, y: 550 })
+  const near = spawn(b, 1, 'house', { x: 600, y: 660 })
+  const ids = [engine.id]
+  step(b, 44)
+  assert.equal(far.hp, stats.house.hp)
+  command(b, 0, { type: 'special', action: 'deploy', ids })
+  step(b, 29)
+  assert.equal(far.hp, stats.house.hp)
+  step(b, 2)
+  assert.equal(far.hp, stats.house.hp)
+  step(b, 14)
+  assert.equal(far.hp, 105)
+  assert.equal(near.hp, stats.house.hp)
+  command(b, 0, { type: 'order', ids, order: { type: 'move', to: { x: 450, y: 550 } } })
+  step(b, 26)
+  assert.equal(engine.x, 600)
+  step(b, 40)
+  assert.equal(engine.deployed, false)
+  assert.ok(engine.x < 470)
+})
+
+test('a staffed farm improves output and Guild Halls expand worker production', () => {
+  const b = start()
+  const p = find(b, 'worker')
+  const farm = find(b, 'farm')
+  const f = b.factions[0]
+  b.pieces = [p, farm]
+  f.age = 2
+  const borough = spawn(b, 0, 'borough', { x: 430, y: 1300 })
+  assert.equal(population(b, 0).limit, 16)
+  assert.equal(command(b, 0, { type: 'train', id: borough.id, kind: 'worker' }), undefined)
+  const before = f.stock.food
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'target', id: farm.id } })
+  step(b, 150)
+  assert.ok(f.stock.food - before > 70)
+  assert.equal(population(b, 0).used, 2)
+})
+
+test('Sunspire victory requires a complete surviving landmark and cannot be stacked', () => {
+  const b = createBattle({ map: 2, difficulty: 'Duel', start: 'Imperial' })
+  const p = spawn(b, 1, 'monument', { x: 2400, y: 550 })
+  const build = {
+    type: 'build',
+    kind: 'monument',
+    ids: [find(b, 'worker', 1).id],
+    to: { x: 2560, y: 500 },
+  } as const
+  assert.match(command(b, 1, { ...build, ids: [...build.ids] })!, /Sunspire/)
+  step(b, monumentTicks - 1)
+  assert.equal(b.winner, undefined)
+  const lost = structuredClone(b)
+  find(lost, 'monument', 1).hp = 0
+  step(lost, 2)
+  assert.equal(lost.winner, undefined)
+  step(b)
+  assert.equal(p.triumph, monumentTicks)
+  assert.equal(b.winner, 1)
+  assert.equal(b.victory, 'monument')
+})
+
+test('campaign merchants fund the first chapter through repeated trips', () => {
+  const b = campaign(0)
+  const ids = b.pieces.filter((p) => !p.side && p.kind === 'worker').map((p) => p.id)
+  const id = find(b, 'market').id
+  assert.equal(command(b, 0, { type: 'build', kind: 'market', ids, to: { x: 780, y: 1290 } }), undefined)
+  step(b, 150)
+  for (let i = 0; i < 3; i++) {
+    assert.equal(command(b, 0, { type: 'train', kind: 'cart', id }), undefined)
+    step(b, 150)
+  }
+  step(b, 550)
+  assert.equal(b.winner, 0)
+  assert.equal(b.victory, 'mission')
+  assert.ok(b.mission!.progress >= 240)
+})
+
+test('a divided army can win the second chapter by holding both shrines', () => {
+  const b = campaign(1)
+  const army = b.pieces.filter((p) => !p.side && isMilitary(p.kind)).map((p) => p.id)
+  b.shrines!.forEach(({ x, y }, i) => {
+    command(b, 0, {
+      type: 'order',
+      ids: i ? army.slice(2) : army.slice(0, 2),
+      order: { type: 'march', to: { x, y } },
+    })
+  })
+  step(b, 700)
+  assert.equal(b.winner, 0)
+  assert.equal(b.mission!.progress, 300)
+})
+
+test('the finale is winnable by reinforcing the eastern approach to the Sunspire', () => {
+  const b = campaign(2)
+  const ours = () => b.pieces.filter((p) => p.side === 0)
+  const ids = ours()
+    .filter((p) => p.kind === 'worker')
+    .map((p) => p.id)
+  command(b, 0, { type: 'build', kind: 'monument', ids, to: { x: 780, y: 1290 } })
+  for (const [building, kind] of [
+    ['academy', 'cannons'],
+    ['forge', 'steel'],
+    ['range', 'fletching'],
+    ['barracks', 'pike'],
+    ['keep', 'breaker'],
+    ['stable', 'knight'],
+    ['workshop', 'trebuchet'],
+  ] as const) {
+    for (let i = 0; i < 3; i++) command(b, 0, { type: 'train', id: find(b, building).id, kind })
+  }
+  command(b, 0, { type: 'special', action: 'deploy', ids: [find(b, 'trebuchet').id] })
+  for (const tick of [360, 600, 830, 1060, 1240]) {
+    step(b, tick - b.tick)
+    const army = ours().filter((p) => isMilitary(p.kind) && p.kind !== 'trebuchet')
+    command(b, 0, {
+      type: 'order',
+      ids: army.map((p) => p.id),
+      order: { type: 'march', to: { x: 1240, y: 1390 } },
+    })
+  }
+  step(b, 350)
+  assert.equal(b.winner, 0)
+  assert.equal(b.victory, 'monument')
+  assert.equal(b.mission!.progress, monumentTicks)
+})
+
+test('a dragged wall charges once, queues adjoining sections, and rejects an obstructed line in full', () => {
+  const b = start()
+  const w = find(b, 'worker')
+  b.pieces = [w]
+  const f = b.factions[0]
+  f.age = 1
+  Object.assign(w, { x: 850, y: 1070 })
+  const to = { x: 850, y: 1120 }
+  const build = { type: 'build', ids: [w.id], kind: 'wall', to, end: { x: 1057, y: 1120 } } as const
+  const c = battleCommand.parse(build)
+  const block = spawn(b, 0, 'beacon', build.end)
+  assert.match(command(b, 0, c)!, /obstructed/)
+  assert.equal(f.stock.stone, 160)
+  assert.equal(b.pieces.length, 2)
+  block.y = 950
+  f.stock.stone = 70
+  assert.match(command(b, 0, c)!, /10 more stone/)
+  assert.equal(b.pieces.length, 2)
+  f.stock.stone = 80
+  assert.equal(command(b, 0, c), undefined)
+  assert.equal(f.stock.stone, 0)
+  assert.equal(w.next?.length, 3)
+  step(b, 320)
+  const line = b.pieces.filter((p) => p.kind === 'wall')
+  assert.equal(line.length, 4)
+  assert.ok(line.every((p) => p.progress === 1))
+})
+
+test('construction refunds only unused materials and releases the crew', () => {
+  const b = start()
+  const crew = b.pieces.filter((p) => p.kind === 'worker' && !p.side).slice(0, 2)
+  const to = { x: 965, y: 2260 }
+  for (const w of crew) Object.assign(w, to)
+  const f = b.factions[0]
+  assert.equal(command(b, 0, { type: 'build', ids: crew.map((w) => w.id), kind: 'house', to }), undefined)
+  const site = b.pieces.at(-1)!
+  step(b, 14)
+  assert.ok(Math.abs(site.progress - 0.4) < 0.001)
+  const cancel = battleCommand.parse({ type: 'abandon', id: site.id })
+  assert.ok(command(b, 1, cancel))
+  assert.equal(command(b, 0, cancel), undefined)
+  assert.equal(Math.round(f.stock.wood), 300)
+  assert.ok(!b.pieces.includes(site) && crew.every((p) => !p.order))
+  assert.ok(command(b, 0, cancel))
+})
+
+test('saws speed up shared felling, workers bank partial loads and return to the tree', () => {
+  const b = start()
+  b.pieces = []
+  const f = b.factions[0]
+  f.research.push('saws')
+  const tree = deposits(b).find((d) => d.key === 'wood')!
+  const w = spawn(b, 0, 'worker', tree)
+  spawn(b, 0, 'depot', { x: w.x + 60, y: w.y })
+  const order = { type: 'target' as const, id: tree.id }
+  command(b, 0, { type: 'order', ids: [w.id], order })
+  step(b, 9)
+  assert.equal(Boolean(w.cargo), false)
+  step(b, 8)
+  const n = Number(w.cargo?.amount)
+  assert.ok(n > 3 && n < 8)
+  assert.equal(f.stock.wood, 320)
+  assert.equal(command(b, 0, battleCommand.parse({ type: 'deliver', ids: [w.id] })), undefined)
+  step(b)
+  assert.ok(Math.abs(f.stock.wood - 320 - n) < 0.001)
+  assert.deepEqual(w.order, order)
+  step(b, 5)
+  assert.ok(Number(w.cargo?.amount) > 0)
+})
+
+test('a completed storehouse sends its builders to work on a nearby deposit', () => {
+  const b = start()
+  b.pieces = []
+  const d = deposits(b).find((d) => d.key === 'stone')!
+  const q = spawn(b, 0, 'depot', { x: d.x - 95, y: d.y }, 0.98)
+  const w = spawn(b, 0, 'worker', { x: q.x + 62, y: d.y })
+  command(b, 0, { type: 'order', ids: [w.id], order: { type: 'target', id: q.id } })
+  step(b, 100)
+  assert.equal(q.progress, 1)
+  assert.ok(w.order?.type === 'target' && w.order.id < 0)
+  assert.ok(b.factions[0].stock.stone > 160)
+})
+
+test('an exhausted farm can wait, replant once, or renew automatically', () => {
+  const b = start()
+  const q = find(b, 'farm'),
+    f = b.factions[0]
+  b.pieces = [q]
+  q.crop = 0.1
+  const id = q.id
+  command(b, 0, battleCommand.parse({ type: 'autoSeed', id }))
+  step(b, 30)
+  assert.equal(q.crop, 0)
+  assert.equal(f.stock.wood, 320)
+  const seed = battleCommand.parse({ type: 'reseed', id })
+  assert.ok(command(b, 1, seed))
+  assert.equal(command(b, 0, seed), undefined)
+  assert.ok(command(b, 0, seed))
+  step(b, 60)
+  assert.equal(q.crop, 420)
+  assert.equal(f.stock.wood, 285)
+  q.crop = 0.1
+  command(b, 0, { type: 'autoSeed', id })
+  step(b, 2)
+  assert.ok(q.sowing)
+  assert.equal(f.stock.wood, 250)
+})
+
+test('ground bombardment can be dodged and persists through a save until stopped', () => {
+  const b = start()
+  b.pieces = []
+  const p = spawn(b, 0, 'catapult', { x: 600, y: 520 }),
+    to = { x: 940, y: 520 }
+  const rider = spawn(b, 1, 'knight', to)
+  const ids = [p.id]
+  assert.equal(
+    command(b, 0, battleCommand.parse({ type: 'order', ids, order: { type: 'bombard', to } })),
+    undefined,
+  )
+  command(b, 1, { type: 'order', ids: [rider.id], order: { type: 'move', to: { x: 1270, y: 520 } } })
+  step(b, 5)
+  const copy: Battle = JSON.parse(JSON.stringify(b))
+  step(b, 10)
+  step(copy, 10)
+  assert.equal(rider.hp, stats.knight.hp)
+  assert.ok(b.traces?.some((e) => e.type === 'impact'))
+  assert.deepEqual(copy.traces, b.traces)
+  const target = spawn(b, 1, 'house', to)
+  step(b, 32)
+  assert.ok(target.hp < stats.house.hp)
+  command(b, 0, { type: 'order', ids })
+  assert.equal(p.order, undefined)
+})
+
+test('ballistics anticipates a moving rider, while an unaided archer misses', () => {
+  for (const tech of [false, true]) {
+    const b = start()
+    b.pieces = []
+    if (tech) b.factions[0].research.push('ballistics')
+    const rider = spawn(b, 1, 'knight', { x: 845, y: 565 })
+    const shooter = spawn(b, 0, 'archer', { x: 600, y: 550 })
+    command(b, 1, { type: 'order', ids: [rider.id], order: { type: 'move', to: { x: 845, y: 200 } } })
+    step(b)
+    assert.ok(shooter.fired)
+    assert.equal(rider.hp, stats.knight.hp)
+    step(b, 5)
+    assert.equal(rider.hp < stats.knight.hp, tech)
+  }
+})
+
+test('a braced pike hits mounted units harder and standing orders clear when moving', () => {
+  const b = start()
+  const p = find(b, 'pike'),
+    r = find(b, 'knight', 1)
+  const before = damage(b, p, r)
+  command(b, 0, { type: 'hold', ids: [p.id] })
+  assert.ok(damage(b, p, r) > before)
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: home(0) } })
+  assert.equal(damage(b, p, r), before)
+})
+
+test('a gate cut into a wall routes allies through while enemy units remain outside', () => {
+  const b = start()
+  b.pieces = []
+  for (let i = -4; i < 5; i++) spawn(b, 0, 'wall', { x: 900, y: 940 + i * 69 })
+  const gate = b.pieces[4]
+  gate.hp = 330
+  const convert = battleCommand.parse({ type: 'gatehouse', id: gate.id })
+  assert.ok(command(b, 1, convert))
+  assert.equal(command(b, 0, convert), undefined)
+  assert.equal(gate.hp, 470)
+  assert.equal(b.factions[0].stock.stone, 115)
+  assert.equal(b.factions[0].stock.wood, 280)
+  assert.ok(command(b, 0, convert))
+  const p = spawn(b, 0, 'worker', { x: 710, y: 1080 })
+  const foe = spawn(b, 1, 'worker', { x: 1080, y: 940 })
+  const to = { x: 1110, y: 1080 }
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to } })
+  command(b, 1, { type: 'order', ids: [foe.id], order: { type: 'move', to: { x: 720, y: 940 } } })
+  step(b, 95)
+  assert.ok(dist(p, to) < 16)
+  assert.ok(foe.x > 900)
+})
+
+test('towers can focus a chosen enemy and resume local defense when it leaves range', () => {
+  const b = start()
+  b.pieces = []
+  const tower = spawn(b, 0, 'tower', { x: 400, y: 300 })
+  const near = spawn(b, 1, 'worker', { x: 490, y: 300 })
+  const far = spawn(b, 1, 'worker', { x: 650, y: 300 })
+  const order = { type: 'order' as const, ids: [tower.id], order: { type: 'target' as const, id: far.id } }
+  assert.equal(command(b, 0, order), undefined)
+  step(b, 6)
+  assert.ok(far.hp < stats.worker.hp)
+  assert.equal(near.hp, stats.worker.hp)
+  far.x = 800
+  assert.ok(command(b, 0, order))
+  step(b, 15)
+  assert.equal(tower.order, undefined)
+  assert.ok(near.hp < stats.worker.hp)
+})

@@ -1,0 +1,154 @@
+import { useState } from 'react'
+import { advances, resources, stats, troops, buildings } from '../catalog'
+export function Guide() {
+  const [tab, set] = useState(0)
+  return (
+    <>
+      <h2>How to play</h2>
+      <div className="tabs">
+        {['Orders', 'Economy', 'Army', 'Ages'].map((s, i) => (
+          <button key={s} aria-pressed={tab === i} onClick={() => set(i)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <div className="notes">
+        {!tab && (
+          <>
+            <p>
+              <b>Destroy the rival Town Hall.</b> Your enemy starts across the river at the ring on the minimap.
+              Protect your own hall to survive. You can also win by building a Sunspire from the Civic tab in the
+              Imperial Age and defending it for two minutes. A gold ring on the minimap reveals a completed
+              Sunspire.
+            </p>
+            <p>
+              <b>Capture river shrines.</b> Send soldiers to a gold diamond on the minimap. Stay inside the ring
+              for six seconds to earn two gold per second. You keep the shrine after marching away. Enemies in the
+              circle can interrupt income or take it back.
+            </p>
+            <p>
+              <b>Select</b> with a click or drag around troops. Double-click a unit to select its kind nearby. Hold
+              Shift to add units. Double-click a production building to select others of its kind. Shift-click a
+              troop to queue up to five, spread across your selection.
+            </p>
+            <p>
+              <b>Right-click</b> to move, gather, build, repair, attack or set a building’s rally point. On touch,
+              select a unit and tap a destination or target.
+            </p>
+            <p>
+              <b>Hold Shift</b> when placing several buildings, or Shift + right-click to queue orders. Finish with
+              Esc. Right-click a resource with your Town Hall selected to send new villagers straight to work.
+            </p>
+            <p>
+              <b>Ring the town bell (B)</b> to call villagers inside. They heal and boost the hall’s attack while
+              sheltering. Ring again to resume work.
+            </p>
+            <p>
+              <b>Move the camera</b> with WASD, arrow keys, a middle-button drag or the minimap. Scroll to zoom. On
+              touch, drag the field to pan.
+            </p>
+            <p>
+              <b>Scouting and siege</b> · Press E with a Pathfinder, Knight or Tide Rider to explore. Press T with
+              a trebuchet to deploy or pack it. Attack a distant visible building and the crew will move into range
+              and set up.
+            </p>
+            <p>
+              <b>Formations</b> · Select several soldiers, cycle through Block, Line or Spread, then give a move
+              order. Hold keeps them in place while they attack enemies in range. Patrol sends them back and forth
+              from their starting position to a destination, fighting along the way.
+            </p>
+            <p>
+              <b>Hotkeys</b> · H for home, I for an idle villager, F for your army, M to attack-move, P to patrol,
+              Space to jump to the latest attack, Q to train the first unit in a selected building, Esc to cancel
+              or open the menu. Ctrl + 1–9 saves a group. Press its number to recall it.
+            </p>
+          </>
+        )}
+        {tab === 1 && (
+          <>
+            <p>
+              Villagers harvest wild game, sheep, berries, trees, gold and stone. Build windmills and storehouses
+              nearby for shorter trips. A market exchanges lots of 100 goods for gold. Each trade shifts prices for
+              both sides. Choose a building and click a clear patch to start work. Additional villagers can help.
+            </p>
+            <p>
+              <b>Construction</b> · Drag out up to 20 walls at once. Select a finished section and choose Add gate
+              to open a passage for your army. Click a construction site to see the crew, add an idle builder or
+              reclaim unused supplies. Right-click a damaged structure with villagers to repair it for one stone
+              per 24 HP on masonry, one wood otherwise.
+            </p>
+            <p>
+              <b>Hauling</b> · Villagers share the work of felling trees and hunting. Select one to see its route.
+              Press R to deliver a partial load and return to work. A mill or storehouse sends its builders to a
+              nearby resource. Hover the resource counters for recent income.
+            </p>
+            <p>
+              <b>Trade routes</b> · Finish two markets, then train a caravan. It runs automatically from its
+              birthplace to the farthest friendly market. A longer trip earns more gold. Use Trade to start a new
+              route from the nearest market.
+            </p>
+            <p>
+              <b>Farming</b> · Send one villager to each farm to increase production. Builders tend their new farm
+              unless another order is queued. A field yields 420 food. Auto replanting spends 35 wood when it runs
+              out and takes six seconds. Click Auto on to switch to manual planting.
+            </p>
+            {buildings.map((k) => (
+              <p key={k}>
+                <b>{stats[k].name}</b> · {stats[k].description}
+              </p>
+            ))}
+          </>
+        )}
+        {tab === 2 && (
+          <>
+            <p>
+              <b>Bombard</b> · Press G with a catapult or trebuchet and click the ground. Shots keep falling until
+              you issue another order. The inner ring shows a trebuchet’s blind spot. Spread out and keep moving to
+              dodge incoming stones.
+            </p>
+            <p>
+              <b>Focus fire</b> · Right-click an enemy in range with a tower, citadel or hall selected. Ballistics
+              at the Academy lets defenders and missile troops lead moving targets. A sudden change of direction
+              can still evade the shot.
+            </p>
+            <p>
+              <b>Hold</b> · Station pikemen ahead of archers. Braced pikes hit mounted enemies 50% harder. Hover an
+              enemy with a soldier selected to preview damage.
+            </p>
+          </>
+        )}
+        {tab === 2 &&
+          troops.map((k) => (
+            <p key={k}>
+              <b>{stats[k].name}</b> · {stats[k].hp} HP · {stats[k].power} attack
+              <br />
+              {stats[k].description}
+            </p>
+          ))}
+        {tab === 3 && (
+          <>
+            <p>
+              Frontier and Town begin in the <b>Founding Age</b>. Stronghold starts in the Crown Age. Imperial
+              starts in the final age with several upgrades already researched. Select your Town Hall to advance.
+            </p>
+            {advances.map((a) => (
+              <p key={a.name}>
+                <b>{a.name}</b> · {a.seconds}s<br />
+                {resources
+                  .filter((k) => a.cost[k])
+                  .map((k) => a.cost[k] + ' ' + k)
+                  .join(' · ')}
+                <br />
+                {a.description}
+              </p>
+            ))}
+            <p>
+              Research Iron Tools at your Town Hall. Improve weapons and armor at the Blacksmith. Open the Tech
+              Tree for all upgrades.
+            </p>
+          </>
+        )}
+      </div>
+    </>
+  )
+}

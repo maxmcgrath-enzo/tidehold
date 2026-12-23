@@ -1,0 +1,82 @@
+import type { Battle, Options, Command, Side } from '../catalog'
+
+export type Seat = { code: string; token: string }
+export type Session = { battle: Battle; side: Side; seat?: Seat; sequence?: number }
+export const saved = 'tidehold-campaign-v1',
+  online = 'tidehold-room-v1'
+export const chapterKey = (n: number) => 'tidehold-chapter-' + n
+export function saveBattle(b: Battle) {
+  const key = b.mission ? chapterKey(b.mission.chapter) : saved
+  if (b.winner === undefined) localStorage.setItem(key, JSON.stringify(b))
+  else {
+    localStorage.removeItem(key)
+    if (b.mission && b.winner === 0) {
+      const best = key + '-best'
+      if (!localStorage.getItem(best) || Number(localStorage.getItem(best)) > b.tick)
+        localStorage.setItem(best, String(b.tick))
+    }
+  }
+}
+type Reply = Session & { code: string; waiting?: boolean; warnings?: string[]; error?: string }
+export class RoomError extends Error {}
+export async function exchange(
+  action: 'create' | 'join' | 'sync' | 'leave',
+  seat: Seat,
+  extras: { start?: Options['start']; house?: number; map?: number; orders?: Command[]; sequence?: number } = {},
+): Promise<Reply> {
+  const r = await fetch('/api/rooms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action,
+      token: seat.token,
+      code: seat.code || undefined,
+      ...extras,
+    }),
+    signal: AbortSignal.timeout(9000),
+    keepalive: action === 'leave',
+  })
+  if (!r.ok) throw Error('Connection interrupted')
+  const data: Reply = await r.json()
+  if (data.error) throw new RoomError(data.error)
+  return data
+}
+export class AudioBus {
+  music = 38
+  effects = 63
+  muted = false
+  track?: HTMLAudioElement
+  toggleMute() {
+    this.muted = !this.muted
+  }
+  toggleMusic() {
+    if (this.track && !this.track.paused && this.music) this.music = 0
+    else {
+      this.music = this.music || 38
+      this.muted = false
+    }
+  }
+  volume(k: 'music' | 'effects', value: number) {
+    this.muted = false
+    this[k] = value
+  }
+  update() {
+    if (!this.track) {
+      this.track = new Audio('/sound/theme.mp3')
+      this.track.loop = true
+    }
+    this.track.volume = this.music / 100
+    if (this.muted || !this.music) this.track.pause()
+    else if (this.track.paused) void this.track.play().catch(() => {})
+    localStorage.setItem(
+      'tidehold-audio',
+      JSON.stringify({ music: this.music, effects: this.effects, muted: this.muted }),
+    )
+  }
+  play(name: 'build' | 'clash' | 'click') {
+    if (!this.effects || this.muted) return
+    const s = new Audio('/sound/' + name + '.mp3')
+    s.volume = (this.effects / 100) * (name === 'click' ? 0.65 : 0.46)
+    void s.play().catch(() => {})
+  }
+}

@@ -1,0 +1,63 @@
+# Tidehold
+
+A medieval real-time strategy game for one or two players. Choose a house, grow your town, cross the river and destroy the rival Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
+
+## What's new in 4.0
+
+- **Construction** · Drag out up to 20 sections under Defense → Wall. The whole line must fit and be affordable. Select a site to see its crew and completion estimate, send an idle builder or cancel for the unused materials. Choose Add gate on a completed wall to open an allied passage for 40 wood and 45 stone. Repairing 24 HP uses one stone on masonry or one wood on other buildings.
+- **Gathering** · Workers share the time needed to fell a tree or hunt an animal. A finished storehouse or mill sends its crew to the nearest compatible resource within 340 units unless you queued other work. Select a worker to see the route. Use **R** to bank a partial load and resume work. Hover a stock total to see recent income in five-second intervals. Crosscut saws at the storehouse improve woodcutting.
+- **Farming** · Each field yields 420 food per planting. A farmer more than doubles the rate. Automatic replanting is on by default, costs 35 wood and takes six seconds. Select a farm to turn it off or replant a fallow field by hand.
+- **Combat** · Select a catapult or trebuchet, press **G** and click to bombard an area. A projectile already in flight can still land after the crew moves or dies. Spread your units and dodge incoming shots. Ballistics at the Academy helps regular missile units anticipate movement. Select a tower, citadel or hall and right-click an enemy in range to focus fire. Hold braces pikes for an extra 50% against mounted units.
+
+## The Salt Road
+
+Select **Campaign** for three solo scenarios. The Empty Granary challenges you to earn 240 gold with caravans. Oaths at the Ford requires control of two river shrines for 30 uninterrupted seconds. In The Last Light, defend your Sunspire against escalating waves. Each chapter has its own saved game and local best time. Finishing a chapter returns you to the chapter selection. You can play them in any order.
+
+## Field commands
+
+- Use **E** to let selected Pathfinders, Knights and Tide Riders explore. A direct movement order takes control again. Your explored area is saved.
+- A trebuchet needs three seconds to pack or deploy. Use **T** to change modes. An attack order on a visible distant building handles movement and deployment automatically. Keep close-range defenders around it.
+- Double-click a production building to select other nearby buildings of the same kind. Shift-click a unit to order up to five across the selected queues. Click a production icon near the top of the battlefield to center on its building.
+- Select a villager and choose **Civic** for Lookouts, Guild Halls, Academies and the Sunspire. Guild Halls train villagers and accept all resources. Your original Town Hall remains the seat of power.
+- Right-click a farm with a villager to boost its harvest. Finish two markets and train a caravan to run between them. A longer route pays more per round trip. Use the Trade command to assign a new route.
+
+## Skirmishes and duels
+
+- **Frontier** opens with three villagers and a Pathfinder. **Town** starts with a working settlement. **Stronghold** starts in the Crown Age with a citadel, market, villagers and an army. **Imperial** adds veteran units, a siege workshop, an academy, a trebuchet and funds to raise the Sunspire.
+- Each house trains a different guard at its citadel. Westmere has Crown Wardens, Ironcliff has Axe Hurlers and Stormbay has Tide Riders. The Tech Tree shows training costs, research, bonuses and the building that provides each one.
+- Build windmills near food and storehouses near wood, stone or gold. Select the hall and right-click a resource to rally new workers to it. Press B to call everyone home during a raid and again to send them back to work.
+- Hold Shift while placing buildings to queue them. Walls snap together. An allied gate lets friendly units pass. Right-click with Shift to queue movement orders. Press P for patrol or M for attack-move, then choose a destination. Space centers the view on the latest attack.
+- Station troops on a river shrine for six seconds to earn two gold per second. A contested shrine pays nothing. The two gold diamonds on the minimap mark their locations. Existing saves and rooms from the first release keep their original map without shrines.
+- Select a market to exchange 100 food, wood or stone for gold. Trades change prices for both players. Minting reduces the spread.
+
+## Run locally
+
+Use Node 22.13 or newer from this directory. For the first local run, install dependencies, generate the worker configuration, and initialize the local database.
+
+```sh
+npm ci
+npm run build
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_volatile_guardsmen.sql
+npm run dev -- --port 5186
+```
+
+Open [Tidehold](http://127.0.0.1:5186/) in a browser. On later runs only the dev command is needed. Local and hosted databases are separate. The hosted game uses a single Cloudflare D1 binding named DB. Sites applies the tracked migration at deployment.
+
+## Saves and multiplayer
+
+- A solo skirmish autosaves on this device every five game seconds. A new skirmish replaces the previous save. The game menu pauses solo games.
+- For a duel choose Multiplayer, pick a house and map, then Create room. Share the invite link or code with one player who can access the site. They can choose their own house. The host chooses the map and starting settlement. The match starts when they join.
+- Refresh the same tab to reconnect. A seat is tied to the tab. Closing a tab doesn't forfeit a match. The game continues while either player is connected, and the menu does not pause online games. Inactive rooms expire after 24 hours.
+- The server advances the match in 100 ms steps, validates orders per seat, and serializes writes with a revision check. Clients predict between snapshots. Fog of war is visual. The full state is sent to both players, so use this for friendly games.
+- A mouse and keyboard work best for controlling large groups. On touchscreens use taps to select and give orders, drag to pan, and use the army shortcut for groups.
+
+## Checks
+
+```sh
+npm test
+npm run typecheck
+# With the development server running
+node scripts/check-duel.mjs
+```
+
+The battle rules and canvas UI live in src/domains/battle. The rooms context owns seat claims, order sequencing and D1 persistence. The API route translates HTTP requests and returns the room result. Artwork and generation prompts are listed in [ART.md](ART.md). The score and effects were generated with Sound. Font licenses are included in public/fonts.

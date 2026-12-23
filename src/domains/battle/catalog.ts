@@ -1,0 +1,755 @@
+export type Side = 0 | 1
+export type Point = { x: number; y: number }
+export const resources = ['food', 'wood', 'gold', 'stone'] as const
+export type Material = (typeof resources)[number]
+export type Cost = Partial<Record<Material, number>>
+export const ages = ['Founding', 'Guild', 'Crown', 'Imperial']
+export const maps = ['Kingsford', 'Amber Vale', 'Pinewatch'] as const
+export const starts = ['Frontier', 'Town', 'Stronghold', 'Imperial'] as const
+export const houses = [
+  { name: 'Westmere', elite: 'warden' as const, bonus: 'Farms yield 35% more food. Villagers gather 15% faster.' },
+  { name: 'Ironcliff', elite: 'breaker' as const, bonus: 'Infantry deal 25% more damage. Towers deal 20% more.' },
+  { name: 'Stormbay', elite: 'rider' as const, bonus: 'Knights ride 20% faster. Archers fire 20% more often.' },
+]
+export type Options = {
+  map: number
+  start?: (typeof starts)[number]
+  house?: number
+  rival?: number
+  difficulty: 'Peaceful' | 'Standard' | 'Veteran' | 'Duel'
+}
+export const buildings = [
+  'hall',
+  'house',
+  'barracks',
+  'farm',
+  'tower',
+  'stable',
+  'mill',
+  'depot',
+  'market',
+  'forge',
+  'range',
+  'workshop',
+  'keep',
+  'abbey',
+  'wall',
+  'gate',
+  'borough',
+  'academy',
+  'beacon',
+  'monument',
+] as const
+export const troops = [
+  'worker',
+  'sword',
+  'archer',
+  'knight',
+  'pike',
+  'catapult',
+  'medic',
+  'ram',
+  'bowman',
+  'warden',
+  'breaker',
+  'rider',
+  'scout',
+  'skirmisher',
+  'cart',
+  'gunner',
+  'trebuchet',
+] as const
+export type Building = (typeof buildings)[number]
+export type Troop = (typeof troops)[number]
+export type Kind = Building | Troop
+export type Research = 'advance' | keyof typeof tech
+export type Product = Troop | Research
+
+export type Entry = { name: string; cost: Cost; age: number; seconds: number; description: string }
+type Stats = Entry & {
+  hp: number
+  radius: number
+  speed: number
+  power: number
+  range: number
+  reload: number
+  size: number
+  products: Product[]
+}
+function item(name: string, cost: Cost, seconds: number, age: number, description: string): Entry {
+  return { name, cost, seconds, age, description }
+}
+function building(
+  base: Entry,
+  hp: number,
+  radius: number,
+  size: number,
+  products: Product[] = [],
+  power = 0,
+  range = 0,
+): Stats {
+  return { ...base, hp, radius, size, products, power, range, speed: 0, reload: 1.5 }
+}
+function unit(base: Entry, hp: number, power: number, speed: number, range = 19, reload = 1.2, size = 50): Stats {
+  return { ...base, hp, power, speed, range, reload, size, radius: size > 60 ? 19 : 13, products: [] }
+}
+export const stats: Record<Kind, Stats> = {
+  hall: building(
+    item('Town Hall', {}, 0, 0, 'Drop-off for all resources. Protect it at all costs.'),
+    1650,
+    90,
+    227,
+    ['worker', 'advance', 'tools'],
+    10,
+    255,
+  ),
+  house: building(item('Cottage', { wood: 50 }, 7, 0, 'Provides 6 population space.'), 320, 49, 125),
+  barracks: building(item('Barracks', { wood: 135 }, 12, 0, 'Trains swordsmen and pikemen.'), 720, 68, 175, [
+    'sword',
+    'pike',
+    'guards',
+    'halberds',
+  ]),
+  farm: building(
+    item(
+      'Farm',
+      { wood: 65 },
+      8,
+      0,
+      'Yields 420 food per crop. Assign one farmer to more than double output. Replant for 35 wood.',
+    ),
+    250,
+    54,
+    144,
+  ),
+  tower: building(
+    item('Watchtower', { wood: 55, stone: 100 }, 14, 1, 'Fires on nearby enemies. Reveals a wide area.'),
+    750,
+    42,
+    150,
+    [],
+    23,
+    315,
+  ),
+  stable: building(
+    item('Stables', { wood: 150, gold: 35 }, 14, 1, 'Trains knights and improves mounted speed.'),
+    750,
+    69,
+    180,
+    ['knight', 'scout', 'stirrups', 'lancers'],
+  ),
+  mill: building(item('Windmill', { wood: 85 }, 10, 0, 'Accepts food from hunters and foragers.'), 430, 54, 161, [
+    'rotation',
+  ]),
+  depot: building(
+    item('Storehouse', { wood: 85 }, 10, 0, 'Drop off wood, gold and stone closer to the source.'),
+    450,
+    54,
+    137,
+    ['carts', 'mining', 'saws'],
+  ),
+  market: building(
+    item('Market', { wood: 120 }, 14, 1, 'Buy or sell goods for gold at changing prices.'),
+    510,
+    65,
+    168,
+    ['cart', 'coinage'],
+  ),
+  forge: building(
+    item('Blacksmith', { wood: 125 }, 13, 1, 'Research weapons and armor for the whole army.'),
+    560,
+    57,
+    158,
+    ['steel', 'armor', 'plate'],
+  ),
+  range: building(item('Archery Yard', { wood: 120 }, 12, 1, 'Trains archers and crossbowmen.'), 600, 65, 170, [
+    'archer',
+    'bowman',
+    'skirmisher',
+    'fletching',
+    'marksmen',
+  ]),
+  workshop: building(
+    item('Siege Works', { wood: 170, gold: 45 }, 17, 2, 'Assemble rams and catapults.'),
+    650,
+    68,
+    186,
+    ['ram', 'catapult', 'trebuchet', 'engines'],
+  ),
+  keep: building(
+    item('Citadel', { stone: 350, wood: 120 }, 30, 2, 'Bombards intruders and trains your house guard.'),
+    2100,
+    93,
+    242,
+    [],
+    37,
+    335,
+  ),
+  abbey: building(
+    item('Abbey', { wood: 140, stone: 60 }, 16, 2, 'Trains healers who tend nearby wounds.'),
+    680,
+    57,
+    174,
+    ['medic', 'herbs', 'vows'],
+  ),
+  wall: building(
+    item(
+      'Curtain Wall',
+      { stone: 20 },
+      4,
+      1,
+      'Drag to plan walls. Turn a finished section into a gate for 40 wood and 45 stone.',
+    ),
+    660,
+    36,
+    96,
+  ),
+  gate: building(
+    item('Gatehouse', { stone: 65, wood: 40 }, 9, 1, 'Lets allies through and blocks hostile troops.'),
+    940,
+    46,
+    123,
+  ),
+  borough: building(
+    item(
+      'Guild Hall',
+      { wood: 240, stone: 90 },
+      25,
+      2,
+      'Train villagers and drop off resources at an expansion. Adds 8 population.',
+    ),
+    1230,
+    74,
+    188,
+    ['worker'],
+    8,
+    228,
+  ),
+  academy: building(
+    item(
+      'Academy',
+      { wood: 185, gold: 50 },
+      19,
+      2,
+      'Trains gunners and researches late defenses and economic improvements.',
+    ),
+    710,
+    69,
+    172,
+    ['gunner', 'cannons', 'estates', 'survey', 'ballistics'],
+  ),
+  beacon: building(
+    item('Lookout', { wood: 35 }, 6, 0, 'Extend vision without weapons. Useful near roads and mines.'),
+    215,
+    25,
+    113,
+  ),
+  monument: building(
+    item(
+      'Sunspire',
+      { wood: 650, stone: 550, gold: 600 },
+      90,
+      3,
+      'Win by protecting this landmark for two minutes after completion. Your Town Hall must survive.',
+    ),
+    3150,
+    105,
+    255,
+  ),
+  scout: unit(
+    item(
+      'Pathfinder',
+      { food: 65 },
+      9,
+      1,
+      'Fast cavalry with exceptional sight. Can automatically explore dark territory.',
+    ),
+    72,
+    8,
+    184,
+    21,
+    1,
+    74,
+  ),
+  skirmisher: unit(
+    item('Javeliner', { wood: 30, food: 30 }, 8, 1, 'Resists arrows and deals triple damage to bow units.'),
+    65,
+    8,
+    102,
+    213,
+    1.45,
+    54,
+  ),
+  cart: unit(
+    item(
+      'Caravan',
+      { wood: 75, gold: 45 },
+      12,
+      1,
+      'Carries gold between two of your markets. Longer journeys earn more.',
+    ),
+    95,
+    0,
+    104,
+    0,
+    1,
+    83,
+  ),
+  gunner: unit(
+    item(
+      'Arquebusier',
+      { food: 75, gold: 55 },
+      14,
+      3,
+      'Slow volleys pierce armor and deal double damage to foot soldiers.',
+    ),
+    83,
+    31,
+    84,
+    263,
+    2.1,
+    62,
+  ),
+  trebuchet: unit(
+    item(
+      'Trebuchet',
+      { wood: 190, gold: 145 },
+      24,
+      3,
+      'Deploy to bombard buildings at extreme range. Cannot hit close enemies. Packs to travel.',
+    ),
+    170,
+    43,
+    54,
+    555,
+    3.7,
+    113,
+  ),
+  worker: unit(
+    item('Villager', { food: 45 }, 6, 0, 'Gathers, builds and repairs. Right-click a target to work.'),
+    48,
+    4,
+    99,
+    15,
+    1.4,
+    46,
+  ),
+  sword: unit(
+    item('Swordsman', { food: 55, gold: 15 }, 8, 0, 'Armored infantry. Strong against pikemen.'),
+    100,
+    14,
+    92,
+  ),
+  archer: unit(
+    item('Archer', { wood: 40, gold: 30 }, 9, 1, 'Ranged. Deals extra damage to infantry.'),
+    55,
+    10,
+    95,
+    235,
+    1.45,
+  ),
+  knight: unit(
+    item('Knight', { food: 85, gold: 60 }, 13, 1, 'Fast cavalry. Hunts archers and siege engines.'),
+    175,
+    20,
+    150,
+    27,
+    1.15,
+    77,
+  ),
+  pike: unit(
+    item(
+      'Pikeman',
+      { food: 40, wood: 20 },
+      7,
+      0,
+      'Triple damage against cavalry. Hold ground to brace for a further 50% against riders.',
+    ),
+    78,
+    11,
+    98,
+    42,
+    1.3,
+    54,
+  ),
+  catapult: unit(
+    item(
+      'Catapult',
+      { wood: 120, gold: 90 },
+      18,
+      2,
+      'Bombard an area with G. Siege stones strike everything hostile within 87 of impact.',
+    ),
+    95,
+    29,
+    57,
+    375,
+    3.1,
+    83,
+  ),
+  medic: unit(
+    item('Healer', { gold: 85 }, 12, 2, 'Restores 12 health per second to nearby allies.'),
+    54,
+    0,
+    90,
+    175,
+    1,
+    55,
+  ),
+  ram: unit(
+    item('Battering Ram', { wood: 105, gold: 45 }, 15, 2, 'Resists arrows. Smashes gates and fortifications.'),
+    245,
+    16,
+    58,
+    26,
+    1.75,
+    97,
+  ),
+  bowman: unit(
+    item('Crossbowman', { wood: 50, gold: 50 }, 12, 2, 'Long-range bolts punch through chain mail.'),
+    72,
+    17,
+    85,
+    265,
+    1.6,
+    58,
+  ),
+  warden: unit(
+    item('Crown Warden', { food: 80, gold: 45 }, 13, 2, 'Westmere heavy infantry. Cleaves nearby enemies.'),
+    185,
+    24,
+    102,
+    24,
+    1.3,
+    64,
+  ),
+  breaker: unit(
+    item('Axe Hurler', { food: 65, gold: 55 }, 12, 2, 'Ironcliff skirmishers. Axes shred infantry and buildings.'),
+    108,
+    16,
+    105,
+    170,
+    1.15,
+    62,
+  ),
+  rider: unit(
+    item('Tide Rider', { wood: 65, gold: 65 }, 14, 2, 'Stormbay mounted archer. Fires rapidly on the frontier.'),
+    104,
+    13,
+    158,
+    220,
+    1.15,
+    80,
+  ),
+}
+export const tech = {
+  saws: item(
+    'Crosscut saws',
+    { food: 100, gold: 55 },
+    14,
+    1,
+    'Fell trees twice as fast and collect wood 35% faster.',
+  ),
+  ballistics: item(
+    'Ballistics',
+    { wood: 190, gold: 145 },
+    23,
+    2,
+    'Missile troops and defenses lead moving targets. Siege engines still aim at the ground.',
+  ),
+  guards: item(
+    'Shield guard',
+    { food: 155, gold: 100 },
+    20,
+    2,
+    'Promote swordsmen to Oathguards. +6 attack and +35 health.',
+  ),
+  halberds: item(
+    'Halberds',
+    { food: 135, wood: 120 },
+    18,
+    2,
+    'Promote pikemen to Halberdiers. +4 attack and +30 health.',
+  ),
+  marksmen: item(
+    'Longbows',
+    { wood: 160, gold: 110 },
+    18,
+    2,
+    'Promote archers to Longbowmen. +4 attack, +15 health and +50 range.',
+  ),
+  lancers: item(
+    'Heavy lances',
+    { food: 260, gold: 190 },
+    26,
+    3,
+    'Promote knights to Royal Lancers. +9 attack and +65 health.',
+  ),
+  vows: item(
+    'Holy orders',
+    { food: 120, gold: 100 },
+    16,
+    3,
+    'Promote healers to Priors. +40 health and +65 healing range.',
+  ),
+  cannons: item(
+    'Gunports',
+    { wood: 220, stone: 165 },
+    25,
+    3,
+    'Upgrade watchtowers to Cannon Towers. +18 attack and +55 range.',
+  ),
+  estates: item(
+    'Town charter',
+    { food: 180, wood: 100 },
+    17,
+    2,
+    'Expand cottages into manors with room for 3 more residents each.',
+  ),
+  survey: item(
+    'Surveying',
+    { food: 120, gold: 80 },
+    16,
+    2,
+    'Train all villagers as surveyors. +15 health and 35% faster construction.',
+  ),
+  rotation: item('Crop rotation', { wood: 90, food: 115 }, 14, 1, 'Farms produce 50% more food.'),
+  carts: item(
+    'Handcarts',
+    { food: 85, wood: 65 },
+    13,
+    0,
+    'Villagers carry 30 goods per trip and walk 20% faster.',
+  ),
+  mining: item('Deep shafts', { food: 100, wood: 85 }, 15, 1, 'Mine gold and stone 40% faster.'),
+  coinage: item('Minting', { wood: 125, gold: 95 }, 17, 2, 'Reduces the spread on every trade by 20 gold.'),
+  stirrups: item('Stirrups', { food: 95, gold: 60 }, 14, 1, 'Mounted troops move 20% faster.'),
+  fletching: item('Fletching', { wood: 110, gold: 75 }, 16, 1, 'Bow units gain 40 range.'),
+  herbs: item('Herbal lore', { food: 150, gold: 90 }, 18, 2, 'Healers restore twice as much health.'),
+  engines: item(
+    'Counterweights',
+    { wood: 200, gold: 145 },
+    25,
+    3,
+    'Catapults gain 75 range. Rams strike twice as hard.',
+  ),
+  plate: item(
+    'Plate harness',
+    { food: 240, gold: 175 },
+    23,
+    3,
+    'Infantry and cavalry take 5 less damage per hit.',
+  ),
+  steel: item('Tempered steel', { food: 100, gold: 80 }, 15, 1, 'Adds 4 attack to all military units.'),
+  armor: item('Chain mail', { gold: 110, stone: 50 }, 17, 2, 'Reduces damage to troops by 3 per hit.'),
+  tools: item('Iron tools', { wood: 75, gold: 65 }, 12, 0, 'Villagers gather 50% faster.'),
+}
+export const advances = [
+  item('Guild Age', { food: 220, gold: 60 }, 20, 0, 'Unlocks trade, cavalry, archers, fortifications and steel.'),
+  item(
+    'Crown Age',
+    { food: 440, gold: 180, stone: 75 },
+    28,
+    1,
+    'Unlocks citadels, house guards, healers and siege.',
+  ),
+  item('Imperial Age', { food: 700, gold: 320, stone: 150 }, 36, 2, 'All forces and defenses gain 30% attack.'),
+]
+export function isTroop(k: string): k is Troop {
+  return troops.some((t) => t === k)
+}
+export function product(k: Product, age: number): Entry {
+  if (isTroop(k)) return stats[k]
+  return k === 'advance' ? advances[age] : tech[k]
+}
+export const promotions = {
+  sword: { tech: 'guards', name: 'Oathguard', hp: 35, power: 6, range: 0, index: 0 },
+  pike: { tech: 'halberds', name: 'Halberdier', hp: 30, power: 4, range: 0, index: 1 },
+  archer: { tech: 'marksmen', name: 'Longbowman', hp: 15, power: 4, range: 50, index: 2 },
+  knight: { tech: 'lancers', name: 'Royal Lancer', hp: 65, power: 9, range: 0, index: 3 },
+  medic: { tech: 'vows', name: 'Prior', hp: 40, power: 0, range: 65, index: 4 },
+  worker: { tech: 'survey', name: 'Surveyor', hp: 15, power: 0, range: 0, index: 5 },
+  tower: { tech: 'cannons', name: 'Cannon Tower', hp: 0, power: 18, range: 55, index: 4 },
+  house: { tech: 'estates', name: 'Manor', hp: 0, power: 0, range: 0, index: 5 },
+} as const
+export function promotion(f: Faction, k: Kind) {
+  const bonus = promotions[k as keyof typeof promotions]
+  return bonus && f.research.includes(bonus.tech) ? bonus : undefined
+}
+export function maxHp(b: Battle, p: Piece) {
+  return stats[p.kind].hp + (promotion(b.factions[p.side], p.kind)?.hp ?? 0)
+}
+export function pieceName(b: Battle, p: Piece) {
+  return promotion(b.factions[p.side], p.kind)?.name ?? stats[p.kind].name
+}
+export const monumentTicks = 1200
+export const isMilitary = (k: Kind) => isTroop(k) && k !== 'worker' && k !== 'cart'
+export const canExplore = (k: Kind) => k === 'scout' || k === 'knight' || k === 'rider'
+export const formations = ['Block', 'Line', 'Spread'] as const
+export type Order =
+  { type: 'move' | 'march' | 'patrol' | 'bombard'; to: Point; origin?: Point } | { type: 'target'; id: number }
+export type Piece = Point & {
+  id: number
+  side: Side
+  kind: Kind
+  hp: number
+  progress: number
+  queue: Product[]
+  training: number
+  order?: Order
+  next?: Order[]
+  sheltered?: boolean
+  scout?: boolean
+  destination?: Point
+  caravan?: { home: number; away: number; loaded: boolean }
+  deployed?: boolean
+  setup?: number
+  triumph?: number
+  healed?: number
+  rallyNode?: number
+  holding?: boolean
+  rally?: Point
+  cargo?: { key: Material; amount: number }
+  returning?: boolean
+  delivery?: number
+  crop?: number
+  sowing?: number
+  autoSeed?: boolean
+  fired?: number
+  velocity?: Point
+  cooldown: number
+  hit?: number
+  aim?: Point
+  facing?: number
+  moving?: boolean
+  working?: boolean
+}
+export type Faction = {
+  house: number
+  age: number
+  stock: Record<Material, number>
+  research: Research[]
+  alarm?: boolean
+  kills: number
+  gathered: number
+  known?: number[]
+  income?: { window: number; amounts: Cost }[]
+}
+export type Shrine = Point & { control: number; contested?: boolean }
+export const captureTicks = 60
+export const shrineOwner = (s: Shrine) =>
+  s.control === captureTicks ? 0 : s.control === -captureTicks ? 1 : undefined
+export type Shot = {
+  from: Point
+  to: Point
+  side: Side
+  kind: Kind
+  start: number
+  end: number
+  power: number
+  target?: number
+}
+export type Trace = Point & { tick: number } & (
+    | { type: 'ruin' | 'fallen' | 'impact'; size: number }
+    | { type: 'income'; side: Side; key: Material; amount: number }
+  )
+export type Battle = {
+  shots?: Shot[]
+  traces?: Trace[]
+  worked?: Record<number, number>
+  mission?: { chapter: number; progress: number }
+  shrines?: Shrine[]
+  options: Options
+  tick: number
+  nextId: number
+  factions: [Faction, Faction]
+  pieces: Piece[]
+  taken: Record<number, number>
+  winner?: Side
+  victory?: 'monument' | 'surrender' | 'conquest' | 'mission'
+  raid: number
+  prices?: Cost
+}
+export const goods = ['food', 'wood', 'stone'] as const
+export type Good = (typeof goods)[number]
+export type Command =
+  | { type: 'trade'; key: Good; buy: boolean }
+  | { type: 'abandon' | 'reseed' | 'autoSeed' | 'gatehouse'; id: number }
+  | { type: 'deliver'; ids: number[] }
+  | { type: 'bell' }
+  | { type: 'special'; ids: number[]; action: 'explore' | 'deploy' | 'tradeRoute' }
+  | { type: 'train'; id: number; kind: Product }
+  | { type: 'cancel'; id: number; index: number }
+  | { type: 'build'; ids: number[]; kind: Building; to: Point; end?: Point; append?: boolean }
+  | { type: 'hold'; ids: number[] }
+  | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
+  | { type: 'resign' }
+export const stepMs = 100
+export function population(b: Battle, side: Side) {
+  let used = 0,
+    limit = 8,
+    queued = 0
+  for (const p of b.pieces)
+    if (p.side === side) {
+      if (isTroop(p.kind)) used++
+      if (p.kind === 'house' && p.progress === 1) limit += b.factions[side].research.includes('estates') ? 9 : 6
+      if (p.kind === 'borough' && p.progress === 1) limit += 8
+      queued += p.queue.filter(isTroop).length
+    }
+  return { used, limit: Math.min(limit, 80), queued }
+}
+export const isBow = (k: Kind) => ['archer', 'bowman', 'rider'].includes(k)
+const mounted = (k: Kind) => canExplore(k)
+export function reach(b: Battle, p: Piece) {
+  const r = b.factions[p.side].research
+  return (
+    stats[p.kind].range +
+    (promotion(b.factions[p.side], p.kind)?.range ?? 0) +
+    (isBow(p.kind) && r.includes('fletching') ? 40 : p.kind === 'catapult' && r.includes('engines') ? 75 : 0)
+  )
+}
+export function speed(b: Battle, p: Piece) {
+  const { house, research } = b.factions[p.side]
+  let n = stats[p.kind].speed
+  if ((mounted(p.kind) && research.includes('stirrups')) || (p.kind === 'worker' && research.includes('carts')))
+    n *= 1.2
+  if (house === 2 && p.kind === 'knight') n *= 1.2
+  return n
+}
+export function damage(b: Battle, p: Pick<Piece, 'side' | 'kind' | 'holding'>, t?: Piece, power?: number) {
+  const f = b.factions[p.side]
+  let n = stats[p.kind].power + (promotion(f, p.kind)?.power ?? 0)
+  if (!n) return 0
+  if (p.kind === 'hall') n += 2 * b.pieces.filter((q) => q.side === p.side && q.sheltered).length
+  if (p.kind === 'ram' && f.research.includes('engines')) n *= 2
+  if (f.research.includes('steel') && isTroop(p.kind) && p.kind !== 'worker') n += 4
+  if (f.house === 1) {
+    if (p.kind === 'pike' || p.kind === 'sword') n *= 1.25
+    if (p.kind === 'tower') n *= 1.2
+  }
+  if (f.age === 3) n *= 1.3
+  n = power ?? n
+  if (t) {
+    if (p.kind === 'trebuchet' && !isTroop(t.kind)) n *= 5
+    if (p.kind === 'gunner' && ['sword', 'pike', 'warden', 'breaker', 'skirmisher'].includes(t.kind)) n *= 2
+    if (p.kind === 'skirmisher' && isBow(t.kind)) n *= 3
+    if (t.kind === 'skirmisher' && isBow(p.kind)) n *= 0.4
+    if (p.kind === 'pike' && mounted(t.kind)) n *= p.holding ? 4.5 : 3
+    if (p.kind === 'sword' && t.kind === 'pike') n *= 1.8
+    if ((isBow(p.kind) || p.kind === 'breaker') && ['pike', 'sword', 'warden'].includes(t.kind)) n *= 1.5
+    if (p.kind === 'knight' && ['archer', 'bowman', 'medic', 'catapult', 'ram'].includes(t.kind)) n *= 1.7
+    if (p.kind === 'catapult' && !isTroop(t.kind)) n *= 4
+    if (p.kind === 'ram' && !isTroop(t.kind)) n *= 9
+    if (p.kind === 'breaker' && !isTroop(t.kind)) n *= 2
+    if (t.kind === 'ram' && (isBow(p.kind) || !isTroop(p.kind))) n *= 0.15
+    const r = b.factions[t.side].research
+    if (r.includes('armor') && isTroop(t.kind) && p.kind !== 'bowman' && p.kind !== 'gunner') n -= 3
+    if (
+      p.kind !== 'gunner' &&
+      r.includes('plate') &&
+      ['warden', 'pike', 'sword', 'knight', 'rider', 'breaker'].includes(t.kind)
+    )
+      n -= 5
+  }
+  return Math.max(1, Math.round(n))
+}

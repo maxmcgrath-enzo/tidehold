@@ -1,0 +1,69 @@
+import { monumentTicks, product, stats } from '../catalog'
+import { construction } from '../economy'
+import type { Control } from './control'
+import { MissionNote } from './Campaign'
+import { icon, Portrait } from './Commands'
+
+export function Activity({ c }: { c: Control }) {
+  const { b, side } = c
+  const busy = c.mine.filter((p) => p.queue.length || p.progress < 1)
+  const age = b.factions[side].age
+  return (
+    <>
+      <div className="activity">
+        {busy.slice(0, 7).map((p) => {
+          const k = p.queue[0]
+          const s = k ? product(k, age) : stats[p.kind]
+          const fraction = k ? p.training / s.seconds : p.progress
+          const site = k ? undefined : construction(b, p)
+          const name =
+            s.name +
+            ' · ' +
+            (site && !site.seconds
+              ? site.assigned
+                ? 'En route'
+                : site.queued
+                  ? 'Queued'
+                  : 'Paused'
+              : (site?.seconds ?? Math.ceil((1 - fraction) * s.seconds)) + 's')
+          return (
+            <button
+              title={name}
+              key={p.id}
+              aria-label={name}
+              onClick={() => {
+                c.choose([p])
+                c.field?.pan(p.x, p.y)
+              }}
+            >
+              {k ? icon(k, b.factions[side]) : <Portrait kind={p.kind} />}
+              {p.queue.length > 1 && <b>{p.queue.length}</b>}
+              <span style={{ width: fraction * 100 + '%' }} />
+            </button>
+          )
+        })}
+      </div>
+      <div className="countdown">
+        {b.mission && <MissionNote b={b} onHint={(s) => c.notify(s)} />}
+        {b.pieces
+          .filter((p) => p.kind === 'monument' && p.progress === 1)
+          .map((p) => {
+            const t = Math.ceil((monumentTicks - (p.triumph ?? 0)) / 10)
+            return (
+              <button
+                key={p.id}
+                className={p.side === side ? 'defend' : 'besiege'}
+                onClick={() => c.field?.pan(p.x, p.y)}
+              >
+                <Portrait kind="monument" />
+                <span>{p.side === side ? 'Defend' : 'Destroy'} Sunspire</span>
+                <b>
+                  {Math.floor(t / 60)}:{String(t % 60).padStart(2, '0')}
+                </b>
+              </button>
+            )
+          })}
+      </div>
+    </>
+  )
+}

@@ -1,0 +1,943 @@
+.titleScene .menu {
+  margin-top: 4.3vh;
+  gap: clamp(8px, 1.45vh, 18px);
+}
+.titleScene .menuButton {
+  height: clamp(46px, 6.9vh, 78px);
+}
+.titleScene .seal {
+  width: min(16.5vw, 24.5vh);
+}
+.dialog.setup {
+  width: min(640px, 96vw);
+  padding: clamp(22px, 3vh, 35px) clamp(16px, 3vw, 38px);
+}
+.setup h3 {
+  margin: 16px 0 7px;
+  font-size: 13px;
+}
+.setup h2,
+.dialog.tree h2 {
+  margin-bottom: 14px;
+}
+.setup .hint {
+  margin-top: 7px;
+}
+.setup .hint b {
+  color: var(--gold);
+}
+.setup .tabs button {
+  padding: 7px 2px;
+}
+.setup .cta {
+  margin-top: 16px;
+}
+.setup form .cta,
+.setup .resume {
+  margin-top: 0;
+}
+.setup .resume {
+  min-height: 38px;
+  font-size: 14px;
+}
+.crest {
+  display: inline-block;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  background: url('/art/crests.webp') no-repeat center/300% 100%;
+  filter: drop-shadow(0 3px 4px #050a0c);
+}
+i.fortArt {
+  filter: url(#cutout) drop-shadow(1px 2px 2px #0006);
+}
+.shrine i {
+  margin: 0 4px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: #ecc367;
+  box-shadow: 0 0 8px #ffd56a66;
+}
+.summary {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 20px 0 4px;
+  font-size: 15px;
+}
+.summary td,
+.summary th {
+  padding: 7px 3px;
+  border-bottom: 1px solid #cbab7955;
+}
+.summary th {
+  color: var(--gold);
+}
+.summary td:first-child {
+  text-align: left;
+}
+.summary .crest {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.battle .home {
+  clip-path: none;
+  background: none;
+  border: 0;
+}
+.battle .home .crest {
+  width: 41px;
+  height: 41px;
+}
+.battle .stock b {
+  line-height: 1.1;
+}
+.stock small {
+  display: block;
+  color: #d3c7b6;
+  letter-spacing: 0.02em;
+  font-weight: 450;
+  font-size: 11px;
+}
+.battle .categories {
+  display: flex;
+  width: 100%;
+  gap: 4px;
+}
+.categories button {
+  flex: 1;
+  padding: 4px;
+  border: 1px solid #ab8b5544;
+  letter-spacing: 0.08em;
+  font-size: 12px;
+  text-transform: uppercase;
+  color: #d4c5ab;
+  background: #050d15ad;
+  font-weight: 600;
+}
+.categories button[aria-pressed='true'],
+.categories button:hover {
+  border-color: #c39c58;
+  background: #856d433f;
+  color: #ffd897;
+}
+.battle .actionList {
+  width: 100%;
+}
+.battle .commands:has(.exchange) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 8px;
+}
+.battle .commands:has(.exchange) .actionList {
+  width: auto;
+}
+.battle .top .age {
+  position: static;
+  transform: none;
+  margin: auto;
+}
+.battle .top .tools {
+  margin-left: 0;
+}
+.battle .top .stock {
+  white-space: nowrap;
+}
+.battle .top .home {
+  flex-shrink: 0;
+}
+@media (max-width: 780px) {
+  .battle .top .tools {
+    margin-left: auto;
+  }
+}
+@media (max-width: 480px) {
+  .battle .commands:has(.exchange) .actionList {
+    width: 100%;
+  }
+  .battle .commands:has(.exchange) .action {
+    height: 28px;
+    flex-direction: row;
+  }
+  .battle .commands:has(.exchange) .action > svg {
+    height: 24px;
+    width: 24px;
+    padding: 2px;
+  }
+}
+@media (max-width: 910px) {
+  .battle .commands:has(.exchange) {
+    flex-wrap: wrap;
+    max-width: 330px;
+  }
+}
+@media (max-width: 1090px) {
+  .battle .top .stock small {
+    display: none;
+  }
+}
+.battle .action {
+  flex: 1;
+  line-height: 1.05;
+}
+.battle .action > span:first-of-type {
+  white-space: nowrap;
+}
+.battle .action .tip {
+  line-height: 1.25;
+  z-index: 5;
+}
+.exchange,
+.exchange span,
+.exchange button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.exchange {
+  gap: 12px;
+}
+.exchange > div {
+  display: grid;
+  gap: 3px;
+}
+.exchange button {
+  font-size: 14px;
+  background: #101820;
+  border: 1px solid #ad8a56a6;
+  padding: 4px 10px;
+}
+.exchange svg {
+  color: #edbf69;
+}
+.exchange .sprite {
+  height: 28px;
+  width: 28px;
+}
+.exchange span {
+  justify-content: center;
+  text-transform: capitalize;
+}
+.preview {
+  width: 65px;
+  box-shadow:
+    0 0 0 1px #d1ae736b,
+    inset 0 0 5px black;
+}
+.maps button span {
+  text-align: left;
+  line-height: 1.15;
+}
+.maps small {
+  display: block;
+  color: #bbb4a3;
+  font-size: 13px;
+  font-weight: 430;
+}
+.dialog.tree {
+  width: min(1130px, 96vw);
+  padding: 24px;
+}
+.treeHouses {
+  max-width: 520px;
+  margin: auto;
+}
+.treeHouses button {
+  padding: 5px;
+}
+.treeHouses .crest {
+  width: 28px;
+  height: 28px;
+}
+.treeLayout {
+  display: grid;
+  grid-template-columns: 1fr 214px;
+  margin-top: 16px;
+  gap: 14px;
+  text-align: left;
+}
+.scrollTree {
+  min-width: 0;
+  max-height: 62vh;
+  overflow: auto;
+  border: 1px solid #a0875477;
+  scrollbar-color: #8e7547 #111a22;
+}
+.treeGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(158px, 1fr));
+  background: #060e1685;
+}
+.treeBranch {
+  border-left: 1px solid #a87a3f44;
+}
+.treeBranch .treeCell .producer {
+  background: #26333c;
+  font-weight: 600;
+  color: var(--pale);
+}
+.treeBranch .treeCell .technology {
+  margin-left: 14px;
+  background: #111c25;
+  font-size: 14px;
+}
+.treeBranch .treeCell .technology.known {
+  background: #235340;
+}
+.treeBranch .treeCell .technology:before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  width: 8px;
+  height: 74%;
+  top: -23%;
+  border: solid #947446;
+  border-width: 0 0 1px 1px;
+}
+.treeBranch .treeCell button[aria-pressed='true'],
+.treeBranch .treeCell button:hover {
+  border-color: #e6bb71;
+  background: #574425;
+}
+.treeBranch .treeCell .technology :is(.sprite, svg) {
+  width: 27px;
+  height: 27px;
+}
+.era {
+  text-align: center;
+  color: var(--gold);
+  padding: 12px 4px;
+  background: linear-gradient(#353c3d, #1d2730);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  box-shadow: 0 2px 5px #0007;
+  border-bottom: 1px solid #b28f55;
+}
+.era b {
+  font: 650 16px var(--title);
+}
+.era.current {
+  background: linear-gradient(#886834, #53361d);
+  color: var(--pale);
+}
+.era small {
+  display: block;
+  font-size: 12px;
+  color: #ddd0b5;
+}
+.treeCell {
+  padding: 5px 8px;
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  border-top: 1px solid #aa905032;
+  border-right: 1px solid #aa905032;
+}
+
+.treeCell button {
+  position: relative;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 5px 8px;
+  gap: 9px;
+  font-size: 15px;
+  background: #202c35;
+  border: 1px solid #a08a5b66;
+  line-height: 1.12;
+}
+.treeCell button:hover,
+.treeCell button[aria-pressed='true'] {
+  border-color: #e4ba71;
+  background: #574425;
+}
+.treeCell button.known {
+  background: #215442;
+}
+.treeCell .sprite,
+.treeCell svg {
+  width: 34px;
+  height: 34px;
+}
+.treeCell svg,
+.techDetail svg {
+  padding: 6px;
+  color: #e9c787;
+}
+.techDetail {
+  align-self: stretch;
+  text-align: center;
+  padding: 22px 10px;
+  background: radial-gradient(ellipse at top, #61482759, #0b131b);
+  border: 1px solid #af905956;
+  font-size: 16px;
+}
+.techDetail h3 {
+  letter-spacing: 0.02em;
+  font: 600 18px var(--title);
+  margin: 15px 0 6px;
+}
+.medallion .sprite,
+.medallion svg {
+  width: 132px;
+  height: 132px;
+}
+.techDetail p {
+  margin: 10px 0;
+  line-height: 1.37;
+}
+.techDetail b {
+  font-size: 15px;
+  color: #edca8f;
+  font-weight: 550;
+}
+@media (max-width: 1250px) {
+  .battle .tools {
+    margin: 0;
+  }
+  .battle .age span {
+    display: none;
+  }
+}
+@media (max-width: 1010px) {
+  .stock small,
+  .battle .age svg {
+    display: none;
+  }
+  .battle .home .crest {
+    width: 32px;
+    height: 32px;
+  }
+  .battle .action {
+    font-size: 12px;
+    min-width: 54px;
+  }
+  .treeLayout {
+    grid-template-columns: 1fr 180px;
+  }
+  .dialog.tree {
+    padding: 17px;
+  }
+  .treeCell button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 820px) {
+  .battle .action {
+    min-width: 46px;
+    font-size: 11px;
+  }
+  .battle .advice {
+    display: none;
+  }
+  .battle .console {
+    padding-bottom: 10px;
+  }
+  .treeLayout {
+    display: block;
+  }
+  .scrollTree {
+    max-height: 43vh;
+  }
+  .techDetail {
+    padding: 10px 14px;
+    min-height: 110px;
+    font-size: 14px;
+    text-align: left;
+  }
+  .techDetail h3 {
+    display: inline;
+    margin: 0 10px 0 0;
+  }
+  .techDetail p {
+    margin: 4px 0;
+  }
+  .medallion {
+    float: left;
+    margin: 0 10px 8px 0;
+  }
+  .medallion .sprite,
+  .medallion svg {
+    height: 72px;
+    width: 72px;
+  }
+}
+@media (max-width: 640px) {
+  .maps button,
+  .banners button {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .maps button span {
+    text-align: center;
+  }
+  .setup .tabs button,
+  .treeHouses button {
+    font-size: 14px;
+  }
+  .treeHouses button {
+    gap: 3px;
+  }
+  .treeHouses .crest {
+    display: none;
+  }
+  .setup .hint {
+    font-size: 14px;
+  }
+  .preview {
+    width: min(76px, 20vw);
+  }
+  .battle .action {
+    min-width: 0;
+    max-width: none;
+  }
+  .battle .mapFrame {
+    bottom: 175px;
+  }
+  .battle .action > span:first-of-type {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .exchange {
+    gap: 6px;
+    font-size: 14px;
+  }
+  .exchange button {
+    padding: 3px 7px;
+    font-size: 13px;
+  }
+  .battle .counts {
+    max-width: 95vw;
+  }
+  .battle .stock {
+    gap: 5px;
+  }
+}
+@media (orientation: portrait) {
+  .titleScene .seal {
+    width: min(40vw, 22vh);
+  }
+  .titleScene .hero {
+    top: 51%;
+  }
+}
+@media (max-height: 630px) {
+  .titleScene .menuButton {
+    height: 10.5vh;
+    min-height: 31px;
+  }
+  .titleScene .menu {
+    gap: 1.6vh;
+    margin-top: 3vh;
+  }
+  .titleScene .seal {
+    width: 20vh;
+  }
+  .titleScene .hero {
+    top: 48%;
+  }
+  .setup h3 {
+    margin: 10px 0 5px;
+  }
+  .battle .console {
+    padding-bottom: 8px;
+  }
+  .battle .advice {
+    display: none;
+  }
+  .scrollTree {
+    max-height: 49vh;
+  }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  .titleScene .seal {
+    display: none;
+  }
+  .battle .mapFrame {
+    bottom: 7px;
+  }
+}
+.activity,
+.countdown {
+  position: absolute;
+  display: flex;
+  gap: 5px;
+  left: 15px;
+  top: 126px;
+  pointer-events: none;
+}
+.activity button,
+.countdown button {
+  position: relative;
+  pointer-events: auto;
+  border: var(--edge);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--pale);
+}
+.activity button {
+  width: 44px;
+  height: 46px;
+  padding-bottom: 3px;
+}
+.activity button b {
+  position: absolute;
+  right: 1px;
+  bottom: 3px;
+  background: #0b151d;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.activity button span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: #ffcf74;
+}
+.countdown {
+  left: auto;
+  right: 72px;
+  top: 74px;
+  flex-direction: column;
+}
+.countdown button {
+  padding: 3px 12px 3px 7px;
+}
+.countdown .besiege {
+  background: linear-gradient(#83251b, #461516);
+}
+.countdown b {
+  color: #ffe196;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.battle .actionList {
+  flex-wrap: wrap;
+}
+.battle .actionList .action {
+  min-width: fit-content;
+}
+.battle .commands {
+  min-width: 0;
+}
+.battle .action {
+  padding-inline: 8px;
+}
+.battle .commands:not(:has(.exchange)) .action {
+  min-width: clamp(64px, 5.75vw, 90px);
+}
+.battle .commands:has(.exchange) {
+  max-width: 585px;
+}
+.battle .commands:has(.exchange) .queue {
+  max-width: 390px;
+}
+@media (max-width: 1000px) {
+  .activity {
+    left: 9px;
+    top: 102px;
+  }
+  .activity button {
+    width: 35px;
+    height: 37px;
+  }
+  .activity .sprite {
+    height: 29px;
+    width: 29px;
+  }
+  .countdown {
+    top: 103px;
+    right: 57px;
+  }
+  .battle .action {
+    padding-inline: 3px;
+  }
+  .battle .commands:not(:has(.exchange)) .action {
+    min-width: 50px;
+  }
+  .battle .categories button {
+    font-size: 10px;
+    letter-spacing: 0.02em;
+  }
+}
+@media (max-width: 780px) {
+  .countdown {
+    top: 96px;
+    right: 54px;
+  }
+  .countdown button {
+    font-size: 13px;
+    padding: 2px 8px;
+    gap: 6px;
+  }
+  .countdown .sprite {
+    width: 22px;
+    height: 22px;
+  }
+  .countdown b {
+    font-size: 15px;
+  }
+  .battle .activity {
+    max-width: 40px;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .activity button:nth-child(n + 5) {
+    display: none;
+  }
+  .battle .actionList {
+    flex-wrap: nowrap;
+  }
+  .battle .commands:not(:has(.exchange)) .action {
+    min-width: 0;
+  }
+  .battle .actionList .action > span:first-of-type {
+    white-space: normal;
+  }
+  .battle .action {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 640px) {
+  .setup .tabs button {
+    font-size: 13px;
+  }
+  .battle .actionList .action {
+    min-width: 0;
+  }
+  .battle .commands:has(.exchange) .actionList {
+    display: flex;
+    gap: 5px;
+  }
+  .battle .commands:has(.exchange) .action .sprite {
+    width: 24px;
+    height: 24px;
+  }
+  .battle .commands:has(.exchange) .queue {
+    max-width: 310px;
+  }
+  .battle .mapFrame {
+    bottom: 198px;
+  }
+  .battle .counts {
+    max-width: 70vw;
+  }
+}
+.titleScene .menu {
+  margin-top: 3.9vh;
+  gap: clamp(7px, 1.22vh, 17px);
+}
+.titleScene .menuButton {
+  height: clamp(42px, 6.65vh, 76px);
+}
+.chronicle.dialog {
+  width: min(735px, 95vw);
+  padding-block: clamp(24px, 4vh, 38px);
+}
+.chronicle.dialog h2 {
+  font-size: clamp(25px, 2.9vw, 39px);
+  margin: 4px auto 16px;
+}
+.kicker,
+.chapters small {
+  color: #dbc392;
+  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0.17em;
+  font-weight: 620;
+}
+.chapters,
+.launch {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.launch .cta {
+  margin-top: 15px;
+}
+.chapters button {
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  background: radial-gradient(ellipse at top, #44505766, #070d15);
+  border: 1px solid #9a794966;
+  box-shadow: inset 0 0 0 3px #111b22;
+  padding: 14px 6px;
+  line-height: 1.15;
+}
+.chapters button[aria-pressed='true'] {
+  border-color: #f6c66d;
+  background: radial-gradient(ellipse at top, #9f712772, #302219);
+  color: var(--pale);
+}
+.chapters .sprite {
+  width: min(113px, 15vh);
+  height: min(113px, 15vh);
+  margin-bottom: 4px;
+  filter: drop-shadow(0 5px 6px #0008);
+}
+.chapters b {
+  font: 600 16px var(--title);
+}
+.chapters small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.briefing {
+  margin: 16px auto 6px;
+  line-height: 1.36;
+  max-width: 555px;
+}
+.briefing span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  color: #e4cfab;
+  margin-bottom: 6px;
+  font-size: 16px;
+}
+.briefing .crest {
+  width: 29px;
+  height: 29px;
+}
+.briefing b {
+  display: block;
+  color: #f5cf84;
+  margin-top: 14px;
+  font-size: 18px;
+}
+.briefing .hint {
+  margin-top: 4px;
+}
+.missionNote {
+  padding: 8px !important;
+  gap: 10px;
+  line-height: 1.3;
+  text-align: left;
+}
+.missionNote span {
+  font-weight: 550;
+  color: #ecc57c;
+  font-size: 13px;
+}
+.missionNote b {
+  display: block;
+  font-size: 15px;
+  color: #f6efdd;
+}
+.missionNote progress {
+  width: 100%;
+  height: 6px;
+  display: block;
+  accent-color: #ffdc98;
+  margin-top: 5px;
+}
+.battle:has(.missionNote) .message {
+  top: 155px;
+  max-width: min(470px, 95vw);
+}
+@media (max-height: 620px) {
+  .titleScene .menu {
+    margin-top: 2.7vh;
+    gap: 1.25vh;
+  }
+  .titleScene .menuButton {
+    height: 9vh;
+    min-height: 29px;
+  }
+  .titleScene .seal {
+    width: 16vh;
+  }
+}
+@media (max-width: 650px) {
+  .chapters {
+    gap: 4px;
+  }
+  .chapters .sprite {
+    width: min(21vw, 100px);
+    height: min(21vw, 100px);
+  }
+  .chapters b {
+    font-size: 13px;
+  }
+  .chapters small {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+  .chapters button {
+    padding: 10px 3px;
+    justify-content: flex-start;
+  }
+  .chronicle.dialog {
+    padding-inline: 15px;
+  }
+  .briefing {
+    font-size: 16px;
+  }
+  .launch .cta {
+    font-size: 13px;
+  }
+  .missionNote .sprite {
+    display: none;
+  }
+  .missionNote b {
+    font-size: 13px;
+  }
+  .missionNote span {
+    font-size: 11px;
+  }
+  .countdown {
+    right: 9px;
+    top: 130px;
+  }
+  .battle:has(.missionNote) .message {
+    top: 210px;
+  }
+}
+@media (max-height: 455px) and (orientation: landscape) {
+  .titleScene .seal {
+    display: none;
+  }
+  .titleScene .menuButton {
+    height: 10.5vh;
+  }
+}
+@media (max-width: 425px) {
+  .battle .top {
+    padding-inline: 6px;
+    gap: 3px;
+  }
+  .battle .top .stock {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .battle .stock .sprite,
+  .battle .stock svg {
+    width: 19px;
+    height: 19px;
+  }
+  .battle .top .home .crest {
+    width: 24px;
+    height: 24px;
+  }
+  .battle .top .tools button {
+    min-width: 23px;
+  }
+}
+@media (max-width: 365px) {
+  .battle .top .home,
+  .battle .stock svg {
+    display: none;
+  }
+  .battle .top .stock {
+    font-size: 12px;
+  }
+}

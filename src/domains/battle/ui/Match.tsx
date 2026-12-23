@@ -1,0 +1,426 @@
+'use client'
+import { useEffect, useReducer, useRef, useState } from 'react'
+import {
+  Users,
+  Castle,
+  VolumeX,
+  Volume2,
+  Maximize,
+  Menu,
+  Pause,
+  Play,
+  Plus,
+  Minus,
+  Flag,
+  Swords,
+  X,
+  PersonStanding,
+  HelpCircle,
+  BookOpen,
+  BellRing,
+} from 'lucide-react'
+import { type AudioBus, type Session, exchange, RoomError } from './session'
+import { Control } from './control'
+import { Tree } from './Tree'
+import { Crest } from './Setup'
+import { Guide } from './Guide'
+import {
+  pieceName,
+  damage,
+  isMilitary,
+  shrineOwner,
+  resources,
+  stats,
+  population,
+  houses,
+  ages,
+  isTroop,
+  maps,
+} from '../catalog'
+import { remaining, W, H } from '../world'
+import { Activity } from './Activity'
+import { Sprite } from './Commands'
+import { Selection } from './Selection'
+import { ledger } from '../economy'
+import './match.css'
+
+type Props = {
+  initial: Session
+  sound: AudioBus
+  toggleSound: () => void
+  fullscreen: () => void
+  exit: () => void
+}
+const time = (seconds: number) =>
+  Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) {
+  const main = useRef<HTMLCanvasElement>(null),
+    mini = useRef<HTMLCanvasElement>(null)
+  const [panel, show] = useState<'menu' | 'guide' | 'resign' | 'tree'>()
+  const [manualPause, pause] = useState(false)
+  const [, update] = useReducer((n) => n + 1, 0)
+  const [c] = useState(() => new Control(initial, sound, update, () => show((p) => (p ? undefined : 'menu'))))
+  const { b, side, view: v } = c,
+    f = b.factions[side],
+    pop = population(b, side)
+  const online = !!initial.seat
+  const done = b.winner !== undefined
+  useEffect(() => {
+    c.pause(!online && (!!panel || manualPause))
+  }, [c, panel, manualPause, online])
+  useEffect(() => {
+    void c
+      .start(main.current!, mini.current!)
+      .catch(() => c.notify('Could not load map. Reload the page to retry.'))
+    const down = (e: KeyboardEvent) => c.key(e)
+    const up = (e: KeyboardEvent) => c.keys.delete(e.key.toLowerCase())
+    const size = () => c.field?.resize()
+    const blur = () => {
+      c.keys.clear()
+      c.save()
+    }
+    window.addEventListener('keyup', up)
+    window.addEventListener('keydown', down)
+    window.addEventListener('resize', size)
+    window.addEventListener('pagehide', blur)
+    window.addEventListener('blur', blur)
+    return () => {
+      c.stop()
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('resize', size)
+      window.removeEventListener('pagehide', blur)
+      window.removeEventListener('blur', blur)
+    }
+  }, [c])
+  function mapMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    const bounds = e.currentTarget.getBoundingClientRect()
+    const x = ((e.clientX - bounds.left) * W) / bounds.width,
+      y = ((e.clientY - bounds.top) * H) / bounds.height
+    if (e.button === 2 || v.march) c.act({ x, y }, false, true, e.shiftKey)
+    else c.field?.pan(x, y)
+  }
+  async function leave() {
+    if (initial.seat && !done) {
+      try {
+        await exchange('leave', initial.seat)
+      } catch (error) {
+        if (!(error instanceof RoomError)) {
+          show(undefined)
+          c.notify('Could not resign. Reconnect to try again.')
+          return
+        }
+      }
+    }
+    c.save()
+    exit()
+  }
+  const { jobs, income } = ledger(b, side)
+  const unit = c.selection[0]
+  const hover = v.hover ? c.field?.things.find((p) => p.id === v.hover) : undefined
+  const action =
+    c.network ||
+    c.message ||
+    (v.placing
+      ? v.placing === 'wall'
+        ? 'Drag a wall line · Shift to queue'
+        : 'Place ' + stats[v.placing].name + ' · Shift to queue'
+      : v.march
+        ? v.march === 'bombard'
+          ? 'Choose ground to bombard · Stop to cease fire'
+          : v.march === 'patrol'
+            ? 'Choose the far end of the patrol route'
+            : 'Choose where to attack-move'
+        : manualPause
+          ? 'Paused'
+          : null)
+  return (
+    <div className="battle" data-side={side}>
+      <canvas
+        ref={main}
+        className={'field ' + (v.placing || v.march ? 'placing' : '')}
+        aria-label="Battlefield"
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          c.down(e.nativeEvent)
+        }}
+        onPointerMove={(e) => c.move(e.nativeEvent)}
+        onPointerUp={(e) => c.up(e.nativeEvent)}
+        onPointerLeave={() => {
+          c.clearHover()
+        }}
+        onPointerCancel={() => {
+          c.cancelDrag()
+        }}
+        onDoubleClick={() => c.double()}
+        onWheel={(e) => c.field?.scale(e.deltaY > 0 ? 0.91 : 1.1, c.field.point(e.clientX, e.clientY))}
+      />
+      {!c.field && <div className="loading">Preparing {maps[b.options.map]}…</div>}
+      <div className="top">
+        <button
+          className="home"
+          title={houses[f.house ?? 0].name + ' · Town Hall (H)'}
+          aria-label="Town Hall"
+          onClick={() => c.selectHome()}
+        >
+          <Crest house={f.house} />
+        </button>
+        <div className="stock">
+          {resources.map((r, i) => (
+            <span key={r} className="resource">
+              <em>
+                {r[0].toUpperCase() + r.slice(1)} · +{Math.floor(income[r])} in the last minute
+              </em>
+              <Sprite sheet="supplies" index={i} />
+              <b>
+                {Math.floor(f.stock[r])}
+                <small>{jobs[r]} working</small>
+              </b>
+            </span>
+          ))}
+          <span title="Population">
+            <Users />
+            {pop.used}/{pop.limit}
+          </span>
+        </div>
+        <button className="age" title="Tech Tree" onClick={() => show('tree')}>
+          <span>{['I', 'II', 'III', 'IV'][f.age]}</span>
+          {ages[f.age]} Age <BookOpen />
+        </button>
+        <div className="tools">
+          <time>{time(b.tick / 10)}</time>
+          {!online && (
+            <>
+              <button
+                title="Game speed"
+                onClick={() => {
+                  c.changeSpeed()
+                }}
+              >
+                {c.speed}×
+              </button>
+              <button title={manualPause ? 'Play' : 'Pause'} onClick={() => pause(!manualPause)}>
+                {manualPause ? <Play /> : <Pause />}
+              </button>
+            </>
+          )}
+          <button title="Sound" onClick={toggleSound}>
+            {sound.muted ? <VolumeX /> : <Volume2 />}
+          </button>
+          <button title="How to play" onClick={() => show('guide')}>
+            <HelpCircle />
+          </button>
+          <button title="Game menu" aria-label="Game menu" onClick={() => show('menu')}>
+            <Menu />
+          </button>
+        </div>
+      </div>
+      <Activity c={c} />
+      <aside className="shortcuts">
+        <button title="Idle villagers (I)" onClick={() => c.selectIdle()}>
+          <PersonStanding /> {c.idle.length}
+        </button>
+        <button title="Select army (F)" onClick={() => c.army()}>
+          <Swords />
+          {c.mine.filter((p) => isMilitary(p.kind)).length}
+        </button>
+        {f.alarm && (
+          <button title="Return villagers to work" onClick={() => c.send({ type: 'bell' })}>
+            <BellRing />
+            All clear
+          </button>
+        )}
+        {b.shrines && (
+          <button
+            className="shrine"
+            title="River shrines · Station soldiers for 6 seconds to earn 2 gold each second"
+            onClick={() => {
+              const s = b.shrines!.find((s) => shrineOwner(s) !== side) ?? b.shrines![side]
+              c.field?.pan(s.x, s.y)
+              c.notify('Hold the ring with troops for 6 seconds to earn 2 gold/s')
+            }}
+          >
+            <i />
+            {b.shrines.filter((s) => shrineOwner(s) === side).length}/2
+          </button>
+        )}
+      </aside>
+      <div className="zoom">
+        <button title="Zoom in" onClick={() => c.field?.scale(1.2)}>
+          <Plus />
+        </button>
+        <button title="Zoom out" onClick={() => c.field?.scale(1 / 1.2)}>
+          <Minus />
+        </button>
+      </div>
+      {action && (
+        <div className="message">
+          {action}
+          {(v.march || v.placing) && (
+            <button aria-label="Cancel" onClick={() => c.cancelMode()}>
+              <X />
+            </button>
+          )}
+        </div>
+      )}
+      {!action && hover && (
+        <span className="hoverLabel">
+          {'key' in hover
+            ? (['Stag', 'Sheep', 'Boar'][hover.sprite - 6] ?? hover.key) + ' · ' + Math.ceil(remaining(b, hover))
+            : pieceName(b, hover) +
+              (hover.side !== side && unit?.side === side && stats[unit.kind].power
+                ? ' · ' + damage(b, unit, hover) + ' damage / hit'
+                : '')}
+        </span>
+      )}
+      <div className="mapFrame">
+        <canvas
+          ref={mini}
+          width="360"
+          height="288"
+          aria-label="Minimap"
+          onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            mapMove(e)
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons === 1) mapMove(e)
+          }}
+        />
+      </div>
+      <section className="console">
+        <Selection c={c} update={update} />
+        <div className="advice">
+          {unit && unit.side === side
+            ? unit.kind === 'worker'
+              ? 'Right-click to work  ·  R to drop off  ·  Shift to queue'
+              : unit.progress < 1
+                ? 'Add an idle villager or right-click the site with workers selected'
+                : unit.kind === 'catapult'
+                  ? 'G to bombard an area · Stop to cease fire'
+                  : unit.kind === 'trebuchet'
+                    ? 'T to pack or deploy · G to bombard an area'
+                    : unit.kind === 'cart'
+                      ? 'Link two markets · Longer journeys earn more gold'
+                      : isTroop(unit.kind)
+                        ? 'Right-click to move or attack  ·  M to attack-move  ·  P to patrol'
+                        : unit.kind === 'tower' || unit.kind === 'keep'
+                          ? 'Right-click an enemy in range to focus fire'
+                          : unit.kind === 'hall'
+                            ? 'Right-click a resource to send new villagers there  ·  B for town bell'
+                            : unit.kind === 'market'
+                              ? 'Trade in lots of 100  ·  Prices shift for both players'
+                              : stats[unit.kind].products.length
+                                ? 'Right-click to rally · Shift-click to train five · Click a queue item to cancel'
+                                : 'Select a villager to repair'
+            : 'Drag to select  ·  WASD to move camera  ·  Scroll to zoom'}
+        </div>
+      </section>
+      {(panel || done) && (
+        <div className="veil">
+          <section className={'dialog ' + (panel === 'tree' && !done ? 'tree' : '')} role="dialog">
+            {done ? (
+              <>
+                <Castle className="iconLarge" />
+                <h2>{b.winner === side ? 'Victory' : 'Defeat'}</h2>
+                <p>
+                  {maps[b.options.map]} · {time(b.tick / 10)} · {ages[f.age]} Age
+                </p>
+                <p className="hint">
+                  {b.victory === 'mission'
+                    ? 'Chapter complete'
+                    : b.victory === 'monument'
+                      ? 'Sunspire defended for two minutes'
+                      : b.victory === 'surrender'
+                        ? 'A commander resigned'
+                        : 'Town Hall destroyed'}
+                </p>
+                <table className="summary">
+                  <thead>
+                    <tr>
+                      <th>House</th>
+                      <th>Age</th>
+                      <th>Gathered</th>
+                      <th>Kills</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.factions.map((q, i) => (
+                      <tr key={i}>
+                        <td>
+                          <Crest house={q.house} />
+                          {i === side ? 'You' : houses[q.house].name}
+                        </td>
+                        <td>{ages[q.age]}</td>
+                        <td>{Math.floor(q.gathered)}</td>
+                        <td>{q.kills}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <button className="cta" onClick={leave}>
+                  {b.mission ? 'Campaign' : 'Main menu'}
+                </button>
+              </>
+            ) : panel === 'tree' || panel === 'guide' ? (
+              <>
+                <button aria-label="Close" className="close" onClick={() => show(undefined)}>
+                  <X />
+                </button>
+                {panel === 'tree' ? <Tree house={f.house} faction={f} /> : <Guide />}
+              </>
+            ) : panel === 'resign' ? (
+              <>
+                <h2>Resign match?</h2>
+                <p>Your opponent will win this battle.</p>
+                <button className="cta" onClick={leave}>
+                  Resign
+                </button>
+                <button className="plain" onClick={() => show(undefined)}>
+                  Keep fighting
+                </button>
+              </>
+            ) : (
+              <>
+                <h2>{online ? 'Match in progress' : 'Game paused'}</h2>
+                <p>
+                  {houses[f.house ?? 0].name} · {maps[b.options.map]} ·{' '}
+                  {online ? 'Room ' + initial.seat?.code : b.options.difficulty}
+                </p>
+                <p className="hint">{houses[f.house ?? 0].bonus}</p>
+                <button
+                  className="cta"
+                  onClick={() => {
+                    pause(false)
+                    show(undefined)
+                  }}
+                >
+                  <Play />
+                  Resume
+                </button>
+                <button className="plain" onClick={() => show('tree')}>
+                  <BookOpen />
+                  Tech Tree
+                </button>
+                <button className="plain" onClick={() => show('guide')}>
+                  <HelpCircle />
+                  How to play
+                </button>
+                <button className="plain full" onClick={fullscreen}>
+                  <Maximize />
+                  Fullscreen
+                </button>
+                <button className="plain" onClick={() => (online ? show('resign') : leave())}>
+                  <Flag />
+                  {online ? 'Resign match' : 'Save and exit'}
+                </button>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
