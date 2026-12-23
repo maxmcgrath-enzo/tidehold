@@ -42,7 +42,8 @@ const request = z.object({
   team: z.number().int().min(0).max(4).optional(),
   ready: z.boolean().optional(),
   member: z.string().uuid().optional(),
-  orders: z.array(battleCommand).max(20).default([]),
+  // One malformed order must not reject the other orders.
+  orders: z.array(battleCommand.nullable().catch(null)).max(20).default([]),
   sequence: z.number().int().positive().optional(),
 })
 type Input = z.infer<typeof request>
@@ -246,7 +247,7 @@ export async function playRoom(raw: unknown) {
     const fresh = action === 'sync' && orders.length && sequence && sequence > last[side]
     if (fresh) {
       for (const c of orders) {
-        const error = command(battle, side, c)
+        const error = c ? command(battle, side, c) : 'Order refused'
         if (error) warnings.push(error)
       }
       last[side] = sequence

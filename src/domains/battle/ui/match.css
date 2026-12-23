@@ -525,6 +525,7 @@
   .age,
   .tools button[title='Sound'],
   .tools button[title='How to play'],
+  .tools button[title='Fullscreen'],
   .tools time {
     display: none;
   }

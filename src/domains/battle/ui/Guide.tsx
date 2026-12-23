@@ -32,8 +32,8 @@ export function Guide() {
             </p>
             <p>
               <b>Select</b> with a click or drag around troops. Double-click a unit to select its kind nearby. Hold
-              Shift to add units. Double-click a production building to select others of its kind. Shift-click a
-              troop to queue up to five, spread across your selection.
+              Shift to add units, or to remove one that is already selected. Double-click a production building to
+              select others of its kind. Shift-click a troop to queue up to five, spread across your selection.
             </p>
             <p>
               <b>Right-click</b> to move, gather, build, repair or attack. On touch, select a unit and tap a
@@ -53,12 +53,14 @@ export function Guide() {
               sheltering. Ring again to resume work.
             </p>
             <p>
-              <b>Move the camera</b> with WASD, arrow keys, a middle-button drag or the minimap. Scroll to zoom. On
-              touch, drag the field to pan.
+              <b>Move the camera</b> with the mouse at a screen edge, WASD, arrow keys, a middle-button drag or the
+              minimap. The edges also work while you drag a selection box. Scroll to zoom. Play in fullscreen from
+              the top bar to keep the mouse on the battlefield. On touch, drag the field to pan.
             </p>
             <p>
-              <b>Scouting and siege</b> · Press E with a Pathfinder, Knight or Tide Rider to explore. Press T with
-              a trebuchet to deploy or pack it. Attack a distant visible building and the crew will move into range
+              <b>Scouting and siege</b> · Press E with a Pathfinder, Knight or Tide Rider to explore. Enemy
+              buildings stay on the map as you last saw them. Scout again to see what changed. Press T with a
+              trebuchet to deploy or pack it. Attack a distant visible building and the crew will move into range
               and set up.
             </p>
             <p>
@@ -69,8 +71,9 @@ export function Guide() {
             <p>
               <b>Hotkeys</b> · H for home, I for an idle villager, F for your army, M to attack-move, P to patrol,
               Space to jump to the latest attack, Q to train the first unit in a selected building, Esc to cancel
-              or open the menu. Ctrl + 1–9 saves a group. Press its number or click its portrait to recall it.
-              Repeat to center the view. Save an empty selection to clear a group.
+              or open the menu. Ctrl or Cmd + 1–9 saves a group. Press its number or click its portrait to recall
+              it. Repeat to center the view. Shift + number adds the group to your selection. Ctrl + Shift + number
+              adds your selection to the group. Save an empty selection to clear a group.
             </p>
           </>
         )}
