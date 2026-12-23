@@ -392,7 +392,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                     : unit.kind === 'cart'
                       ? 'Link two markets · Longer journeys earn more gold'
                       : isTroop(unit.kind)
-                        ? 'Right-click an ally to guard  ·  M to attack-move  ·  P to patrol'
+                        ? 'Right-click an ally to guard  ·  A to attack-move  ·  S to stop  ·  H to hold'
                         : unit.kind === 'tower'
                           ? 'Right-click an enemy in range to focus fire'
                           : gathersAtRally(unit)
