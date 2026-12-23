@@ -1,19 +1,34 @@
 import { useMemo } from 'react'
-import { houses, maps, starts, stats, type Options } from '../catalog'
-import { crossings, river, W, H, home, deposits } from '../world'
+import { colors, type Commander, houses, maps, starts, stats, type Options } from '../catalog'
+import { crossings, river, W, worldHeight, home, deposits } from '../world'
 export function Crest({ house }: { house: number }) {
   return <i className="crest" style={{ backgroundPosition: house * 50 + '% center' }} />
 }
-function MapView({ map }: { map: number }) {
+export function MapView({ map, count = 2, players }: { map: number; count?: number; players?: Commander[] }) {
+  const board = useMemo(
+    () => ({
+      options: {
+        map,
+        difficulty: 'Duel' as const,
+        players:
+          players?.length && players.length >= 2
+            ? players
+            : Array.from({ length: count }, (_, i) => ({ name: '', house: 0, team: (i % 2) + 1 })),
+      },
+    }),
+    [map, count, players],
+  )
+  const H = worldHeight(board)
+  const camps = board.options.players.map((_, i) => home(i, board))
   const paths = useMemo(() => {
     const dots = ['', '', '', '']
-    for (const d of deposits({ options: { map, difficulty: 'Duel' } })) {
+    for (const d of deposits(board)) {
       const i = ['wood', 'stone', 'gold', 'food'].indexOf(d.key)
       dots[i] += 'M' + Math.round(d.x) + ' ' + Math.round(d.y) + 'h1'
     }
     return dots
-  }, [map])
-  const water = Array.from({ length: 74 }, (_, i) => river(i * 40) + ',' + i * 40).join(' ')
+  }, [board])
+  const water = Array.from({ length: H / 40 + 2 }, (_, i) => river(i * 40) + ',' + i * 40).join(' ')
   return (
     <svg className="preview" viewBox={'0 0 ' + W + ' ' + H} aria-hidden="true">
       <rect width={W} height={H} fill={['#899452', '#b39554', '#63785e'][map]} />
@@ -28,10 +43,10 @@ function MapView({ map }: { map: number }) {
       ))}
       <polyline points={water} fill="none" stroke="#2a5968" strokeWidth={245} />
       <polyline points={water} fill="none" stroke="#518b94" strokeWidth={161} />
-      {crossings(map).map((y) => (
+      {crossings(board).map((y) => (
         <g key={y}>
           <path
-            d={'M825 1885 L' + river(y) + ' ' + y + ' L2775 995'}
+            d={camps.map((p) => 'M' + p.x + ' ' + p.y + ' L' + river(y) + ' ' + y).join(' ')}
             fill="none"
             stroke="#ebc789"
             strokeWidth={54}
@@ -47,16 +62,8 @@ function MapView({ map }: { map: number }) {
           />
         </g>
       ))}
-      {([0, 1] as const).map((side) => (
-        <circle
-          key={side}
-          cx={home(side).x}
-          cy={home(side).y}
-          r="136"
-          strokeWidth="52"
-          stroke="#ffe7b1"
-          fill={side ? '#b73b28' : '#2565b5'}
-        />
+      {camps.map((camp, side) => (
+        <circle key={side} cx={camp.x} cy={camp.y} r="136" strokeWidth="52" stroke="#ffe7b1" fill={colors[side]} />
       ))}
     </svg>
   )

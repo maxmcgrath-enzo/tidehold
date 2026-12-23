@@ -1,4 +1,7 @@
 import {
+  allied,
+  eliminate,
+  report,
   type Battle,
   type Kind,
   type Piece,
@@ -24,12 +27,12 @@ const position = ({ x, y }: Point) => ({ x, y })
 function hit(b: Battle, side: Side, t: Piece, amount: number) {
   t.hp -= Math.ceil(amount)
   t.hit = b.tick
+  report(b, t.side, t, 'Under attack' + (b.options.players ? ' by ' + b.options.players[side].name : ''), 'attack')
   if (t.hp > 0) return
   b.factions[side].kills++
   trace(b, { ...position(t), tick: b.tick, type: isTroop(t.kind) ? 'fallen' : 'ruin', size: stats[t.kind].size })
   if (t.kind === 'hall') {
-    b.winner = side
-    b.victory = 'conquest'
+    eliminate(b, t.side, 'conquest')
   }
 }
 
@@ -46,7 +49,7 @@ export function strike(b: Battle, p: Piece, target: Piece | Point) {
     hit(b, side, q, damage(b, p, q))
     if (kind === 'warden')
       for (const t of b.pieces) {
-        if (t !== q && t.side !== side && t.hp > 0 && !t.sheltered && dist(t, q) <= 54)
+        if (t !== q && !allied(b, t.side, side) && t.hp > 0 && !t.sheltered && dist(t, q) <= 54)
           hit(b, side, t, damage(b, p, t) / 2)
       }
     return
@@ -73,7 +76,7 @@ function impact(b: Battle, s: Shot) {
   const radius = blast(s.kind)
   if (radius) trace(b, { ...s.to, tick: b.tick, type: 'impact', size: radius })
   for (const t of b.pieces) {
-    if (t.hp <= 0 || t.side === s.side || t.sheltered || (!radius && t.id !== s.target)) continue
+    if (t.hp <= 0 || allied(b, t.side, s.side) || t.sheltered || (!radius && t.id !== s.target)) continue
     const gap = dist(s.to, t) - stats[t.kind].radius
     if (gap > (radius || 24)) continue
     const scale = radius && gap > radius * 0.27 ? 0.5 : 1

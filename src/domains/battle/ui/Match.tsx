@@ -25,6 +25,8 @@ import { Tree } from './Tree'
 import { Crest } from './Setup'
 import { Guide } from './Guide'
 import {
+  allied,
+  colors,
   pieceName,
   damage,
   isMilitary,
@@ -37,9 +39,10 @@ import {
   isTroop,
   maps,
 } from '../catalog'
-import { remaining, W, H } from '../world'
+import { remaining, W, worldHeight } from '../world'
+import { Dispatches } from './Dispatches'
 import { Activity } from './Activity'
-import { Sprite } from './Commands'
+import { Portrait, Sprite } from './Commands'
 import { Selection } from './Selection'
 import { ledger } from '../economy'
 import './match.css'
@@ -96,8 +99,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   function mapMove(e: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = e.currentTarget.getBoundingClientRect()
     const x = ((e.clientX - bounds.left) * W) / bounds.width,
-      y = ((e.clientY - bounds.top) * H) / bounds.height
-    if (e.button === 2 || v.march) c.act({ x, y }, false, true, e.shiftKey)
+      y = ((e.clientY - bounds.top) * worldHeight(b)) / bounds.height
+    if (e.button === 2 || v.march || v.signalling) c.act({ x, y }, false, true, e.shiftKey)
     else c.field?.pan(x, y)
   }
   async function leave() {
@@ -121,24 +124,26 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   const action =
     c.network ||
     c.message ||
-    (v.placing
-      ? v.placing === 'wall'
-        ? 'Drag a wall line · Shift to queue'
-        : 'Place ' + stats[v.placing].name + ' · Shift to queue'
-      : v.march
-        ? v.march === 'bombard'
-          ? 'Choose ground to bombard · Stop to cease fire'
-          : v.march === 'patrol'
-            ? 'Choose the far end of the patrol route'
-            : 'Choose where to attack-move'
-        : manualPause
-          ? 'Paused'
-          : null)
+    (v.signalling
+      ? 'Click the field or minimap to signal your team'
+      : v.placing
+        ? v.placing === 'wall'
+          ? 'Drag a wall line · Shift to queue'
+          : 'Place ' + stats[v.placing].name + ' · Shift to queue'
+        : v.march
+          ? v.march === 'bombard'
+            ? 'Choose ground to bombard · Stop to cease fire'
+            : v.march === 'patrol'
+              ? 'Choose the far end of the patrol route'
+              : 'Choose where to attack-move'
+          : manualPause
+            ? 'Paused'
+            : null)
   return (
     <div className="battle" data-side={side}>
       <canvas
         ref={main}
-        className={'field ' + (v.placing || v.march ? 'placing' : '')}
+        className={'field ' + (v.placing || v.march || v.signalling ? 'placing' : '')}
         aria-label="Battlefield"
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
@@ -217,6 +222,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         </div>
       </div>
       <Activity c={c} />
+      <Dispatches c={c} />
       <aside className="shortcuts">
         <button title="Idle villagers (I)" onClick={() => c.selectIdle()}>
           <PersonStanding /> {c.idle.length}
@@ -236,15 +242,35 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
             className="shrine"
             title="River shrines · Station soldiers for 6 seconds to earn 2 gold each second"
             onClick={() => {
-              const s = b.shrines!.find((s) => shrineOwner(s) !== side) ?? b.shrines![side]
+              const s =
+                b.shrines!.find((s) => shrineOwner(s) === undefined || !allied(b, side, shrineOwner(s)!)) ??
+                b.shrines![0]
               c.field?.pan(s.x, s.y)
               c.notify('Hold the ring with troops for 6 seconds to earn 2 gold/s')
             }}
           >
             <i />
-            {b.shrines.filter((s) => shrineOwner(s) === side).length}/2
+            {b.shrines.filter((s) => shrineOwner(s) !== undefined && allied(b, side, shrineOwner(s)!)).length}/2
           </button>
         )}
+        {[...c.groups.keys()].sort().map((key) => {
+          const group = c.group(key)
+          if (!group.length) return null
+          const active = group.length === v.selected.length && group.every((p) => v.selected.includes(p.id))
+          return (
+            <button
+              key={key}
+              className="squad"
+              aria-pressed={active}
+              title={'Group ' + key + ' · ' + group.length + ' selected on recall · Press again to center'}
+              onClick={() => c.recall(key)}
+            >
+              <strong>{key}</strong>
+              <Portrait kind={group[0].kind} f={f} />
+              <small>{group.length}</small>
+            </button>
+          )
+        })}
       </aside>
       <div className="zoom">
         <button title="Zoom in" onClick={() => c.field?.scale(1.2)}>
@@ -257,7 +283,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       {action && (
         <div className="message">
           {action}
-          {(v.march || v.placing) && (
+          {(v.march || v.placing || v.signalling) && (
             <button aria-label="Cancel" onClick={() => c.cancelMode()}>
               <X />
             </button>
@@ -269,7 +295,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           {'key' in hover
             ? (['Stag', 'Sheep', 'Boar'][hover.sprite - 6] ?? hover.key) + ' · ' + Math.ceil(remaining(b, hover))
             : pieceName(b, hover) +
-              (hover.side !== side && unit?.side === side && stats[unit.kind].power
+              (!allied(b, hover.side, side) && unit?.side === side && stats[unit.kind].power
                 ? ' · ' + damage(b, unit, hover) + ' damage / hit'
                 : '')}
         </span>
@@ -324,7 +350,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
             {done ? (
               <>
                 <Castle className="iconLarge" />
-                <h2>{b.winner === side ? 'Victory' : 'Defeat'}</h2>
+                <h2>{allied(b, b.winner!, side) ? 'Victory' : 'Defeat'}</h2>
                 <p>
                   {maps[b.options.map]} · {time(b.tick / 10)} · {ages[f.age]} Age
                 </p>
@@ -351,7 +377,16 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                       <tr key={i}>
                         <td>
                           <Crest house={q.house} />
-                          {i === side ? 'You' : houses[q.house].name}
+                          {b.options.players ? (
+                            <span style={{ color: colors[i] }}>
+                              {b.options.players[i].name}{' '}
+                              {b.options.players[i].team ? '· T' + b.options.players[i].team : ''}
+                            </span>
+                          ) : i === side ? (
+                            'You'
+                          ) : (
+                            houses[q.house].name
+                          )}
                         </td>
                         <td>{ages[q.age]}</td>
                         <td>{Math.floor(q.gathered)}</td>
@@ -374,7 +409,11 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
             ) : panel === 'resign' ? (
               <>
                 <h2>Resign match?</h2>
-                <p>Your opponent will win this battle.</p>
+                <p>
+                  {b.options.players
+                    ? 'Your forces will withdraw. Any surviving teammates can keep fighting.'
+                    : 'Your opponent will win this battle.'}
+                </p>
                 <button className="cta" onClick={leave}>
                   Resign
                 </button>
@@ -412,9 +451,9 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                   <Maximize />
                   Fullscreen
                 </button>
-                <button className="plain" onClick={() => (online ? show('resign') : leave())}>
+                <button className="plain" onClick={() => (online && !f.defeated ? show('resign') : leave())}>
                   <Flag />
-                  {online ? 'Resign match' : 'Save and exit'}
+                  {online ? (f.defeated ? 'Leave match' : 'Resign match') : 'Save and exit'}
                 </button>
               </>
             )}

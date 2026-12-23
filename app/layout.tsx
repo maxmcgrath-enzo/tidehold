@@ -4,7 +4,7 @@ import './globals.css'
 export const metadata: Metadata = {
   title: 'Tidehold • Real-Time Strategy',
   description:
-    'Fortify your settlement, advance through four ages and besiege the rival Town Hall in a solo skirmish or a two-player battle.',
+    'Build a medieval town, command an army and advance through four ages. Play solo or join online battles with up to eight players.',
   icons: { icon: '/favicon.svg' },
 }
 

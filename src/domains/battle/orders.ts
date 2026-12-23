@@ -1,4 +1,7 @@
 import {
+  allied,
+  eliminate,
+  report,
   type Battle,
   canExplore,
   type Good,
@@ -17,7 +20,7 @@ import {
   population,
   product,
 } from './catalog'
-import { W, H, deposits, dist, remaining, water, spawn, river, visible, opposite, clamp } from './world'
+import { W, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
 
 import { barrier } from './movement'
 import { accepts, depot, replant, salvage } from './economy'
@@ -64,7 +67,7 @@ export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
 }
 export function placement(b: Battle, side: Side, kind: Building, to: Point) {
   const r = stats[kind].radius
-  if (to.x < r || to.y < r || to.x > W - r || to.y > H - r || Math.abs(to.x - river(to.y)) < r + 145)
+  if (to.x < r || to.y < r || to.x > W - r || to.y > worldHeight(b) - r || Math.abs(to.x - river(to.y)) < r + 145)
     return 'Build on open ground'
   if (!visible(b, side, to)) return 'Explore this area first'
   if (
@@ -117,14 +120,34 @@ export function startTrade(b: Battle, p: Piece, origin?: Piece) {
 }
 export const routeIncome = (a: Point, b: Point) => Math.max(5, Math.floor(Math.pow(dist(a, b) / 100, 1.45) * 1.7))
 export function command(b: Battle, side: Side, c: Command): string | undefined {
+  const H = worldHeight(b)
+  const point = 'to' in c ? c.to : c.type === 'order' && c.order && 'to' in c.order ? c.order.to : undefined
+  if (point && (point.x < 0 || point.x > W || point.y < 0 || point.y > H)) return 'Choose a point on the map'
   if (b.winner !== undefined) return 'Battle ended'
+  if (!b.factions[side] || b.factions[side].defeated) return 'Commander eliminated'
   if (c.type === 'resign') {
-    b.winner = opposite(side)
-    b.victory = 'surrender'
+    eliminate(b, side, 'surrender')
+    b.pieces = b.pieces.filter((p) => p.hp > 0)
     return
   }
   const f = b.factions[side]
   const age = f.age
+  if (c.type === 'signal') {
+    report(b, side, c.to, 'Rally here', 'signal')
+    return
+  }
+  if (c.type === 'aid') {
+    const receiver = b.factions[c.recipient]
+    if (!receiver || receiver.defeated || c.recipient === side || !allied(b, side, c.recipient))
+      return 'Select a living teammate'
+    const hall = b.pieces.find((p) => p.side === c.recipient && p.kind === 'hall')
+    if (!hall) return 'Ally has no hall'
+    const error = changeStock(b, side, { [c.key]: 100 })
+    if (error) return error
+    receiver.stock[c.key] += 100
+    report(b, side, hall, 'Sent 100 ' + c.key + ' to ' + b.options.players![c.recipient].name, 'aid')
+    return
+  }
   if (c.type === 'bell') {
     f.alarm = !f.alarm
     if (!f.alarm) for (const p of b.pieces) if (p.side === side && p.sheltered) p.sheltered = false
@@ -255,6 +278,12 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   }
   const target = order?.type === 'target' ? b.pieces.find((p) => p.id === order.id) : undefined
   if (order?.type === 'target') {
+    if (target && target.side !== side && allied(b, side, target.side)) {
+      const healers = selected.filter((p) => p.kind === 'medic' && isTroop(target.kind))
+      if (!healers.length) return 'Allied target · Select healers to assist'
+      for (const p of healers) assign(p, order, c.append)
+      return
+    }
     if (target?.sheltered) return 'Target sheltered'
     if (!target && !deposits(b)[-order.id - 1]) return 'Target lost'
     if (target && target.side !== side && !visible(b, side, target)) return 'Out of sight'
@@ -274,7 +303,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       )
     )
       return 'Select villagers to work'
-  } else if (order && water(order.to, b.options.map)) return 'Cross the river at a bridge'
+  } else if (order && water(order.to, b)) return 'Cross the river at a bridge'
   let count = 0
   const width = c.formation === 'Line' ? Math.min(selected.length, 12) : Math.ceil(Math.sqrt(selected.length))
   const spacing = c.formation === 'Spread' ? 72 : 39
@@ -327,6 +356,6 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       ),
     }
     count++
-    assign(p, { type: order.type, to: water(to, b.options.map) ? order.to : to }, c.append)
+    assign(p, { type: order.type, to: water(to, b) ? order.to : to }, c.append)
   }
 }

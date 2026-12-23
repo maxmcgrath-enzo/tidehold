@@ -1,61 +1,222 @@
 import { z } from 'zod'
-import { createBattle, starts, step, stepMs, command, battleCommand, type Battle } from '@/domains/battle'
+import {
+  createBattle,
+  starts,
+  step,
+  stepMs,
+  command,
+  battleCommand,
+  type Battle,
+  type Commander,
+} from '@/domains/battle'
 import { storage } from './repository'
 
+const name = z
+  .string()
+  .trim()
+  .min(1)
+  .max(18)
+  .regex(/^[\p{L}\p{N} ._'-]+$/u)
 const request = z.object({
-  action: z.enum(['create', 'join', 'sync', 'leave']),
+  action: z.enum(['list', 'create', 'join', 'configure', 'ready', 'kick', 'start', 'sync', 'leave']),
   token: z.string().uuid(),
   code: z
     .string()
     .regex(/^[A-Z2-9]{6}$/)
     .optional(),
   start: z.enum(starts).optional(),
-  house: z.number().int().min(0).max(2).default(0),
+  name: name.optional(),
+  house: z.number().int().min(0).max(2).optional(),
   map: z.number().int().min(0).max(2).default(0),
+  capacity: z.number().int().min(2).max(8).optional(),
+  listed: z.boolean().default(false),
+  teams: z.boolean().default(true),
+  team: z.number().int().min(0).max(4).optional(),
+  ready: z.boolean().optional(),
+  member: z.string().uuid().optional(),
   orders: z.array(battleCommand).max(20).default([]),
   sequence: z.number().int().positive().optional(),
 })
-type Snapshot = { battle: Battle; last: [number, number] }
+type Input = z.infer<typeof request>
+export type Lobby = {
+  code: string
+  capacity: number
+  listed: boolean
+  teams: boolean
+  map: number
+  start: (typeof starts)[number]
+  members: (Commander & { id: string; ready: boolean })[]
+}
+export type Listing = Omit<Lobby, 'members'> & { host: string; count: number }
+type Seat = { token: string; seen: number }
+type State = { seats: Seat[]; lobby?: Lobby; battle?: Battle; last: number[] }
+const stale = 90000
+
 function newCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => alphabet[n % 32]).join('')
 }
-export async function playRoom(input: unknown) {
-  const data = request.safeParse(input)
-  if (!data.success) return { error: 'Check your six-character room code.' }
-  const { action, token, code, map, house, orders, sequence } = data.data
+function addPlayer(state: State, input: Input, now: number) {
+  const lobby = state.lobby!
+  const i = lobby.members.length
+  const count = (team: number) => lobby.members.filter((m) => m.team === team).length
+  const team = lobby.teams ? (input.team ?? (count(1) <= count(2) ? 1 : 2)) : 0
+  const base = input.name ?? 'Commander ' + (i + 1)
+  let name = base
+  let n = 1
+  while (lobby.members.some((m) => m.name.toLowerCase() === name.toLowerCase()))
+    name = base.slice(0, 15) + ' ' + ++n
+  lobby.members.push({ id: crypto.randomUUID(), name, team, house: input.house ?? 0, ready: i === 0 })
+  state.seats.push({ token: input.token, seen: now })
+}
+function removePlayer(state: State, i: number) {
+  state.seats.splice(i, 1)
+  state.lobby!.members.splice(i, 1)
+}
+function visibility(lobby: Lobby) {
+  return lobby.listed && lobby.members.length < lobby.capacity ? 'public' : 'waiting'
+}
+function manage(state: State, input: Input, now: number) {
+  const lobby = state.lobby!
+  const { members } = lobby
+  const { action, token } = input
+  let changed = false
+  if (now - state.seats[0].seen > stale) return { error: 'The host left this room.' }
+  for (let i = state.seats.length - 1; i > 0; i--)
+    if (now - state.seats[i].seen > stale) {
+      removePlayer(state, i)
+      changed = true
+    }
+  let side = state.seats.findIndex((p) => p.token === token)
+  if (side < 0) {
+    if (action !== 'join') return { error: 'Your seat is no longer available.' }
+    if (members.length >= lobby.capacity) return { error: 'Room is full.' }
+    side = members.length
+    addPlayer(state, input, now)
+    changed = true
+  }
+  const member = members[side]
+  if (action === 'leave') {
+    if (!side) return { close: true }
+    removePlayer(state, side)
+    return { left: true, changed: true }
+  }
+  if (action === 'kick') {
+    if (side !== 0) return { error: 'Only the host can remove players.' }
+    const i = members.findIndex((m) => m.id === input.member)
+    if (i <= 0) return { error: 'Choose a guest to remove.' }
+    removePlayer(state, i)
+    changed = true
+  }
+  if (action === 'configure') {
+    if (input.team !== undefined && lobby.teams) member.team = input.team
+    if (input.house !== undefined) member.house = input.house
+    if (side) member.ready = false
+    changed = true
+  }
+  if (action === 'ready' && side > 0) {
+    member.ready = !!input.ready
+    changed = true
+  }
+  if (action === 'start') {
+    if (side !== 0) return { error: 'Only the host can start.' }
+    if (members.length < 2 || members.every((m) => m.team && m.team === members[0].team))
+      return { error: 'At least two opposing sides are needed.' }
+    if (!members.every((m) => m.ready)) return { error: 'Wait for everyone to ready up.' }
+    const players = members.map(({ name, team, house }) => ({ name, team, house }))
+    state.battle = createBattle({ players, map: lobby.map, start: lobby.start, difficulty: 'Duel' })
+    state.last = members.map(() => 0)
+    delete state.lobby
+    changed = true
+  }
+  if (now - state.seats[side].seen > 12000) changed = true
+  state.seats[side].seen = now
+  return { changed, side }
+}
+
+export async function playRoom(raw: unknown) {
+  const parsed = request.safeParse(raw)
+  if (!parsed.success) return { error: 'Check your name and six-character room code.' }
+  const input = parsed.data
+  const { action, token, code, map, house, orders, sequence } = input
+  if (action === 'list') {
+    const rows = await storage.open(Date.now() - stale)
+    const rooms: Listing[] = rows.map(({ room }) => {
+      const { members, ...settings }: Lobby = JSON.parse(room)
+      return { ...settings, host: members[0].name, count: members.length }
+    })
+    return { rooms }
+  }
   if (action === 'create') {
-    const battle = createBattle({ map, house, start: data.data.start, difficulty: 'Duel' })
-    const value = JSON.stringify({ battle, last: [0, 0] })
     for (let i = 0; i < 3; i++) {
-      const name = newCode()
-      if (await storage.create(name, token, Date.now(), value)) return { code: name, waiting: true, side: 0 }
+      const code = newCode(),
+        now = Date.now()
+      if (input.capacity) {
+        const lobby: Lobby = {
+          code,
+          map,
+          start: input.start ?? 'Town',
+          capacity: input.capacity,
+          listed: input.listed,
+          teams: input.teams,
+          members: [],
+        }
+        const state: State = { lobby, seats: [], last: [] }
+        addPlayer(state, input, now)
+        if (await storage.create(code, token, now, JSON.stringify(state), visibility(lobby)))
+          return { code, side: 0, lobby }
+      } else {
+        // Older clients create invite-only instant duels.
+        const battle = createBattle({ map, house, start: input.start, difficulty: 'Duel' })
+        if (await storage.create(code, token, now, JSON.stringify({ battle, last: [0, 0] })))
+          return { code, side: 0, waiting: true }
+      }
     }
     return { error: 'Unable to open a room.' }
   }
   if (!code) return { error: 'Enter a room code.' }
-  // A revision check serializes simultaneous claims and orders from the two seats.
-  for (let i = 0; i < 5; i++) {
-    const row = await storage.find(code)
-    const now = Date.now()
+  // Retry the whole transition after a competing join, ready change or command.
+  for (let i = 0; i < 12; i++) {
+    const row = await storage.find(code),
+      now = Date.now()
     if (!row || now - row.updated > 86400000) return { error: 'Room closed or expired.' }
-    const side = row.host === token ? 0 : 1
-    if (side === 1 && row.guest !== token && (row.guest || action !== 'join'))
-      return { error: 'This room is unavailable.' }
-    if (!row.guest && side === 0) {
-      if (action !== 'leave') return { code, waiting: true, side }
-      if (await storage.remove(code, row.revision)) return { closed: true }
-      continue
+    const state: State = JSON.parse(row.battle)
+    if (state.lobby) {
+      const result = manage(state, input, now)
+      if (result.error) return { error: result.error }
+      if (result.close) {
+        if (await storage.remove(code, row.revision)) return { closed: true }
+        continue
+      }
+      const audience = state.lobby ? visibility(state.lobby) : 'playing'
+      if (result.changed && !(await storage.update(code, row.revision, audience, now, JSON.stringify(state))))
+        continue
+      if (result.left) return { closed: true }
+      return { code, side: result.side, lobby: state.lobby, battle: state.battle, sequence: 0 }
     }
-    const state: Snapshot = JSON.parse(row.battle)
     const { battle, last } = state
-    if (!row.guest) battle.factions[1].house = house
+    if (!battle) return { error: 'Room unavailable.' }
+    let side: number
+    if (state.seats) {
+      side = state.seats.findIndex((p) => p.token === token)
+      if (side < 0) return { error: 'Match already started.' }
+    } else {
+      side = row.host === token ? 0 : 1
+      if (side === 1 && row.guest !== token && (row.guest || action !== 'join'))
+        return { error: 'Room unavailable.' }
+      if (!row.guest && side === 0) {
+        if (action !== 'leave') return { code, waiting: true, side }
+        if (await storage.remove(code, row.revision)) return { closed: true }
+        continue
+      }
+      if (!row.guest) battle.factions[1].house = house ?? 0
+    }
     const previousWinner = battle.winner
     const ticks = row.guest ? Math.max(0, Math.floor((now - row.updated) / stepMs)) : 0
-    // Bound recovery work if both browsers have been asleep.
-    step(battle, Math.min(ticks, 65))
+    const limit = battle.factions.length > 4 ? 20 : 65
+    step(battle, Math.min(ticks, limit))
     const warnings: string[] = []
-    const fresh = orders.length && sequence && sequence > last[side]
+    const fresh = action === 'sync' && orders.length && sequence && sequence > last[side]
     if (fresh) {
       for (const c of orders) {
         const error = command(battle, side, c)
@@ -68,12 +229,12 @@ export async function playRoom(input: unknown) {
       !row.guest ||
       fresh ||
       action === 'leave' ||
-      (previousWinner === undefined && (ticks >= 15 || battle.winner !== undefined))
+      (previousWinner === undefined && (ticks >= 10 || battle.winner !== undefined))
     ) {
-      const updated = !row.guest || ticks > 65 ? now : row.updated + ticks * stepMs
+      const updated = !row.guest || ticks > limit ? now : row.updated + ticks * stepMs
       if (!(await storage.update(code, row.revision, row.guest || token, updated, JSON.stringify(state)))) continue
     }
     return { code, side, battle, warnings, sequence: last[side] }
   }
-  return { error: 'Room busy. Please reconnect.' }
+  return { error: 'Room busy. Please reconnect.', retry: true }
 }

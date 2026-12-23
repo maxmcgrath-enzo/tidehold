@@ -1,4 +1,6 @@
-export type Side = 0 | 1
+export type Side = number
+export type Commander = { name: string; team: number; house: number }
+export const colors = ['#6bafff', '#ff6255', '#63db89', '#ffd558', '#cd92ff', '#60e4ee', '#ff984e', '#ff99bf']
 export type Point = { x: number; y: number }
 export const resources = ['food', 'wood', 'gold', 'stone'] as const
 export type Material = (typeof resources)[number]
@@ -12,6 +14,7 @@ export const houses = [
   { name: 'Stormbay', elite: 'rider' as const, bonus: 'Knights ride 20% faster. Archers fire 20% more often.' },
 ]
 export type Options = {
+  players?: Commander[]
   map: number
   start?: (typeof starts)[number]
   house?: number
@@ -625,6 +628,7 @@ export type Piece = Point & {
   working?: boolean
 }
 export type Faction = {
+  defeated?: boolean
   house: number
   age: number
   stock: Record<Material, number>
@@ -635,10 +639,11 @@ export type Faction = {
   known?: number[]
   income?: { window: number; amounts: Cost }[]
 }
-export type Shrine = Point & { control: number; contested?: boolean }
+export const score = (f: Faction) => Math.floor(f.gathered / 10) + 25 * f.kills + 100 * f.age
+export type Shrine = Point & { control: number; contested?: boolean; claimant?: Side }
 export const captureTicks = 60
 export const shrineOwner = (s: Shrine) =>
-  s.control === captureTicks ? 0 : s.control === -captureTicks ? 1 : undefined
+  s.control === captureTicks ? (s.claimant ?? 0) : s.control === -captureTicks ? 1 : undefined
 export type Shot = {
   from: Point
   to: Point
@@ -654,6 +659,7 @@ export type Trace = Point & { tick: number } & (
     | { type: 'income'; side: Side; key: Material; amount: number }
   )
 export type Battle = {
+  reports?: (Point & { tick: number; side: Side; message: string; type: 'attack' | 'news' | 'signal' | 'aid' })[]
   shots?: Shot[]
   traces?: Trace[]
   worked?: Record<number, number>
@@ -662,7 +668,7 @@ export type Battle = {
   options: Options
   tick: number
   nextId: number
-  factions: [Faction, Faction]
+  factions: Faction[]
   pieces: Piece[]
   taken: Record<number, number>
   winner?: Side
@@ -670,9 +676,41 @@ export type Battle = {
   raid: number
   prices?: Cost
 }
+export function allied(b: Battle, a: Side, z: Side) {
+  if (a === z) return true
+  const players = b.options.players
+  return !!players?.[a]?.team && players[a].team === players[z]?.team
+}
+export function report(
+  b: Battle,
+  side: Side,
+  at: Point,
+  message: string,
+  type: NonNullable<Battle['reports']>[number]['type'] = 'news',
+) {
+  const log = (b.reports ??= [])
+  if (
+    (type === 'attack' || type === 'signal') &&
+    log.some((e) => e.type === type && e.side === side && b.tick - e.tick < (type === 'signal' ? 25 : 70))
+  )
+    return
+  log.push({ tick: b.tick, side, x: at.x, y: at.y, message, type })
+  if (log.length > 48) log.shift()
+}
+export function eliminate(b: Battle, side: Side, cause: 'conquest' | 'surrender') {
+  b.factions[side].defeated = true
+  for (const p of b.pieces) if (p.side === side) p.hp = 0
+  const living = b.factions.map((_, i) => i).filter((i) => !b.factions[i].defeated)
+  if (living.length && living.every((i) => allied(b, i, living[0]))) {
+    b.winner = living[0]
+    b.victory = cause
+  }
+}
 export const goods = ['food', 'wood', 'stone'] as const
 export type Good = (typeof goods)[number]
 export type Command =
+  | { type: 'signal'; to: Point }
+  | { type: 'aid'; recipient: Side; key: Material }
   | { type: 'trade'; key: Good; buy: boolean }
   | { type: 'abandon' | 'reseed' | 'autoSeed' | 'gatehouse'; id: number }
   | { type: 'deliver'; ids: number[] }

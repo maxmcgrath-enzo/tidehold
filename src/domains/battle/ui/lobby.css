@@ -1,0 +1,372 @@
+.dialog.foyer {
+  width: min(932px, 96vw);
+  padding: 24px 30px;
+  text-align: left;
+  background: linear-gradient(115deg, #172932fa, #101b25 55%, #10171e);
+}
+.foyer header,
+.roomHead,
+.spots,
+.member em,
+.listing > span,
+.teamLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.foyer header,
+.roomHead {
+  justify-content: space-between;
+}
+.foyer header {
+  border-bottom: 1px solid #bb9b5f63;
+  padding: 0 40px 16px 0;
+  margin-bottom: 22px;
+}
+.foyer .eyebrow,
+.foyer h3,
+.foyer aside label {
+  display: block;
+  font: 600 13px Source;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #d2b47c;
+}
+.foyer h2 {
+  margin: 3px 0 0;
+  font-size: 30px;
+}
+.foyer h3 {
+  margin: 19px 0 8px;
+}
+.foyer header .cta,
+.foyer .plain {
+  width: auto;
+  margin: 0;
+  min-height: 41px;
+  padding: 0 18px;
+}
+.foyer .close {
+  right: 24px;
+  top: 41px;
+}
+.foyer .return {
+  color: #ffe1ac;
+}
+.lobbyGrid {
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr);
+  gap: 26px;
+}
+.lobbyGrid aside {
+  border-right: 1px solid #b896604a;
+  padding-right: 24px;
+}
+.foyer input,
+.foyer select {
+  font: 500 16px Source;
+  background: #0a141c;
+  color: #fff1d7;
+  border: 1px solid #b398635c;
+  min-width: 0;
+  padding: 8px 9px;
+  border-radius: 2px;
+}
+.foyer select {
+  cursor: pointer;
+}
+.foyer label input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.foyer .housePick {
+  justify-content: start;
+  background: #111b24;
+  border: 1px solid #bca16538;
+  color: #eaddbf;
+  font: 550 15px var(--title);
+  gap: 11px;
+  width: 100%;
+  min-height: 49px;
+  padding: 5px 10px;
+  margin: 0 0 5px;
+}
+.foyer .housePick svg {
+  margin-left: auto;
+}
+.foyer .housePick[aria-pressed='true'] {
+  color: #ffda90;
+  background: #543f28a3;
+  border-color: #c39954;
+}
+.foyer .hint,
+.foyer .listing p {
+  font-size: 14px;
+  line-height: 1.35;
+  color: #c2b9a9;
+}
+.foyer .roomHead {
+  min-height: 36px;
+  margin-bottom: 12px;
+  color: #c5b698;
+}
+.foyer .roomHead h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.foyer .roomHead select {
+  padding: 5px 10px;
+  margin-left: 8px;
+}
+.foyer .preview {
+  width: 100%;
+  height: auto;
+  max-height: 125px;
+  display: block;
+}
+.foyer .maps button {
+  flex-direction: column;
+  padding: 6px;
+  gap: 4px;
+}
+.foyer .maps .preview {
+  height: 77px;
+}
+.foyer .roomSetup h3 {
+  margin: 12px 0 7px;
+}
+.foyer .roomSetup .cta {
+  margin-top: 18px;
+}
+.quiet {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 290px;
+  overflow: hidden;
+  border: 1px solid #b69b613d;
+  background: #07111a;
+  text-align: center;
+  padding: 18px;
+}
+.quiet:before {
+  content: '';
+  inset: 0;
+  z-index: -1;
+  position: absolute;
+  background:
+    linear-gradient(#09172255, #07121cd4),
+    url('/art/title.webp') center 42% / cover;
+  opacity: 0.52;
+}
+.quiet svg {
+  height: 44px;
+  width: 44px;
+  color: #ffe8af;
+}
+.foyer .quiet h3 {
+  font: 600 19px var(--title);
+  letter-spacing: 0.035em;
+  color: #ffe6b1;
+}
+.roomList {
+  max-height: min(460px, 48vh);
+  overflow: auto;
+}
+.listing {
+  display: grid;
+  grid-template-columns: 82px 1fr auto auto;
+  align-items: center;
+  gap: 13px;
+  border-bottom: 1px solid #eec47e30;
+  padding: 12px 4px;
+}
+.listing b {
+  font: 600 16px var(--title);
+  color: #ffe3a4;
+  overflow-wrap: anywhere;
+}
+.listing p {
+  margin-top: 5px;
+}
+.inviteBox {
+  margin: 22px 0;
+  border-block: 1px solid #b69b6147;
+  padding: 16px 0;
+}
+.inviteBox strong {
+  display: block;
+  font: 600 26px var(--title);
+  letter-spacing: 0.14em;
+  color: #ffe1a1;
+  margin: 4px 0 8px;
+}
+.member {
+  border-top: 1px solid #b69b6136;
+  display: grid;
+  grid-template-columns: 10px minmax(95px, 1fr) 112px 95px 72px 20px;
+  gap: 9px;
+  align-items: center;
+  padding: 5px 7px;
+  min-height: 45px;
+}
+.member.mine {
+  background: #bd97451c;
+}
+.member b {
+  overflow-wrap: anywhere;
+  color: #f8e7c6;
+  font-size: 16px;
+}
+.member small {
+  color: var(--gold);
+}
+.member em {
+  font-style: normal;
+  font-size: 14px;
+  color: #c3b8a4;
+}
+.member .prepared {
+  color: #9ad6a6;
+}
+.member select {
+  padding: 5px;
+}
+.swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+}
+.spots {
+  padding: 15px 8px;
+  color: #cebfab;
+  border-block: 1px solid #b69b6136;
+}
+@media (max-width: 850px) {
+  .dialog.foyer {
+    padding: 20px;
+  }
+  .lobbyGrid {
+    grid-template-columns: 182px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .member {
+    grid-template-columns: 9px 1fr 100px 79px 57px 17px;
+    gap: 5px;
+    font-size: 14px;
+  }
+  .lobbyGrid aside {
+    padding-right: 14px;
+  }
+  .foyer .plain {
+    padding-inline: 9px;
+  }
+  .foyer header {
+    padding-right: 36px;
+  }
+  .foyer .close {
+    right: 16px;
+    top: 32px;
+  }
+}
+@media (max-width: 720px) {
+  .lobbyGrid {
+    display: flex;
+    flex-direction: column;
+  }
+  .lobbyGrid aside {
+    border-right: 0;
+    padding-right: 0;
+  }
+  .foyer .housePick {
+    width: 33.33%;
+    justify-content: center;
+    font: 600 14px Source;
+    gap: 3px;
+    padding: 3px;
+  }
+  .housePick svg,
+  .lobbyGrid aside > .preview {
+    display: none;
+  }
+  .housePick .crest {
+    width: 26px;
+    height: 26px;
+  }
+  .foyer .eyebrow {
+    font-size: 10px;
+  }
+  .foyer h2 {
+    font-size: 20px;
+  }
+  .foyer header .cta {
+    font: 600 14px Source;
+    padding: 5px;
+    gap: 4px;
+  }
+  .foyer h3 {
+    margin: 10px 0 5px;
+  }
+  .foyer header {
+    margin-bottom: 11px;
+  }
+  .quiet {
+    min-height: 154px;
+  }
+  .listing {
+    grid-template-columns: 1fr auto auto;
+    gap: 6px;
+  }
+  .listing .preview {
+    display: none;
+  }
+  .member {
+    grid-template-columns: 10px 1fr 1fr 19px;
+    gap: 6px;
+  }
+  .member b {
+    grid-column: 2/4;
+  }
+  .member .swatch {
+    grid-row: 1/3;
+  }
+  .member em {
+    grid-column: 4;
+    grid-row: 1;
+    justify-content: end;
+  }
+  .member button {
+    grid-column: 4;
+    grid-row: 2;
+  }
+  .inviteBox {
+    margin: 10px 0;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 0;
+  }
+  .inviteBox strong {
+    font-size: 19px;
+  }
+  .inviteBox .eyebrow {
+    display: none;
+  }
+  .foyer .tabs button {
+    font-size: 14px;
+  }
+  .foyer .maps .preview {
+    height: 48px;
+  }
+  .foyer .return {
+    font-size: 14px;
+  }
+  .foyer .roomSetup .roomHead h3 {
+    margin: 0;
+  }
+}

@@ -1,4 +1,5 @@
 import {
+  report,
   type Battle,
   type Faction,
   type Piece,
@@ -209,6 +210,7 @@ export function construct(b: Battle, p: Piece, q: Piece) {
     q.progress += dt * buildRate(f, q)
     if (q.progress > 1 - 1e-7) q.progress = 1
     q.hp = Math.min(s.hp, q.hp + 0.92 * s.hp * (q.progress - before))
+    if (q.progress === 1) report(b, q.side, q, s.name + ' complete')
     if (q.progress === 1 && (q.kind === 'depot' || q.kind === 'mill')) {
       const job = findResource(b, q, (d) => accepts(q, d.key), 340)
       if (job) for (const v of b.pieces) if (tending(v, q) && !v.next?.length) v.order = job

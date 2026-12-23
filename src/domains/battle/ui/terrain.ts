@@ -1,12 +1,12 @@
-import { type Battle, type Point } from '../catalog'
-import { W, H, tilt, river, riverHalf, home, crossings, random, deposits } from '../world'
+import { colors, type Battle, type Point } from '../catalog'
+import { W, worldHeight, tilt, river, riverHalf, home, crossings, random, deposits } from '../world'
 export function canvas(w: number, h: number) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
   return c.getContext('2d')!
 }
-export async function loadArt() {
+export async function loadArt(count = 2) {
   const [
     army,
     village,
@@ -52,38 +52,43 @@ export async function loadArt() {
     }),
   )
   // Recolor only the cloth, leaving metal, timber and faces intact.
-  function tint(src: HTMLImageElement, red = true) {
-    const ctx = canvas(src.width, src.height)
-    ctx.drawImage(src, 0, 0)
-    const img = ctx.getImageData(0, 0, src.width, src.height)
+  function tint(src: HTMLImageElement, side: number) {
+    const scale = side > 1 ? 0.5 : 1
+    const rgb = colors[side]
+      .slice(1)
+      .match(/../g)!
+      .map((s) => parseInt(s, 16))
+    const ctx = canvas(src.width * scale, src.height * scale)
+    ctx.drawImage(src, 0, 0, ctx.canvas.width, ctx.canvas.height)
+    const img = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
     const a = img.data
     for (let i = 0; i < a.length; i += 4) {
       if (src === strongholds) a[i + 3] = Math.max(0, (a[i + 3] - 210) * 6)
-      if (red && a[i + 2] > a[i] * 1.18 && a[i + 2] > a[i + 1] * 1.12) {
-        const r = a[i],
-          g = a[i + 1]
-        a[i] = a[i + 2] * 1.2
-        a[i + 1] = r * 0.85
-        a[i + 2] = g * 0.61
+      if (side && a[i + 2] > a[i] * 1.18 && a[i + 2] > a[i + 1] * 1.12) {
+        const intensity = a[i + 2] / 230
+        for (let j = 0; j < 3; j++) a[i + j] = Math.max(0, rgb[j] - 32) * intensity
       }
     }
     ctx.putImageData(img, 0, 0)
     return ctx.canvas
   }
+  function banners(src: HTMLImageElement) {
+    return Array.from({ length: count }, (_, side) => (!side && src !== strongholds ? src : tint(src, side)))
+  }
   return {
-    army: [army, tint(army)],
-    village: [village, tint(village)],
-    guilds: [guilds, tint(guilds)],
-    strongholds: [tint(strongholds, false), tint(strongholds)],
-    vanguard: [vanguard, tint(vanguard)],
-    labor: [labor, tint(labor)],
-    expedition: [expedition, tint(expedition)],
-    dominion: [dominion, tint(dominion)],
-    veterans: [veterans, tint(veterans)],
-    works: [works, tint(works)],
+    army: banners(army),
+    village: banners(village),
+    guilds: banners(guilds),
+    strongholds: banners(strongholds),
+    vanguard: banners(vanguard),
+    labor: banners(labor),
+    expedition: banners(expedition),
+    dominion: banners(dominion),
+    veterans: banners(veterans),
+    works: banners(works),
+    assault: banners(assault),
+    masonry: banners(masonry),
     remnants,
-    assault: [assault, tint(assault)],
-    masonry: [masonry, tint(masonry)],
     frontier,
     wilds,
     meadow,
@@ -123,6 +128,7 @@ export function oval(
   }
 }
 export function terrain(b: Battle, art: Art) {
+  const H = worldHeight(b)
   const g = canvas(W, Math.ceil(H * tilt)),
     rng = random(991)
   const map = b.options.map
@@ -172,9 +178,9 @@ export function terrain(b: Battle, art: Art) {
       }
     }
   }
-  for (const side of [0, 1] as const) {
-    const a = home(side)
-    for (const y of crossings(map)) path(a, { x: river(y), y }, 50)
+  for (const side of b.factions.keys()) {
+    const a = home(side, b)
+    for (const y of crossings(b)) path(a, { x: river(y), y }, 50)
     for (const p of b.pieces)
       if (
         p.side === side &&
@@ -240,7 +246,7 @@ export function terrain(b: Battle, art: Art) {
     g.fillRect(x, y, rng() * 16, 1.5)
     if (i % 15 === 0) sprite(g, art.wilds, 4, river(y) + (i % 2 ? 1 : -1) * (108 + rng() * 20), y, 10 + rng() * 24)
   }
-  for (const y of crossings(map)) {
+  for (const y of crossings(b)) {
     const x = river(y)
     g.shadowColor = '#122422aa'
     g.shadowBlur = 10
@@ -249,9 +255,9 @@ export function terrain(b: Battle, art: Art) {
   }
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.shadowOffsetY = 3
-  for (const side of [0, 1] as const) {
-    const a = home(side),
-      sign = side ? -1 : 1
+  for (const side of b.factions.keys()) {
+    const a = home(side, b),
+      sign = a.x > W / 2 ? -1 : 1
     if (b.options.start !== 'Frontier') {
       sprite(g, art.frontier, 3, a.x - sign * 85, (a.y + sign * 110) * tilt, 56)
       sprite(g, art.frontier, 4, a.x + sign * 128, (a.y + sign * 16) * tilt, 49)

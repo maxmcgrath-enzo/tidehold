@@ -1,0 +1,100 @@
+import { useState } from 'react'
+import { Flag, Users, ChevronDown } from 'lucide-react'
+import { allied, colors, resources, score } from '../catalog'
+import { home } from '../world'
+import type { Control } from './control'
+import { Sprite } from './Commands'
+
+export function Dispatches({ c }: { c: Control }) {
+  const { b, side } = c
+  const players = b.options.players
+  const [collapsed, toggle] = useState(false)
+  const [gift, select] = useState<number>()
+  const news = b.reports
+    ?.filter((e) => e.side === side || (e.type !== 'news' && allied(b, e.side, side)))
+    .slice(-4)
+    .reverse()
+  const team = players?.some((_, i) => i !== side && allied(b, i, side))
+  const lost = b.factions[side].defeated
+  return (
+    <>
+      <div className="dispatches">
+        {news?.map((e, i) => (
+          <button className={e.type} key={i} onClick={() => c.field?.pan(e.x, e.y)}>
+            {e.side !== side && <strong style={{ color: colors[e.side] }}>{players?.[e.side].name} · </strong>}
+            {e.message}
+          </button>
+        ))}
+      </div>
+      {players && (
+        <aside className="standings">
+          <div className="rankHead">
+            <button onClick={() => toggle(!collapsed)}>
+              <Users size={16} />
+              Players <ChevronDown size={14} />
+            </button>
+            {team && !lost && (
+              <button title="Signal allies on the map (L)" onClick={() => c.signal()}>
+                <Flag size={15} />
+                Ping
+              </button>
+            )}
+          </div>
+          {!collapsed && (
+            <>
+              {players.map((p, i) => {
+                const ally = allied(b, i, side)
+                const out = b.factions[i].defeated
+                return (
+                  <button
+                    key={i}
+                    className={'scoreLine' + (out ? ' out' : '')}
+                    style={{ color: colors[i] }}
+                    title={
+                      out
+                        ? 'Eliminated'
+                        : i === side
+                          ? 'Your settlement'
+                          : ally
+                            ? 'Center on ally and send resources'
+                            : 'Enemy starting position'
+                    }
+                    onClick={() => {
+                      const at = home(i, b)
+                      c.field?.pan(at.x, at.y)
+                      select(!lost && !out && i !== side && ally && i !== gift ? i : undefined)
+                    }}
+                  >
+                    <small>{p.team ? 'T' + p.team : '—'}</small>
+                    <b>
+                      {p.name}
+                      {side === i ? ' · You' : ''}
+                    </b>
+                    <span>{out ? 'Out' : score(b.factions[i])}</span>
+                  </button>
+                )
+              })}
+              {gift !== undefined && !lost && !b.factions[gift].defeated && (
+                <div className="aidBox">
+                  Send 100 to {players[gift].name}
+                  <div>
+                    {resources.map((key, i) => (
+                      <button
+                        key={key}
+                        title={'Send 100 ' + key}
+                        onClick={() => c.send({ type: 'aid', recipient: gift, key })}
+                      >
+                        <Sprite sheet="supplies" index={i} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {lost && <p>Eliminated · Watching allies</p>}
+            </>
+          )}
+        </aside>
+      )}
+    </>
+  )
+}

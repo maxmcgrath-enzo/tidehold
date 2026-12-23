@@ -1,4 +1,4 @@
-import { monumentTicks, product, stats } from '../catalog'
+import { allied, monumentTicks, product, stats } from '../catalog'
 import { construction } from '../economy'
 import type { Control } from './control'
 import { MissionNote } from './Campaign'
@@ -52,11 +52,11 @@ export function Activity({ c }: { c: Control }) {
             return (
               <button
                 key={p.id}
-                className={p.side === side ? 'defend' : 'besiege'}
+                className={allied(b, p.side, side) ? 'defend' : 'besiege'}
                 onClick={() => c.field?.pan(p.x, p.y)}
               >
                 <Portrait kind="monument" />
-                <span>{p.side === side ? 'Defend' : 'Destroy'} Sunspire</span>
+                <span>{allied(b, p.side, side) ? 'Defend' : 'Destroy'} Sunspire</span>
                 <b>
                   {Math.floor(t / 60)}:{String(t % 60).padStart(2, '0')}
                 </b>

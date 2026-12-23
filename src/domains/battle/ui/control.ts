@@ -1,4 +1,5 @@
 import {
+  allied,
   type Building,
   type Product,
   stats,
@@ -53,7 +54,7 @@ export class Control {
   ) {
     this.b = session.battle
     this.side = session.side
-    this.view = { selected: [], cursor: home(this.side) }
+    this.view = { selected: [], cursor: home(this.side, this.b) }
     this.selectHome()
   }
   pause(value: boolean) {
@@ -103,7 +104,7 @@ export class Control {
   selectHome() {
     const p = this.mine.find((p) => p.kind === 'hall')
     if (p) this.choose([p])
-    const c = home(this.side)
+    const c = home(this.side, this.b)
     this.field?.pan(c.x, c.y)
   }
   selectIdle() {
@@ -120,8 +121,28 @@ export class Control {
     this.view.selected = units.map((p) => p.id)
     this.cancelMode()
   }
+  group(key: string) {
+    const ids = this.groups.get(key)
+    return ids ? this.mine.filter((p) => ids.includes(p.id)) : []
+  }
+  recall(key: string) {
+    const group = this.group(key)
+    if (!group.length) return
+    const selected = this.view.selected
+    if (group.length === selected.length && group.every((p) => selected.includes(p.id))) {
+      this.field?.pan(group[0].x, group[0].y)
+    }
+    this.choose(group)
+    this.render()
+  }
+  signal() {
+    this.cancelMode()
+    this.view.signalling = true
+    this.render()
+  }
   cancelMode() {
     this.view.wallStart = undefined
+    this.view.signalling = false
     this.view.placing = undefined
     this.view.march = undefined
     this.view.box = undefined
@@ -201,7 +222,7 @@ export class Control {
   async start(main: HTMLCanvasElement, mini: HTMLCanvasElement) {
     this.quit = false
     const run = ++this.run
-    const art = await loadArt()
+    const art = await loadArt(this.b.factions.length)
     if (this.quit || this.run !== run) return
     const f = (this.field = new Field(main, mini, this.b, this.side, art))
     if (this.session.seat) void this.connect()
@@ -269,6 +290,11 @@ export class Control {
     window.clearTimeout(this.hide)
   }
   act(at: Point, touch = false, ground = false, append = false) {
+    if (this.view.signalling) {
+      this.send({ type: 'signal', to: at })
+      this.cancelMode()
+      return
+    }
     const v = this.view,
       ids = v.selected
     const hit = ground ? undefined : this.field?.pick(at)
@@ -310,7 +336,7 @@ export class Control {
     v.ping = {
       ...at,
       start: performance.now(),
-      hostile: !!v.march || (!!hit && 'side' in hit && hit.side !== this.side),
+      hostile: !!v.march || (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
     }
     if (!append) this.cancelMode()
   }
@@ -319,7 +345,7 @@ export class Control {
     const at = this.field.point(e.clientX, e.clientY)
     this.view.cursor = at
     if (e.button === 2) {
-      if (this.view.placing || this.view.march) this.cancelMode()
+      if (this.view.placing || this.view.march || this.view.signalling) this.cancelMode()
       else this.act(at, false, false, e.shiftKey)
       return
     }
@@ -357,7 +383,7 @@ export class Control {
     const hit = f.pick(at)
     const own = hit && 'side' in hit && hit.side === this.side
     const useTap = d.touch && this.selection.some((p) => p.side === this.side && isTroop(p.kind))
-    if (v.placing || v.march || (useTap && (!own || ('progress' in hit && hit.progress < 1)))) {
+    if (v.signalling || v.placing || v.march || (useTap && (!own || ('progress' in hit && hit.progress < 1)))) {
       this.act(at, d.touch, false, e.shiftKey)
       v.wallStart = undefined
       return
@@ -388,13 +414,14 @@ export class Control {
   key(e: KeyboardEvent) {
     const k = e.key.toLowerCase()
     if (k === 'escape') {
-      if (this.view.march || this.view.placing) this.cancelMode()
+      if (this.view.march || this.view.placing || this.view.signalling) this.cancelMode()
       else this.menu()
       return
     }
     if (this.paused || this.b.winner !== undefined || (e.metaKey && !/^[1-9]$/.test(k))) return
     this.keys.add(k)
     if (e.repeat) return
+    if (k === 'l' && this.b.options.players) this.signal()
     if (k === 'b') this.send({ type: 'bell' })
     if (k === 'i') this.selectIdle()
     if (k === 'h') this.selectHome()
@@ -422,9 +449,12 @@ export class Control {
     if (/^[1-9]$/.test(k)) {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
-        this.groups.set(k, this.view.selected)
-        this.notify('Control group ' + k + ' saved')
-      } else if (this.groups.has(k)) this.choose(this.mine.filter((p) => this.groups.get(k)!.includes(p.id)))
+        const ids = this.selection.filter((p) => p.side === this.side).map((p) => p.id)
+        if (ids.length) this.groups.set(k, ids)
+        else if (!this.view.selected.length) this.groups.delete(k)
+        else return
+        this.notify('Control group ' + k + (ids.length ? ' saved' : ' cleared'))
+      } else if (!e.repeat) this.recall(k)
     }
     this.render()
   }

@@ -1,4 +1,6 @@
 import {
+  allied,
+  report,
   type Battle,
   maxHp,
   monumentTicks,
@@ -14,7 +16,7 @@ import {
   product,
   stepMs,
 } from './catalog'
-import { survey, scoutingGoal, dist, spawn, clamp, W, H, water } from './world'
+import { survey, scoutingGoal, dist, spawn, clamp, W, worldHeight, water } from './world'
 import { startTrade, routeIncome } from './orders'
 import { checkMission } from './missions'
 import { playComputer } from './strategy'
@@ -31,8 +33,9 @@ function produce(b: Battle, p: Piece) {
   if (p.training + 1e-7 < product(k, f.age).seconds) return
   p.training = 0
   p.queue.shift()
+  report(b, p.side, p, product(k, f.age).name + (isTroop(k) ? ' trained' : ' complete'))
   if (isTroop(k)) {
-    const q = spawn(b, p.side, k, { x: p.x, y: clamp(p.y + stats[p.kind].radius + 25, 26, H - 22) })
+    const q = spawn(b, p.side, k, { x: p.x, y: clamp(p.y + stats[p.kind].radius + 25, 26, worldHeight(b) - 22) })
     if (k === 'cart') startTrade(b, q, p)
     else if (p.rallyNode && k === 'worker') q.order = { type: 'target', id: p.rallyNode }
     else if (p.rally) q.order = { type: 'move', to: p.rally }
@@ -49,13 +52,16 @@ function produce(b: Battle, p: Piece) {
 function opponent(b: Battle, p: Piece) {
   if (p.kind === 'worker' || !stats[p.kind].power) return
   const s = stats[p.kind]
+  const range = Math.max(reach(b, p), s.speed && !p.holding && p.kind !== 'trebuchet' ? 191 : 0)
   let best: Piece | undefined,
     value = Infinity
   for (const q of b.pieces) {
-    if (p.side === q.side || q.sheltered || q.hp <= 0) continue
-    const d = dist(p, q) - stats[q.kind].radius
+    if (allied(b, p.side, q.side) || q.sheltered || q.hp <= 0) continue
+    const radius = stats[q.kind].radius
+    if (Math.abs(p.x - q.x) > range + radius || Math.abs(p.y - q.y) > range + radius) continue
+    const d = dist(p, q) - radius
     if (p.kind === 'trebuchet' && (d < 135 || isTroop(q.kind))) continue
-    if (d > Math.max(reach(b, p), s.speed && !p.holding && p.kind !== 'trebuchet' ? 191 : 0)) continue
+    if (d > range) continue
     const priority = d + ((p.kind === 'ram' || p.kind === 'catapult') === isTroop(q.kind) ? 130 : 0)
     if (priority < value) {
       best = q
@@ -75,7 +81,7 @@ function followRoute(b: Battle, p: Piece) {
 function care(b: Battle, p: Piece) {
   const o = p.order
   const eligible = (t: Piece) =>
-    p.side === t.side && t !== p && !t.sheltered && t.hp > 0 && isTroop(t.kind) && t.hp < maxHp(b, t)
+    allied(b, p.side, t.side) && t !== p && !t.sheltered && t.hp > 0 && isTroop(t.kind) && t.hp < maxHp(b, t)
   const ally =
     o?.type === 'target'
       ? b.pieces.find((t) => t.id === o.id && eligible(t))
@@ -227,14 +233,38 @@ function separate(b: Battle) {
       for (const unit of [p, q]) {
         if (unit.deployed) continue
         const amount = unit === p ? overlap : -overlap
-        const pos = { x: clamp(unit.x + dx * amount, 9, W - 9), y: clamp(unit.y + dy * amount, 9, H - 9) }
-        if (!water(pos, b.options.map) && !blocked(b, unit, pos)) Object.assign(unit, pos)
+        const pos = {
+          x: clamp(unit.x + dx * amount, 9, W - 9),
+          y: clamp(unit.y + dy * amount, 9, worldHeight(b) - 9),
+        }
+        if (!water(pos, b) && !blocked(b, unit, pos)) Object.assign(unit, pos)
       }
     }
   }
 }
 function controlShrines(b: Battle) {
   for (const s of b.shrines ?? []) {
+    if (b.options.players) {
+      const troops = b.pieces.filter((p) => p.hp > 0 && isMilitary(p.kind) && dist(s, p) <= 109)
+      const side = troops[0]?.side
+      s.contested = troops.some((p) => !allied(b, side, p.side))
+      if (s.contested) continue
+      if (side !== undefined) {
+        if (s.claimant === undefined || s.control <= 0) {
+          s.claimant = side
+          s.control = 0
+        }
+        s.control = clamp(s.control + (allied(b, s.claimant, side) ? 1 : -1), 0, captureTicks)
+      }
+      const owner = shrineOwner(s)
+      if (owner !== undefined) {
+        const recipients = b.factions
+          .map((_, i) => i)
+          .filter((i) => !b.factions[i].defeated && allied(b, i, owner))
+        for (const i of recipients) collect(b, i, 'gold', (2 * dt) / recipients.length)
+      }
+      continue
+    }
     let force = 0
     for (const p of b.pieces) {
       if (p.hp > 0 && isMilitary(p.kind) && dist(s, p) <= 109) force |= 1 << p.side
@@ -251,6 +281,7 @@ function controlShrines(b: Battle) {
 export function step(b: Battle, count = 1) {
   for (let i = 0; i < count && b.winner === undefined; i++) {
     b.tick++
+    if (b.reports?.length) b.reports = b.reports.filter((e) => b.tick - e.tick < 85)
     if (b.traces?.length)
       b.traces = b.traces.filter(
         (t) => b.tick - t.tick < (t.type === 'income' ? 13 : t.type === 'ruin' ? 240 : 85),

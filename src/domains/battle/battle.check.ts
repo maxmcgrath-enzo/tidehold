@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { campaign } from './missions'
 import {
+  allied,
+  isTroop,
+  starts,
   population,
   maxHp,
   monumentTicks,
@@ -12,7 +15,7 @@ import {
   stats,
   type Battle,
 } from './catalog'
-import { createBattle, deposits, spawn, dist, home, water } from './world'
+import { createBattle, deposits, spawn, dist, home, water, visible, worldHeight, W } from './world'
 import { command, price } from './orders'
 import { step } from './simulation'
 import { battleCommand } from './validate'
@@ -678,4 +681,82 @@ test('towers can focus a chosen enemy and resume local defense when it leaves ra
   step(b, 15)
   assert.equal(tower.order, undefined)
   assert.ok(near.hp < stats.worker.hp)
+})
+
+function multiplayer(teams: number[], map = 0, start: (typeof starts)[number] = 'Town') {
+  return createBattle({
+    map,
+    start,
+    difficulty: 'Duel',
+    players: teams.map((team, i) => ({ team, house: i % 3, name: 'Player ' + i })),
+  })
+}
+
+test('all 84 multiplayer starts put towns on dry land with room for every settlement', () => {
+  for (let size = 2; size <= 8; size++) {
+    for (let map = 0; map < 3; map++)
+      for (const start of starts) {
+        const b = multiplayer(Array(size).fill(0), map, start)
+        const label = [size, map, start].join(' ')
+        const buildings = b.pieces.filter((p) => !isTroop(p.kind))
+        assert.equal(new Set(buildings.filter((p) => p.kind === 'hall').map((p) => p.side)).size, size, label)
+        for (const p of b.pieces) {
+          const r = stats[p.kind].radius
+          assert.ok(
+            p.x >= r && p.y >= r && p.x <= W - r && p.y <= worldHeight(b) - r && !water(p, b),
+            label + ' ' + p.kind,
+          )
+          if (!isTroop(p.kind))
+            for (const q of buildings)
+              if (q.side !== p.side)
+                assert.ok(dist(p, q) >= r + stats[q.kind].radius, label + ' ' + p.kind + ' ' + q.kind)
+        }
+        step(b, 2)
+        assert.ok(!b.reports?.some((e) => e.type === 'attack'), label)
+      }
+  }
+})
+
+test('allies share exploration and supplies but retain control over their own units', () => {
+  const b = multiplayer([1, 2, 1, 2, 1, 2, 1, 2])
+  const ally = find(b, 'hall', 6)
+  assert.ok(visible(b, 0, ally))
+  assert.ok(!visible(b, 1, ally))
+  assert.deepEqual(b.factions[0].known, b.factions[6].known)
+  assert.ok(command(b, 0, { type: 'train', id: ally.id, kind: 'worker' }))
+  assert.ok(command(b, 0, { type: 'order', ids: [find(b, 'sword').id], order: { type: 'target', id: ally.id } }))
+  const gift = { type: 'aid', recipient: 6, key: 'gold' } as const
+  assert.ok(command(b, 0, { ...gift, recipient: 7 }))
+  assert.equal(command(b, 0, gift), undefined)
+  assert.ok(command(b, 0, gift))
+  assert.equal(b.factions[0].stock.gold, 60)
+  assert.equal(b.factions[6].stock.gold, 260)
+  assert.equal(command(b, 0, { type: 'signal', to: { x: 2000, y: 4200 } }), undefined)
+  assert.equal(b.reports?.at(-1)?.type, 'signal')
+  assert.ok(command(b, 0, { type: 'signal', to: { x: 2000, y: 5000 } }))
+})
+
+test('an alliance can occupy a shrine together and splits its income', () => {
+  const b = multiplayer([1, 2, 1, 2], 1, 'Frontier')
+  b.pieces = b.pieces.filter((p) => p.kind !== 'worker')
+  const shrine = b.shrines![0]
+  for (const side of [0, 2]) Object.assign(find(b, 'scout', side), { x: shrine.x + side * 20, y: shrine.y })
+  step(b, 60)
+  assert.equal(shrineOwner(shrine), 0)
+  const gold = b.factions.map((f) => f.stock.gold)
+  step(b, 10)
+  for (const [i, f] of b.factions.entries()) assert.ok(Math.abs(f.stock.gold - gold[i] - (i % 2 ? 0 : 1)) < 0.001)
+})
+
+test('surrender eliminates only one commander and solo players remain opponents', () => {
+  const b = multiplayer([0, 0, 1, 1])
+  assert.equal(allied(b, 0, 1), false)
+  for (const i of [2, 0]) {
+    assert.equal(command(b, i, { type: 'resign' }), undefined)
+    assert.equal(b.winner, undefined)
+    assert.ok(b.pieces.every((p) => p.side !== i))
+    assert.ok(command(b, i, { type: 'bell' }))
+  }
+  command(b, 1, { type: 'resign' })
+  assert.equal(b.winner, 3)
 })

@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+const base = process.argv[2] || 'http://127.0.0.1:5186'
+if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname)) throw Error('Use a local preview')
+const tokens = Array.from({ length: 10 }, () => crypto.randomUUID())
+let code
+async function send(i, action, fields = {}) {
+  const res = await fetch(base + '/api/rooms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: tokens[i], action, code, ...fields }),
+  })
+  assert.equal(res.status, 200)
+  const result = await res.json()
+  assert.ok(!tokens.some((t) => JSON.stringify(result).includes(t)), 'Private seat leaked')
+  return result
+}
+const listed = async () => (await send(9, 'list')).rooms.find((r) => r.code === code)
+code = (await send(0, 'create', { name: 'Captain', listed: false, capacity: 2 })).code
+assert.equal(await listed(), undefined)
+await send(1, 'join')
+await send(1, 'configure', { team: 1 })
+await send(1, 'ready', { ready: true })
+assert.match((await send(0, 'start')).error, /opposing/)
+await send(0, 'leave')
+code = (await send(0, 'create', { name: 'Captain', capacity: 8, listed: true, map: 2, start: 'Imperial' })).code
+assert.equal((await listed()).count, 1)
+const spare = await send(9, 'join')
+assert.ok((await send(9, 'start')).error)
+assert.ok((await send(9, 'kick', { member: spare.lobby.members[0].id })).error)
+await send(0, 'kick', { member: spare.lobby.members[1].id })
+assert.ok((await send(9, 'sync')).error)
+const guests = await Promise.all(
+  tokens.slice(1, 8).map((_, i) => send(i + 1, 'join', { name: 'Player ' + (i + 2), house: i % 3 })),
+)
+assert.ok(
+  guests.every((r) => r.lobby),
+  JSON.stringify(guests.filter((r) => !r.lobby)),
+)
+assert.equal(new Set(guests.map((r) => r.side)).size, 7)
+assert.equal(await listed(), undefined)
+assert.match((await send(8, 'join')).error, /full/)
+assert.match((await send(0, 'start')).error, /ready/)
+await Promise.all(guests.map((_, i) => send(i + 1, 'configure', { team: i < 3 ? 1 : 2 })))
+await Promise.all(guests.map((_, i) => send(i + 1, 'ready', { ready: true })))
+const opening = await send(0, 'start')
+assert.ok(opening.battle, opening.error)
+assert.equal(opening.battle.factions.length, 8)
+assert.equal(opening.battle.options.players.filter((p) => p.team === 1).length, 4)
+assert.ok((await send(8, 'join')).error)
+const ids = opening.battle.pieces.filter((p) => p.kind === 'hall').map((p) => p.id)
+const orders = await Promise.all(
+  [opening, ...guests].map(({ side }, i) =>
+    send(i, 'sync', { sequence: 1, orders: [{ type: 'train', kind: 'worker', id: ids[side] }] }),
+  ),
+)
+assert.ok(orders.every((r) => r.battle && r.warnings.length === 0))
+assert.ok(
+  (await send(1, 'sync', { sequence: 2, orders: [{ type: 'train', kind: 'worker', id: ids[0] }] })).warnings
+    .length,
+)
+const check = await send(0, 'sync')
+assert.equal(check.battle.pieces.filter((p) => p.kind === 'hall' && p.queue.length === 1).length, 8)
+assert.equal((await send(4, 'leave')).battle.winner, undefined)
+await send(5, 'leave')
+await send(6, 'leave')
+const victory = (await send(7, 'leave')).battle
+assert.equal(victory.winner, 0)
+assert.equal((await send(2, 'sync')).battle.winner, 0)
+console.log(
+  'Lobby discovery, private codes, host permissions, seat races, eight clients, readiness, teams, synchronized training, ownership and 4v4 victory passed.',
+)

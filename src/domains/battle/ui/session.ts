@@ -1,3 +1,4 @@
+import type { Lobby, Listing } from '@/domains/rooms'
 import type { Battle, Options, Command, Side } from '../catalog'
 
 export type Seat = { code: string; token: string }
@@ -17,12 +18,33 @@ export function saveBattle(b: Battle) {
     }
   }
 }
-type Reply = Session & { code: string; waiting?: boolean; warnings?: string[]; error?: string }
+type Reply = Session & {
+  lobby?: Lobby
+  rooms?: Listing[]
+  code: string
+  waiting?: boolean
+  warnings?: string[]
+  error?: string
+  retry?: boolean
+}
 export class RoomError extends Error {}
 export async function exchange(
-  action: 'create' | 'join' | 'sync' | 'leave',
+  action: 'list' | 'start' | 'ready' | 'configure' | 'kick' | 'create' | 'join' | 'sync' | 'leave',
   seat: Seat,
-  extras: { start?: Options['start']; house?: number; map?: number; orders?: Command[]; sequence?: number } = {},
+  extras: {
+    member?: string
+    team?: number
+    ready?: boolean
+    capacity?: number
+    listed?: boolean
+    teams?: boolean
+    name?: string
+    start?: Options['start']
+    house?: number
+    map?: number
+    orders?: Command[]
+    sequence?: number
+  } = {},
 ): Promise<Reply> {
   const r = await fetch('/api/rooms', {
     method: 'POST',
@@ -38,6 +60,7 @@ export async function exchange(
   })
   if (!r.ok) throw Error('Connection interrupted')
   const data: Reply = await r.json()
+  if (data.retry) throw Error(data.error)
   if (data.error) throw new RoomError(data.error)
   return data
 }

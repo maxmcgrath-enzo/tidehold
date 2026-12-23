@@ -1,8 +1,19 @@
 # Tidehold
 
-A medieval real-time strategy game for one or two players. Choose a house, grow your town, cross the river and destroy the rival Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
+[Play Tidehold in your browser](https://tidehold-realms.max-mcgrath22.chatgpt.site)
 
-## What's new in 4.0
+Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–8 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
+
+## Multiplayer in 5.0
+
+1. Choose **Multiplayer**, enter a commander name and select a house. Join an open game, enter a room code or choose **Create game**.
+2. Hosts choose the map, starting settlement, capacity, **Teams** or **Free for all**, and **Public** or **Invite only**. Full rooms and matches in progress disappear from the public lobby. Hosts can remove guests before play starts.
+3. For a 4v4 match, set eight seats and split the roster evenly between Team 1 and Team 2. You can use up to four numbered teams or play solo. Each guest clicks **Ready up**. Once at least two opposing sides are ready, the host clicks **Start battle**. Empty seats are fine.
+4. Allies share scouting, gates and shrine income. Press **L** and click the field or minimap to signal allies. Click a teammate in the standings to center on their town and send 100 food, wood, gold or stone. Losing a hall eliminates that commander. Surviving teammates can still win.
+
+The battlefield expands for five or more players. Click a training, research, construction or attack notice to jump there. The standings award one point per ten resources gathered, 25 per kill and 100 per age advanced.
+
+## Building, gathering and fighting
 
 - **Construction** · Drag out up to 20 sections under Defense → Wall. The whole line must fit and be affordable. Select a site to see its crew and completion estimate, send an idle builder or cancel for the unused materials. Choose Add gate on a completed wall to open an allied passage for 40 wood and 45 stone. Repairing 24 HP uses one stone on masonry or one wood on other buildings.
 - **Gathering** · Workers share the time needed to fell a tree or hunt an animal. A finished storehouse or mill sends its crew to the nearest compatible resource within 340 units unless you queued other work. Select a worker to see the route. Use **R** to bank a partial load and resume work. Hover a stock total to see recent income in five-second intervals. Crosscut saws at the storehouse improve woodcutting.
@@ -15,20 +26,21 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 
 ## Field commands
 
+- Press **Ctrl + 1–9** to save a control group. Press its number or click its portrait to recall it. Repeat to center on the group. Save an empty selection to clear it.
 - Use **E** to let selected Pathfinders, Knights and Tide Riders explore. A direct movement order takes control again. Your explored area is saved.
 - A trebuchet needs three seconds to pack or deploy. Use **T** to change modes. An attack order on a visible distant building handles movement and deployment automatically. Keep close-range defenders around it.
 - Double-click a production building to select other nearby buildings of the same kind. Shift-click a unit to order up to five across the selected queues. Click a production icon near the top of the battlefield to center on its building.
 - Select a villager and choose **Civic** for Lookouts, Guild Halls, Academies and the Sunspire. Guild Halls train villagers and accept all resources. Your original Town Hall remains the seat of power.
 - Right-click a farm with a villager to boost its harvest. Finish two markets and train a caravan to run between them. A longer route pays more per round trip. Use the Trade command to assign a new route.
 
-## Skirmishes and duels
+## Skirmishes and online battles
 
 - **Frontier** opens with three villagers and a Pathfinder. **Town** starts with a working settlement. **Stronghold** starts in the Crown Age with a citadel, market, villagers and an army. **Imperial** adds veteran units, a siege workshop, an academy, a trebuchet and funds to raise the Sunspire.
 - Each house trains a different guard at its citadel. Westmere has Crown Wardens, Ironcliff has Axe Hurlers and Stormbay has Tide Riders. The Tech Tree shows training costs, research, bonuses and the building that provides each one.
 - Build windmills near food and storehouses near wood, stone or gold. Select the hall and right-click a resource to rally new workers to it. Press B to call everyone home during a raid and again to send them back to work.
 - Hold Shift while placing buildings to queue them. Walls snap together. An allied gate lets friendly units pass. Right-click with Shift to queue movement orders. Press P for patrol or M for attack-move, then choose a destination. Space centers the view on the latest attack.
 - Station troops on a river shrine for six seconds to earn two gold per second. A contested shrine pays nothing. The two gold diamonds on the minimap mark their locations. Existing saves and rooms from the first release keep their original map without shrines.
-- Select a market to exchange 100 food, wood or stone for gold. Trades change prices for both players. Minting reduces the spread.
+- Select a market to exchange 100 food, wood or stone for gold. Trades change prices for all players. Minting reduces the spread.
 
 ## Run locally
 
@@ -46,9 +58,8 @@ Open [Tidehold](http://127.0.0.1:5186/) in a browser. On later runs only the dev
 ## Saves and multiplayer
 
 - A solo skirmish autosaves on this device every five game seconds. A new skirmish replaces the previous save. The game menu pauses solo games.
-- For a duel choose Multiplayer, pick a house and map, then Create room. Share the invite link or code with one player who can access the site. They can choose their own house. The host chooses the map and starting settlement. The match starts when they join.
-- Refresh the same tab to reconnect. A seat is tied to the tab. Closing a tab doesn't forfeit a match. The game continues while either player is connected, and the menu does not pause online games. Inactive rooms expire after 24 hours.
-- The server advances the match in 100 ms steps, validates orders per seat, and serializes writes with a revision check. Clients predict between snapshots. Fog of war is visual. The full state is sent to both players, so use this for friendly games.
+- Refresh the same tab to reconnect. A seat is tied to the tab. Closing a tab doesn't forfeit a match. Waiting seats expire after 90 seconds without a connection. The match continues while a player is connected, even when the menu is open. Inactive rooms expire after 24 hours.
+- The server advances the match in 100 ms steps, validates orders per seat, and serializes writes with a revision check. Clients predict between snapshots. Fog of war is visual. The full state is sent to all players, so use this for friendly games.
 - A mouse and keyboard work best for controlling large groups. On touchscreens use taps to select and give orders, drag to pan, and use the army shortcut for groups.
 
 ## Checks
@@ -58,6 +69,7 @@ npm test
 npm run typecheck
 # With the development server running
 node scripts/check-duel.mjs
+node scripts/check-lobby.mjs
 ```
 
 The battle rules and canvas UI live in src/domains/battle. The rooms context owns seat claims, order sequencing and D1 persistence. The API route translates HTTP requests and returns the room result. Artwork and generation prompts are listed in [ART.md](ART.md). The score and effects were generated with Sound. Font licenses are included in public/fonts.

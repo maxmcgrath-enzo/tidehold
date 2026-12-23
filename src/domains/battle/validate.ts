@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { buildings, formations, troops, goods, tech, type Research, type Command } from './catalog'
-import { W, H } from './world'
+import { resources, buildings, formations, troops, goods, tech, type Research, type Command } from './catalog'
+import { W, maxHeight } from './world'
 const id = z.number().int().positive()
 const ids = z.array(id).min(1).max(80)
-const to = z.object({ x: z.number().min(0).max(W), y: z.number().min(0).max(H) })
+const to = z.object({ x: z.number().min(0).max(W), y: z.number().min(0).max(maxHeight) })
 const order = z.union([
   z.object({ type: z.enum(['move', 'march', 'patrol', 'bombard']), to }),
   z.object({ type: z.literal('target'), id: z.number().int() }),
@@ -11,6 +11,8 @@ const order = z.union([
 export const battleCommand: z.ZodType<Command> = z.discriminatedUnion('type', [
   z.object({ type: z.enum(['abandon', 'autoSeed', 'reseed', 'gatehouse']), id }),
   z.object({ type: z.literal('deliver'), ids }),
+  z.object({ type: z.literal('signal'), to }),
+  z.object({ type: z.literal('aid'), recipient: z.number().int().min(0).max(7), key: z.enum(resources) }),
   z.object({ type: z.literal('bell') }),
   z.object({ type: z.literal('special'), ids, action: z.enum(['explore', 'deploy', 'tradeRoute']) }),
   z.object({ type: z.literal('trade'), key: z.enum(goods), buy: z.boolean() }),

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import type { Control } from './control'
 import {
+  allied,
   canExplore,
   isMilitary,
   pieceName,
@@ -98,7 +99,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
       <div className="objective">
         <Castle />
         <div>
-          <h3>Capture the valley</h3>Destroy the rival Town Hall or defend a completed Sunspire for two minutes.
+          <h3>Capture the valley</h3>Destroy every enemy Town Hall or defend a completed Sunspire for two minutes.
         </div>
       </div>
     )
@@ -163,7 +164,9 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 {Math.ceil(p.hp)} / {cap} HP {s.power > 0 && <> · {damage(b, p)} ATK</>}
               </small>
               {!mine ? (
-                <small>Enemy</small>
+                <small>
+                  {allied(b, p.side, side) ? 'Ally' : 'Enemy'} {b.options.players?.[p.side].name}
+                </small>
               ) : p.kind === 'cart' ? (
                 <small>{a && z ? routeIncome(a, z) + ' gold / trip' : 'Awaiting route'}</small>
               ) : (

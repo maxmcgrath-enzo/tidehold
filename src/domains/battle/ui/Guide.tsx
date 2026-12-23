@@ -16,10 +16,14 @@ export function Guide() {
         {!tab && (
           <>
             <p>
-              <b>Destroy the rival Town Hall.</b> Your enemy starts across the river at the ring on the minimap.
-              Protect your own hall to survive. You can also win by building a Sunspire from the Civic tab in the
-              Imperial Age and defending it for two minutes. A gold ring on the minimap reveals a completed
-              Sunspire.
+              <b>Destroy every enemy Town Hall.</b> Look for the colored rings on the minimap. Protect your own
+              hall to survive. You can also win by building a Sunspire from the Civic tab in the Imperial Age and
+              defending it for two minutes. A gold ring on the minimap reveals a completed Sunspire.
+            </p>
+            <p>
+              <b>Team games.</b> Choose the same team as your allies in Multiplayer. You share scouting, gates and
+              shrine income. Use L and click the field or minimap to signal allies. Select a teammate in the
+              standings to send 100 supplies. Click a battle report to jump to the action.
             </p>
             <p>
               <b>Capture river shrines.</b> Send soldiers to a gold diamond on the minimap. Stay inside the ring
@@ -60,7 +64,8 @@ export function Guide() {
             <p>
               <b>Hotkeys</b> · H for home, I for an idle villager, F for your army, M to attack-move, P to patrol,
               Space to jump to the latest attack, Q to train the first unit in a selected building, Esc to cancel
-              or open the menu. Ctrl + 1–9 saves a group. Press its number to recall it.
+              or open the menu. Ctrl + 1–9 saves a group. Press its number or click its portrait to recall it.
+              Repeat to center the view. Save an empty selection to clear a group.
             </p>
           </>
         )}

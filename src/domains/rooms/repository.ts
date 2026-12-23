@@ -1,16 +1,24 @@
 import { getDb } from '@/db'
-import { eq, and, lt } from 'drizzle-orm'
+import { eq, and, lt, gt, desc, sql } from 'drizzle-orm'
 import { rooms } from './schema'
 
 export const storage = {
-  async create(code: string, host: string, updated: number, battle: string) {
+  async open(since: number) {
+    return getDb()
+      .select({ room: sql<string>`json_extract(${rooms.battle}, '$.lobby')` })
+      .from(rooms)
+      .where(and(eq(rooms.guest, 'public'), gt(rooms.updated, since)))
+      .orderBy(desc(rooms.updated))
+      .limit(50)
+  },
+  async create(code: string, host: string, updated: number, battle: string, guest?: string) {
     const db = getDb()
     await db.delete(rooms).where(lt(rooms.updated, updated - 86400000))
     return (
       (
         await db
           .insert(rooms)
-          .values({ code, host, updated, battle })
+          .values({ code, host, updated, battle, guest })
           .onConflictDoNothing()
           .returning({ code: rooms.code })
       ).length > 0
