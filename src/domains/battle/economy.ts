@@ -247,6 +247,28 @@ function tendField(b: Battle, p: Piece, q: Piece) {
 }
 export const buildRate = (f: Faction, q: Piece) =>
   (f.research.includes('survey') ? 1.35 : 1) / stats[q.kind].seconds
+export function idleVillagers(b: Battle, side: Piece['side']) {
+  if (b.factions[side].alarm) return []
+  return b.pieces.filter(
+    (p) =>
+      p.side === side &&
+      p.kind === 'worker' &&
+      p.hp > 0 &&
+      !p.sheltered &&
+      !p.order &&
+      !p.delivery &&
+      !p.next?.length,
+  )
+}
+export function buildQueue(b: Battle, worker: Piece) {
+  const sites: Piece[] = []
+  for (const order of [worker.order, ...(worker.next ?? [])]) {
+    if (order?.type !== 'target' || order.id < 0) continue
+    const site = b.pieces.find((p) => p.id === order.id && p.side === worker.side && p.progress < 1)
+    if (site) sites.push(site)
+  }
+  return sites
+}
 export function construction(b: Battle, q: Piece) {
   const crew = b.pieces.filter((v) => tending(v, q))
   const active = crew.filter((v) => v.working).length
@@ -272,9 +294,14 @@ export function construct(b: Battle, p: Piece, q: Piece) {
     return
   }
   if (q.progress === 1 && q.hp >= s.hp - 0.001) {
-    if (!p.next?.length && q.kind === 'farm') return tendField(b, p, q)
-    p.order = !p.next?.length && p.resume ? { type: 'target', id: p.resume } : undefined
+    if (p.next?.length) {
+      p.order = p.next.shift()
+      return
+    }
+    const resume = p.resume
     p.resume = undefined
+    if (q.kind === 'farm') return tendField(b, p, q)
+    p.order = resume ? { type: 'target', id: resume } : undefined
     return
   }
   if (!walk(b, p, q, s.radius + 22)) return
@@ -291,7 +318,12 @@ export function construct(b: Battle, p: Piece, q: Piece) {
     }
     if (q.progress === 1 && (q.kind === 'depot' || q.kind === 'mill')) {
       const job = findResource(b, q, (d) => accepts(q, d.key), 340)
-      if (job) for (const v of b.pieces) if (tending(v, q) && !v.next?.length) v.order = job
+      if (job)
+        for (const v of b.pieces)
+          if (tending(v, q) && !v.next?.length) {
+            v.order = job
+            v.resume = undefined
+          }
     }
     return
   }

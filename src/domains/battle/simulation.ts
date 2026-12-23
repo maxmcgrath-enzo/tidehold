@@ -27,11 +27,11 @@ import {
   product,
   stepMs,
 } from './catalog'
-import { survey, scoutingGoal, dist, spawn, clamp, W, worldHeight, water } from './world'
+import { survey, scoutingGoal, dist, spawn, clamp, worldWidth, worldHeight, water } from './world'
 import { startTrade, routeIncome, release } from './orders'
 import { checkMission } from './missions'
 import { playComputers } from './strategy'
-import { walk, blocked } from './movement'
+import { walk, blocked, trainingExit } from './movement'
 import { strike, resolveShots, inRange, finishStrike } from './combat'
 import { collect, harvest, deliver, construct, farm } from './economy'
 const dt = stepMs / 1000
@@ -44,13 +44,17 @@ function produce(b: Battle, p: Piece) {
   if (p.training + 1e-7 < product(k, f.age).seconds) return
   p.training = 0
   p.queue.shift()
-  report(b, p.side, p, product(k, f.age, f.house).name + (isTroop(k) ? ' trained' : ' complete'))
+  const name = product(k, f.age, f.house).name
   if (isTroop(k)) {
-    const q = spawn(b, p.side, k, { x: p.x, y: clamp(p.y + stats[p.kind].radius + 25, 26, worldHeight(b) - 22) })
+    const q = spawn(b, p.side, k, trainingExit(b, p, k))
+    report(b, p.side, q, name + ' trained', 'news', q.id)
     if (k === 'cart' && !p.rally) startTrade(b, q, p)
     else if (p.rallyNode && k === 'worker') q.order = { type: 'target', id: p.rallyNode }
     else if (p.rally) q.order = { type: 'move', to: p.rally }
-  } else if (k === 'advance') f.age++
+    return
+  }
+  report(b, p.side, p, name + ' complete')
+  if (k === 'advance') f.age++
   else {
     f.research.push(k)
     for (const q of b.pieces) {
@@ -327,7 +331,9 @@ function separate(b: Battle) {
       const padding =
         engaged && allied(b, p.side, q.side) && isMilitary(p.kind) && isMilitary(q.kind)
           ? 4 + (4 * Math.abs(p.y - q.y)) / (d || 1)
-          : 0
+          : !engaged && !p.moving && !q.moving && !p.working && !q.working
+            ? 7
+            : 0
       const overlap = (stats[p.kind].radius + stats[q.kind].radius + padding - d) * 0.38
       if (overlap <= 0) continue
       const dx = d ? (p.x - q.x) / d : 1,
@@ -336,7 +342,7 @@ function separate(b: Battle) {
         if (unit.deployed) continue
         const amount = unit === p ? overlap : -overlap
         const pos = {
-          x: clamp(unit.x + dx * amount, 9, W - 9),
+          x: clamp(unit.x + dx * amount, 9, worldWidth(b) - 9),
           y: clamp(unit.y + dy * amount, 9, worldHeight(b) - 9),
         }
         if (!water(pos, b) && !blocked(b, unit, pos)) Object.assign(unit, pos)

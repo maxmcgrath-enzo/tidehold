@@ -246,15 +246,15 @@ export class Cutaway {
   private layer = canvas(760, 760)
   private mask = canvas(160, 160)
   constructor() {
-    const fade = this.mask.createRadialGradient(80, 80, 21, 80, 80, 80)
-    fade.addColorStop(0, '#000e')
-    fade.addColorStop(0.6, '#000a')
+    const fade = this.mask.createRadialGradient(80, 80, 31, 80, 80, 80)
+    fade.addColorStop(0, '#000')
+    fade.addColorStop(0.6, '#000c')
     fade.addColorStop(1, '#0000')
     this.mask.fillStyle = fade
     this.mask.fillRect(0, 0, 160, 160)
   }
   draw(g: Brush, x: number, y: number, z: number, units: Piece[], paint: (ctx: Brush) => void) {
-    const hidden = units.filter((p) => Math.abs(p.x - x) < z * 0.38 && p.y * tilt < y && p.y * tilt > y - z * 0.78)
+    const hidden = units.filter((p) => Math.abs(p.x - x) < z * 0.46 + 12 && p.y * tilt < y && p.y * tilt > y - z)
     if (!hidden.length) return paint(g)
     const l = this.layer
     l.clearRect(0, 0, 760, 760)
@@ -264,7 +264,7 @@ export class Cutaway {
     paint(l)
     l.globalCompositeOperation = 'destination-out'
     for (const p of hidden) {
-      const r = stats[p.kind].size * 0.83
+      const r = stats[p.kind].size
       l.drawImage(this.mask.canvas, p.x - x - r, p.y * tilt - y - 0.38 * stats[p.kind].size - r, 2 * r, 2 * r)
     }
     l.restore()

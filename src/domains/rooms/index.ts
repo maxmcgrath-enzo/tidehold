@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   createBattle,
+  newMatch,
   starts,
   houses,
   levels,
@@ -66,12 +67,11 @@ function newCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => alphabet[n % 32]).join('')
 }
-function addPlayer(state: State, input: Partial<Input>, now: number) {
+function addPlayer(state: State, input: Partial<Input>, now: number, computer?: Commander['computer']) {
   const lobby = state.lobby!
   const i = lobby.members.length
   const count = (team: number) => lobby.members.filter((m) => m.team === team).length
   const team = lobby.teams ? (input.team ?? (count(1) <= count(2) ? 1 : 2)) : 0
-  const { computer } = input
   const base = input.name ?? (computer ? 'Computer' : 'Commander ' + (i + 1))
   let name = base
   let n = 1
@@ -130,7 +130,7 @@ function manage(state: State, input: Input, now: number) {
     if (side !== 0) return { error: 'Only the host can add computers.' }
     if (members.length >= lobby.capacity) return { error: 'Room is full.' }
     const house = Math.floor(Math.random() * houses.length)
-    addPlayer(state, { computer: input.computer ?? 'Standard', team: input.team ?? 2, house }, now)
+    addPlayer(state, { team: input.team ?? 2, house }, now, input.computer ?? 'Standard')
     changed = true
   }
   if (action === 'configure') {
@@ -153,7 +153,7 @@ function manage(state: State, input: Input, now: number) {
       return { error: 'At least two opposing sides are needed.' }
     if (!members.every((m) => m.ready)) return { error: 'Wait for everyone to ready up.' }
     const players = members.map(({ name, team, house, computer }) => ({ name, team, house, computer }))
-    state.battle = createBattle({ players, map: lobby.map, start: lobby.start, difficulty: 'Duel' })
+    state.battle = newMatch({ players, map: lobby.map, start: lobby.start, difficulty: 'Duel' })
     state.last = members.map(() => 0)
     delete state.lobby
     changed = true
@@ -184,7 +184,7 @@ export async function playRoom(raw: unknown) {
         const lobby: Lobby = {
           code,
           map,
-          start: input.start ?? 'Town',
+          start: input.start ?? 'Frontier',
           capacity: input.capacity,
           listed: input.listed,
           teams: input.teams,

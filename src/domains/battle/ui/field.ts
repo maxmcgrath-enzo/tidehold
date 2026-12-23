@@ -18,20 +18,18 @@ import {
   isTroop,
 } from '../catalog'
 import {
-  W,
+  worldWidth,
   worldHeight,
+  visible,
   tilt,
   river,
   home,
   clamp,
   random,
-  visible,
-  remember,
-  explored,
+  observations,
   type Sightings,
   sight,
-  sector,
-  remaining,
+  sectorSize,
   deposits,
   type Deposit,
 } from '../world'
@@ -40,8 +38,8 @@ import { actor, falling, glide, impact, mourn, type Pose } from './battleMotion'
 import { Cutaway, resource, structure } from './worksites'
 import { capacity, preparation } from '../economy'
 import { blast, reload } from '../combat'
-import { crosshair, blueprint, remains, effects, supplyLine } from './effects'
-import { type Art, canvas, oval, sprite, terrain } from './terrain'
+import { crosshair, blueprint, remains, effects, supplyLine, orderMarkers } from './effects'
+import { type Art, canvas, oval, shadow, sprite, terrain } from './terrain'
 
 export type Target = Piece | Deposit
 export type View = {
@@ -51,6 +49,7 @@ export type View = {
   cursor: Point
   box?: Point
   placing?: Building
+  repeatBuild?: boolean
   mapAction?: 'signal' | 'rally'
   preview?: Point
   wallStart?: Point
@@ -78,16 +77,6 @@ function base(p: Target) {
       ? p.size * 0.27
       : 3
 }
-function shadow() {
-  const g = canvas(160, 100)
-  const gradient = g.createRadialGradient(80, 80, 12, 80, 80, 80)
-  gradient.addColorStop(0, '#1d1509aa')
-  gradient.addColorStop(1, '#21160500')
-  g.scale(1, 0.625)
-  g.fillStyle = gradient
-  g.fillRect(0, 0, 160, 160)
-  return g.canvas
-}
 export class Field {
   shadow = shadow()
   cutaway = new Cutaway()
@@ -95,6 +84,7 @@ export class Field {
   g: CanvasRenderingContext2D
   mini: CanvasRenderingContext2D
   ground: HTMLCanvasElement
+  width: number
   height: number
   fog: CanvasRenderingContext2D
   seen: CanvasRenderingContext2D
@@ -120,40 +110,40 @@ export class Field {
     return { y: rng(), x: rng() * 160 - 80 }
   })
   constructor(main: HTMLCanvasElement, mini: HTMLCanvasElement, b: Battle, side: Side, art: Art) {
+    const W = (this.width = worldWidth(b))
     const H = (this.height = worldHeight(b))
     this.fog = canvas(W / 6, H / 6)
     this.seen = canvas(W / 6, H / 6)
-    this.dots = canvas(360, H / 10)
+    this.dots = canvas(W / 10, H / 10)
     this.g = main.getContext('2d')!
     this.mini = mini.getContext('2d')!
-    this.mini.setTransform(1, 0, 0, (mini.height * 10) / H, 0, 0)
+    this.mini.setTransform(3600 / W, 0, 0, (mini.height * 10) / H, 0, 0)
     this.art = art
     this.side = side
     this.center = home(side, b)
     this.zoom = clamp(innerWidth / 1320, 0.78, 1.25)
     if (b.options.start === 'Stronghold' || b.options.start === 'Imperial')
       this.zoom = Math.max(0.6, Math.min(this.zoom, innerHeight / 880))
+    this.zoom *= 0.82
     this.goal = this.zoom
     this.ground = terrain(b, art)
     this.resize()
-    this.dots.drawImage(this.ground, 0, 0, 360, H / 10)
-    for (const d of deposits(b))
-      oval(
-        this.dots,
-        d.x / 10,
-        d.y / 10,
-        3,
-        ['#31462c', '#334b33', '#984e29', '#a22c23', '#c5bdb0', '#fbcd48', '#efd2a8', '#eee4d1', '#a98058'][
-          d.sprite
-        ],
-        1,
-      )
-    // shortcut: the memory isn't saved, so a reload shows explored towns as they are now. Save it if that matters.
-    const scouted = b.pieces.filter((p) => explored(b, side, p))
-    remember(b, side, scouted, this.memory)
-    this.seen.fillStyle = '#111c27c9'
+    this.dots.drawImage(this.ground, 0, 0, W / 10, H / 10)
+    const shades = [
+      '#31462c',
+      '#334b33',
+      '#984e29',
+      '#a22c23',
+      '#c5bdb0',
+      '#fbcd48',
+      '#efd2a8',
+      '#eee4d1',
+      '#a98058',
+    ]
+    for (const d of deposits(b)) oval(this.dots, d.x / 10, d.y / 10, 3, shades[d.sprite], 1)
+    this.seen.fillStyle = '#101c28'
     this.seen.fillRect(0, 0, W, H)
-    const step = sector / 6
+    const step = sectorSize(b) / 6
     b.factions[side].known?.forEach((mask, y) => {
       for (let x = 0; x < 30; x++) if (mask & (1 << x)) this.seen.clearRect(x * step, y * step, step, step)
     })
@@ -175,12 +165,13 @@ export class Field {
     }
   }
   pan(x: number, y: number) {
+    const W = this.width
     const dx = Math.min(this.w / 2 / this.zoom, W / 2),
       dy = Math.min(this.h / 2 / this.zoom / tilt, this.height / 2)
     this.center = { x: clamp(x, dx, W - dx), y: clamp(y, dy, this.height - dy) }
   }
   scale(amount: number, point?: Point) {
-    this.goal = clamp(this.goal * amount, Math.max(0.48, this.w / W, this.h / this.height / tilt), 2)
+    this.goal = clamp(this.goal * amount, Math.max(0.4, this.w / this.width, this.h / this.height / tilt), 2)
     this.focus = point
   }
   approach(elapsed: number) {
@@ -223,16 +214,12 @@ export class Field {
     return hit
   }
   refresh(b: Battle) {
-    const H = this.height
-    const units = b.pieces.filter((p) => !p.sheltered && (p.side === this.side || visible(b, this.side, p)))
+    const W = this.width,
+      H = this.height
+    const { units, things } = observations(b, this.side, this.memory)
     const depth = (p: Target) =>
-      p.y - ('key' in p ? (p.key === 'wood' && !b.taken[p.id] ? 0 : 36) : p.kind === 'farm' ? 55 : 0)
-    remember(b, this.side, units, this.memory)
-    const inView = new Set(units.map((p) => p.id))
-    const recalled = [...this.memory.values()].map((m) => m.piece).filter((p) => !inView.has(p.id))
-    this.things = [...deposits(b).filter((d) => remaining(b, d) > 0), ...units, ...recalled].sort(
-      (a, b) => depth(a) - depth(b),
-    )
+      p.y - ('key' in p ? (p.key === 'wood' && !b.taken[p.id] ? 0 : 85) : p.kind === 'farm' ? 55 : 0)
+    this.things = things.sort((a, b) => depth(a) - depth(b))
     this.battle = b
     this.lodgers.clear()
     for (const p of b.pieces)
@@ -422,7 +409,8 @@ export class Field {
     }
   }
   draw(b: Battle, v: View, time: number, fraction: number) {
-    const H = this.height
+    const W = this.width,
+      H = this.height
     const tick = b.tick + fraction
     if (this.lastTick !== b.tick || this.battle !== b) {
       this.refresh(b)
@@ -441,7 +429,7 @@ export class Field {
     for (const s of this.sparks) {
       const y = (s.y * H + time * 0.016) % H
       g.fillStyle = 'rgba(199,249,255,' + (0.32 + 0.27 * Math.sin(y / 17)) + ')'
-      g.fillRect(river(y) + s.x, y * tilt, 8, 1.5)
+      g.fillRect(river(y, b) + s.x, y * tilt, 8, 1.5)
     }
     for (const s of b.shrines ?? []) {
       const owner = shrineOwner(s)
@@ -508,6 +496,7 @@ export class Field {
     for (const q of fallen) falling(g, b, q, this.art, tick)
     effects(g, b, this.side, fraction)
     g.drawImage(this.fog.canvas, 0, 0, W, H * tilt)
+    orderMarkers(g, b, this.nearby, v.selected, this.zoom, tick)
     const flags = drawRallies(g, b, this.side, v, this.zoom, time)
     for (const e of b.reports ?? [])
       if (e.type === 'signal' && allied(b, this.side, e.side)) {
@@ -561,7 +550,7 @@ export class Field {
     g.restore()
     const m = this.mini
     m.drawImage(this.dots.canvas, 0, 0)
-    m.drawImage(this.fog.canvas, 0, 0, 360, H / 10)
+    m.drawImage(this.fog.canvas, 0, 0, W / 10, H / 10)
     for (const s of b.shrines ?? []) {
       m.save()
       m.translate(s.x / 10, s.y / 10)
@@ -574,16 +563,11 @@ export class Field {
       m.strokeRect(-5, -5, 10, 10)
       m.restore()
     }
-    for (const p of b.pieces)
-      if (p.kind === 'monument' && p.progress === 1) {
+    for (const p of this.things)
+      if ('kind' in p && p.kind === 'monument' && p.progress === 1) {
         oval(m, p.x / 10, p.y / 10, 12, '#ffde76', 1, true)
         oval(m, p.x / 10, p.y / 10, 7, colors[p.side], 1)
       }
-    for (const [i, f] of b.factions.entries()) {
-      if (f.defeated || i === this.side) continue
-      const goal = home(i, b)
-      oval(m, goal.x / 10, goal.y / 10, 9, colors[i], 1, true)
-    }
     for (const e of b.reports ?? [])
       if (e.type === 'signal' && allied(b, this.side, e.side)) {
         m.lineWidth = 3

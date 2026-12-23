@@ -23,6 +23,7 @@ import {
   BellRing,
 } from 'lucide-react'
 import { type AudioBus, type Session, exchange, RoomError } from './session'
+import { bindInput } from './input'
 import { Control } from './control'
 import { Tree } from './Tree'
 import { Crest } from './Setup'
@@ -42,7 +43,7 @@ import {
   isTroop,
   maps,
 } from '../catalog'
-import { remaining, W, worldHeight } from '../world'
+import { remaining, worldWidth, worldHeight } from '../world'
 import { Dispatches } from './Dispatches'
 import { Activity } from './Activity'
 import { Portrait, Sprite } from './Commands'
@@ -87,61 +88,16 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
     void c
       .start(main.current!, mini.current!)
       .catch(() => c.notify('Could not load map. Reload the page to retry.'))
-    const down = (e: KeyboardEvent) => c.key(e)
-    const up = (e: KeyboardEvent) => c.keys.delete(e.key.toLowerCase())
-    const size = () => {
-      c.edge = { x: 0, y: 0 }
-      c.field?.resize()
-    }
-    const move = (e: PointerEvent) => c.move(e)
-    // Stop page zoom from a pinch and page history from a sideways swipe. React wheel listeners are passive.
-    const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey || !(e.target as Element).closest('.dialog, .standings, .shortcuts')) e.preventDefault()
-    }
-    // In fullscreen, let Esc cancel an order. A long press on Esc still leaves fullscreen.
-    const { keyboard } = navigator as Navigator & {
-      keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void }
-    }
-    const lock = () => {
-      if (document.fullscreenElement) keyboard?.lock?.(['Escape']).catch(() => {})
-    }
-    lock()
-    // In fullscreen, keep moving when the mouse goes on to a second monitor.
-    const leave = () => {
-      if (!document.fullscreenElement) c.edge = { x: 0, y: 0 }
-    }
-    const blur = () => {
-      c.keys.clear()
-      c.edge = { x: 0, y: 0 }
-      c.save()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('wheel', wheel, { passive: false })
-    document.addEventListener('fullscreenchange', lock)
-    document.documentElement.addEventListener('mouseleave', leave)
-    window.addEventListener('keyup', up)
-    window.addEventListener('keydown', down)
-    window.addEventListener('resize', size)
-    window.addEventListener('pagehide', blur)
-    window.addEventListener('blur', blur)
+    const unbind = bindInput(c)
     return () => {
+      unbind()
       c.stop()
-      keyboard?.unlock?.()
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('wheel', wheel)
-      document.removeEventListener('fullscreenchange', lock)
-      document.documentElement.removeEventListener('mouseleave', leave)
-      window.removeEventListener('keyup', up)
-      window.removeEventListener('keydown', down)
-      window.removeEventListener('resize', size)
-      window.removeEventListener('pagehide', blur)
-      window.removeEventListener('blur', blur)
     }
   }, [c])
   const mapDrag = useRef<number | null>(null)
   function mapMove(e: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = e.currentTarget.getBoundingClientRect()
-    const x = ((e.clientX - bounds.left) * W) / bounds.width,
+    const x = ((e.clientX - bounds.left) * worldWidth(b)) / bounds.width,
       y = ((e.clientY - bounds.top) * worldHeight(b)) / bounds.height
     if (e.type === 'pointerdown') {
       if (e.button === 2 || v.march || v.mapAction) {
@@ -172,6 +128,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   const { jobs, income, carried } = ledger(b, side)
   const unit = c.selection[0]
   const hover = v.hover ? c.field?.things.find((p) => p.id === v.hover) : undefined
+  const idle = c.idle.length
   const action =
     c.network ||
     c.message ||
@@ -181,8 +138,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         ? 'Click the field or minimap to signal your team'
         : v.placing
           ? v.placing === 'wall'
-            ? 'Drag a wall line · Shift to queue'
-            : 'Place ' + stats[v.placing].name + ' · Shift to queue'
+            ? 'Drag a wall line'
+            : 'Place ' + stats[v.placing].name
           : v.march
             ? v.march === 'bombard'
               ? 'Choose ground to bombard · Stop to cease fire'
@@ -252,9 +209,10 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               </b>
             </span>
           ))}
-          <span title="Population">
+          <span title={pop.used + ' units · ' + pop.queued + ' in training · ' + pop.limit + ' capacity'}>
             <Users />
-            {pop.used}/{pop.limit}
+            {pop.used}
+            {pop.queued > 0 ? '+' + pop.queued : ''}/{pop.limit}
           </span>
         </div>
         <button className="age" title="Tech Tree" onClick={() => show('tree')}>
@@ -310,8 +268,13 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       <Activity c={c} />
       <Dispatches c={c} />
       <aside className="shortcuts">
-        <button title="Idle villagers (I)" onClick={() => c.selectIdle()}>
-          <PersonStanding /> {c.idle.length}
+        <button
+          className="idle"
+          data-ready={!!idle}
+          title="Idle villagers (I) · Shift to select all"
+          onClick={(e) => c.selectIdle(e.shiftKey)}
+        >
+          <PersonStanding /> Idle villagers <b>{idle}</b>
         </button>
         <button title="Select army (F)" onClick={() => c.army()}>
           <Swords />
@@ -320,7 +283,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         {f.alarm && (
           <button title="Return villagers to work" onClick={() => c.send({ type: 'bell' })}>
             <BellRing />
-            All clear
+            All clear · {b.pieces.filter((p) => p.side === side && p.sheltered).length} inside
           </button>
         )}
         {b.shrines && (
@@ -369,9 +332,14 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       {action && (
         <div className="message">
           {action}
+          {v.placing && (
+            <button className="repeatBuild" aria-pressed={!!v.repeatBuild} onClick={() => c.toggleRepeat()}>
+              Place multiple
+            </button>
+          )}
           {(v.march || v.placing || v.mapAction) && (
-            <button aria-label="Cancel" onClick={() => c.cancelMode()}>
-              <X />
+            <button aria-label={v.placing ? 'Done' : 'Cancel'} onClick={() => c.cancelMode()}>
+              {v.placing ? 'Done' : <X />}
             </button>
           )}
         </div>
@@ -407,7 +375,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <div className="advice">
           {unit && unit.side === side
             ? unit.kind === 'worker'
-              ? 'Right-click to work  ·  R to drop off  ·  Shift to queue'
+              ? 'New sites queue automatically  ·  R to drop off'
               : unit.progress < 1
                 ? 'Add an idle villager or right-click the site with workers selected'
                 : unit.kind === 'catapult'

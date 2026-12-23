@@ -21,7 +21,7 @@ import {
   type Point,
 } from './catalog'
 import { worth } from './combat'
-import { W, home, dist, deposits, remaining } from './world'
+import { worldWidth, home, dist, deposits, remaining } from './world'
 import { command, finished } from './orders'
 
 export function playComputers(b: Battle) {
@@ -159,7 +159,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
   // Rotate between enemy towns so one commander doesn't receive every raid.
   const halls = rival.filter((p) => p.kind === 'hall')
   const objective = landmark ?? targetShrine ?? halls[(side + Math.floor(b.tick / interval)) % halls.length]
-  const bank = +(base.x > W / 2)
+  const bank = +(base.x > worldWidth(b) / 2)
   const owner = b.shrines && shrineOwner(b.shrines[bank])
 
   if (threats.length) {

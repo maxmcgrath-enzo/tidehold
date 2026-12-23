@@ -43,7 +43,14 @@ export function Tree({ house, faction }: { house: number; faction?: Faction }) {
       {!faction && (
         <div className="tabs treeHouses">
           {houses.map((o, i) => (
-            <button key={o.name} aria-pressed={h === i} onClick={() => choose(i)}>
+            <button
+              key={o.name}
+              aria-pressed={h === i}
+              onClick={() => {
+                choose(i)
+                if (item && !offered(k, i).includes(item)) set({ building: 'keep', item: houses[i].elite, age: 2 })
+              }}
+            >
               <Crest house={i} />
               {o.name}
             </button>

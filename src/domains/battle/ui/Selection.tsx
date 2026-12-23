@@ -54,11 +54,12 @@ import {
   local,
   houses,
   ages,
+  advances,
   isTroop,
   damage,
 } from '../catalog'
 import { deposits, remaining } from '../world'
-import { available, price, routeIncome, canRally } from '../orders'
+import { available, shortfall, price, routeIncome, canRally } from '../orders'
 import { artillery } from '../combat'
 import { salvage, seedCost, staffed } from '../economy'
 import { Portrait, Action, Sprite, icon } from './Commands'
@@ -129,8 +130,12 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
   const cap = maxHp(b, p)
   const a = p.caravan && b.pieces.find((q) => q.id === p.caravan!.home)
   const z = p.caravan && b.pieces.find((q) => q.id === p.caravan!.away)
-  const queue = mine && p.queue[0] ? product(p.queue[0], age) : undefined
+  const queue = mine && p.queue[0] ? product(p.queue[0], age, house) : undefined
   const own = mine && p.progress === 1
+  const guild =
+    own && p.kind === 'hall' && age === 0 && !queue
+      ? shortfall(b.factions[side].stock, advances[0].cost)
+      : undefined
   const alarm = b.factions[side].alarm
   function build(k: Building) {
     if (stats[k].age > age) {
@@ -215,6 +220,18 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
       )}
       {own && (
         <div className="commands">
+          {guild && (
+            <div className="queue ageTarget">
+              <strong>{guild.length ? 'Guild Age' : 'Ready for the Guild Age'}</strong>
+              {!!guild.length && ' · Gather'}
+              {guild.map(({ key, amount }) => (
+                <span key={key}>
+                  <Sprite sheet="supplies" index={resources.indexOf(key)} />
+                  {amount} {key}
+                </span>
+              ))}
+            </div>
+          )}
           {queue && (
             <div className="queue">
               <span>
@@ -224,10 +241,13 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               {p.queue.map((k, i) => (
                 <button
                   key={i}
-                  title={'Cancel ' + product(k, age, house).name}
+                  className="cancelTraining"
+                  title={'Cancel ' + product(k, age, house).name + ' and refund'}
+                  aria-label={'Cancel ' + product(k, age, house).name}
                   onClick={() => c.send({ type: 'cancel', id: p.id, index: i })}
                 >
                   {icon(k, b.factions[side])}
+                  <X />
                 </button>
               ))}
             </div>
@@ -344,6 +364,9 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                   onClick={(e) => c.train(k, e.shiftKey)}
                 >
                   {icon(k, b.factions[side])}
+                  {p.queue.includes(k) && (
+                    <b className="queuedCount">{p.queue.filter((item) => item === k).length}</b>
+                  )}
                 </Action>
               )
             })}

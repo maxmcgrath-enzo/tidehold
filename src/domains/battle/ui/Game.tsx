@@ -20,8 +20,8 @@ import { Campaign } from './Campaign'
 import { Setup } from './Setup'
 import { Tree } from './Tree'
 import './realm.css'
-import { type Options } from '../catalog'
-import { createBattle } from '../world'
+import { levels, type Options } from '../catalog'
+import { newMatch } from '../world'
 import { Seal } from './Seal'
 import { Guide } from './Guide'
 import { Multiplayer } from './Multiplayer'
@@ -29,7 +29,6 @@ import { AudioBus, findMatch, forgetSeat, keptSeat, online, saved, started, type
 import { Match } from './Match'
 
 type Panel = 'campaign' | 'tree' | 'solo' | 'multiplayer' | 'guide' | 'settings'
-const levels = ['Peaceful', 'Standard', 'Veteran'] as const
 function MenuButton({
   children,
   onClick,
@@ -50,13 +49,14 @@ export function Game() {
   const [panel, open] = useState<Panel>()
   const [code, setCode] = useState('')
   const [house, choose] = useState(0)
-  const [start, setStart] = useState<Options['start']>('Town')
+  const [start, setStart] = useState<Options['start']>('Frontier')
   const [map, setMap] = useState(0)
   const [difficulty, level] = useState<Options['difficulty']>('Standard')
   const [resume, setResume] = useState(false)
   const [rejoin, offer] = useState('')
   const [sound] = useState(() => new AudioBus())
   const [full, setFull] = useState(false)
+  const [blocked, setBlocked] = useState(false)
   const [, refresh] = useState(0)
   function update() {
     sound.update()
@@ -66,10 +66,20 @@ export function Game() {
     sound.toggleMute()
     update()
   }
-  function fullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void document.documentElement.requestFullscreen?.().catch(() => {})
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+      setBlocked(false)
+    } catch {
+      setBlocked(true)
+    }
   }
+  useEffect(() => {
+    if (!blocked) return
+    const timer = window.setTimeout(() => setBlocked(false), 4200)
+    return () => window.clearTimeout(timer)
+  }, [blocked])
   useEffect(() => {
     const onFull = () => setFull(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', onFull)
@@ -237,7 +247,7 @@ export function Game() {
             </div>
           </div>
           <footer>
-            <span>v6.1</span>
+            <span>v6.4</span>
             <button
               className="now"
               title={sound.track && !sound.track.paused ? 'Pause music' : 'Play music'}
@@ -357,7 +367,7 @@ export function Game() {
                       <button
                         className="cta"
                         onClick={() => {
-                          play({ battle: createBattle({ map, house, start, difficulty }), side: 0 })
+                          play({ battle: newMatch({ map, house, start, difficulty }), side: 0 })
                           open(undefined)
                         }}
                       >
@@ -371,6 +381,11 @@ export function Game() {
               </div>
             )
           )}
+        </div>
+      )}
+      {blocked && (
+        <div className="fullNotice" role="status">
+          Fullscreen is unavailable here. Try opening the game in a separate browser window.
         </div>
       )}
     </main>

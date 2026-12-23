@@ -1,16 +1,38 @@
+import type { Sighting, Sightings } from '../world'
 import { Soundscape } from './soundscape'
 import type { Lobby, Listing } from '@/domains/rooms'
 import type { Battle, Options, Command, Level, Side } from '../catalog'
 
 export type Seat = { code: string; token: string }
-export type Session = { battle: Battle; side: Side; seat?: Seat; sequence?: number }
+export type Session = {
+  battle: Battle & { sightings?: [number, Sighting][] }
+  side: Side
+  seat?: Seat
+  sequence?: number
+}
 export const saved = 'tidehold-campaign-v1',
   online = 'tidehold-room-v1',
   started = 'tidehold-match-v1'
 export const chapterKey = (n: number) => 'tidehold-chapter-' + n
-export function saveBattle(b: Battle) {
+const scouting = 'tidehold-scouting-v1'
+export function loadSightings({ battle, seat, side }: Session): Sightings {
+  if (!seat) return new Map(battle.sightings)
+  const saved = sessionStorage.getItem(scouting)
+  if (saved) {
+    const last = JSON.parse(saved)
+    if (last.code === seat.code && last.side === side) return new Map(last.sightings)
+  }
+  return new Map()
+}
+
+export function saveBattle(b: Battle, memory: Sightings, side: Side, seat?: Seat) {
+  const sightings = [...memory]
+  if (seat) {
+    sessionStorage.setItem(scouting, JSON.stringify({ code: seat.code, side, sightings }))
+    return
+  }
   const key = b.mission ? chapterKey(b.mission.chapter) : saved
-  if (b.winner === undefined) localStorage.setItem(key, JSON.stringify(b))
+  if (b.winner === undefined) localStorage.setItem(key, JSON.stringify({ ...b, sightings }))
   else {
     localStorage.removeItem(key)
     if (b.mission && b.winner === 0) {

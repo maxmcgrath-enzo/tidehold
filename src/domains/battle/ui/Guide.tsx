@@ -16,9 +16,9 @@ export function Guide() {
         {!tab && (
           <>
             <p>
-              <b>Destroy every enemy Town Hall.</b> Look for the colored rings on the minimap. Protect your own
-              hall to survive. You can also win by building a Sunspire from the Civic tab in the Imperial Age and
-              defending it for two minutes. A gold ring on the minimap reveals a completed Sunspire.
+              <b>Destroy every enemy Town Hall.</b> Scout to locate enemy towns. Select a Pathfinder and press E to
+              explore. Your map remembers buildings as you last saw them. Protect your own hall to survive. You can
+              also win by defending a completed Sunspire for two minutes.
             </p>
             <p>
               <b>Team games.</b> Choose the same team as your allies in Multiplayer. You share scouting, gates and
@@ -45,8 +45,12 @@ export function Guide() {
               send new villagers straight to work. Each building keeps its flag until you move it or choose Clear.
             </p>
             <p>
-              <b>Hold Shift</b> when placing several buildings, or Shift + right-click to queue orders. Finish with
-              Esc.
+              <b>Build in sequence.</b> Keep a villager selected and place buildings in order. Choose{' '}
+              <b>Place multiple</b> to repeat a building, then Done. Hold Shift to queue other orders.
+            </p>
+            <p>
+              <b>Idle villagers (I).</b> Click to cycle through available workers. Shift-click or press Shift + I
+              to select them all. Click a training report to find the new unit.
             </p>
             <p>
               <b>Ring the town bell (B)</b> to call villagers inside. They heal and boost the hall’s attack while
@@ -104,9 +108,15 @@ export function Guide() {
         {tab === 1 && (
           <>
             <p>
-              Villagers harvest wild game, sheep, berries, trees, gold and stone. Build windmills and storehouses
-              nearby for shorter trips. A market exchanges lots of 100 goods for gold. Each trade shifts prices for
-              both sides. Choose a building and click a clear patch to start work. Additional villagers can help.
+              <b>Opening economy.</b> In Frontier and Town, try two villagers on food, one on wood and one on gold.
+              The Guild Age costs 220 food and 60 gold. Select your Town Hall to see what you still need. Training
+              more villagers first can pay off on longer maps.
+            </p>
+            <p>
+              In new skirmishes and online games, four deposits near your Town Hall each contain 1,500 gold. Build
+              windmills and storehouses nearby for shorter trips. A market exchanges lots of 100 goods for gold.
+              Each trade shifts prices for both sides. Choose a building and click a clear patch to start work.
+              Additional villagers can help.
             </p>
             <p>
               <b>Construction</b> · Drag out up to 20 walls at once. Select a finished section and choose Add gate

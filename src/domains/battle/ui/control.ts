@@ -11,7 +11,6 @@ import {
   type Order,
   isTroop,
   isMilitary,
-  canExplore,
   canGuard,
   canEnter,
   lodging,
@@ -19,16 +18,15 @@ import {
   ages,
   formations,
   stepMs,
-  training,
 } from '../catalog'
 import { home, clamp, dist, tilt } from '../world'
-import { artillery } from '../combat'
+import { connect } from './sync'
 import { command, available, canRally, gathersAtRally } from '../orders'
-import { accepts } from '../economy'
+import { accepts, idleVillagers } from '../economy'
 import { step } from '../simulation'
 import { Field, type Target, type View } from './field'
 import { loadArt } from './terrain'
-import { exchange, RoomError, saveBattle, type AudioBus, type Session } from './session'
+import { loadSightings, saveBattle, type AudioBus, type Session } from './session'
 
 export class Control {
   b: Battle
@@ -95,6 +93,7 @@ export class Control {
   }
   place(k: Building) {
     this.cancelMode()
+    this.message = ''
     this.view.placing = k
     this.render()
   }
@@ -106,6 +105,10 @@ export class Control {
   changeFormation() {
     this.formation = (this.formation + 1) % formations.length
     this.notify(formations[this.formation] + ' formation · Choose a destination')
+  }
+  toggleRepeat() {
+    this.view.repeatBuild = !this.view.repeatBuild
+    this.render()
   }
   changeSpeed() {
     this.speed = this.speed === 1 ? 1.5 : this.speed === 1.5 ? 2 : 1
@@ -189,7 +192,7 @@ export class Control {
     )
   }
   get idle() {
-    return this.mine.filter((p) => p.kind === 'worker' && !p.order)
+    return idleVillagers(this.b, this.side)
   }
   selectHome() {
     const p = this.mine.find((p) => p.kind === 'hall')
@@ -202,15 +205,16 @@ export class Control {
     if (!worker) return this.notify('No idle villagers')
     this.send({ type: 'order', ids: [worker.id], order: { type: 'target', id: site.id } })
   }
-  selectIdle() {
+  selectIdle(all = false) {
     const idle = this.idle
     if (!idle.length) {
-      this.notify('All villagers are working')
+      this.notify(this.b.factions[this.side].alarm ? 'Sound the all clear to resume work' : 'No idle villagers')
       return
     }
     const p = idle[(idle.findIndex((p) => this.view.selected.includes(p.id)) + 1) % idle.length]
-    this.choose([p])
+    this.choose(all ? idle : [p])
     this.field?.pan(p.x, p.y)
+    this.render()
   }
   choose(units: { id: number }[]) {
     this.view.selected = units.map((p) => p.id)
@@ -243,6 +247,7 @@ export class Control {
     this.view.mapAction = undefined
     this.view.preview = undefined
     this.view.placing = undefined
+    this.view.repeatBuild = false
     this.view.march = undefined
     this.view.box = undefined
   }
@@ -284,66 +289,9 @@ export class Control {
     return true
   }
   save() {
-    if (this.session.seat) return
-    saveBattle(this.b)
+    if (!this.field) return
+    saveBattle(this.b, this.field.memory, this.side, this.session.seat)
     this.savedTick = this.b.tick
-  }
-  async connect() {
-    const seat = this.session.seat!
-    let seq = this.session.sequence || 0
-    let orders: Command[] = []
-    const wait = (ms: number) => {
-      window.clearTimeout(this.timer)
-      this.timer = window.setTimeout(poll, ms)
-    }
-    const poll = async () => {
-      if (this.quit) return
-      this.flush = undefined
-      if (!orders.length && this.pending.length) {
-        orders = this.pending.splice(0, 20).map((p) => p.order)
-        seq++
-      }
-      const sent = performance.now()
-      try {
-        const reply = await exchange('sync', seat, { orders, sequence: seq || undefined })
-        if (this.quit) return
-        orders = []
-        seq = reply.sequence ?? seq
-        const b = reply.battle
-        const ended = b.winner !== undefined
-        // Run ahead of the server by one round trip. Then an order arrives there on the tick that shows it here.
-        this.drift = (b.tick - this.b.tick) * stepMs + Math.min(400, performance.now() - sent)
-        this.limit = b.tick + 20
-        // Bring the reply to the visible tick, so that nothing moves back.
-        // A tick is slow in a large match, so let the screen draw between two ticks.
-        for (let i = 0; ;) {
-          while (this.pending[i]?.tick <= b.tick) command(b, this.side, this.pending[i++].order)
-          if (b.tick >= this.b.tick || b.winner !== undefined) break
-          step(b)
-          await new Promise((r) => window.setTimeout(r))
-          if (this.quit) return
-        }
-        this.b = b
-        this.ended = ended
-        if (reply.warnings?.length) this.notify(reply.warnings[0])
-        this.network = ''
-      } catch (e) {
-        if (this.quit) return
-        if (e instanceof RoomError) {
-          this.network = e.message
-          this.render()
-          return
-        }
-        this.network = 'Reconnecting…'
-      }
-      this.render()
-      // Only the server decides the end. The local copy can be wrong.
-      if (this.ended) return
-      this.flush = () => wait(15)
-      // The round trip is part of the period, so a distant player sees the others move as often as a near one.
-      wait(this.network ? 1200 : this.pending.length ? 15 : Math.max(100, 240 - (performance.now() - sent)))
-    }
-    await poll()
   }
   async start(main: HTMLCanvasElement, mini: HTMLCanvasElement) {
     this.quit = false
@@ -351,7 +299,8 @@ export class Control {
     const art = await loadArt(this.b.factions.length)
     if (this.quit || this.run !== run) return
     const f = (this.field = new Field(main, mini, this.b, this.side, art))
-    if (this.session.seat) void this.connect()
+    f.memory = loadSightings(this.session)
+    if (this.session.seat) void connect(this)
     else this.save()
     let last = performance.now(),
       acc = 0,
@@ -395,7 +344,7 @@ export class Control {
         const present = new Set(this.selection.filter((p) => !p.sheltered).map((p) => p.id))
         this.view.selected = this.view.selected.filter((id) => present.has(id))
       }
-      if (!this.view.selected.length && this.view.mapAction === 'rally') this.cancelMode()
+      if (!this.view.selected.length && (this.view.mapAction === 'rally' || this.view.placing)) this.cancelMode()
       this.track()
       if (!this.paused || time - refresh > 100) f.draw(this.b, this.view, time, acc / stepMs)
       if (this.b.tick > audibleTick && !this.paused) {
@@ -521,7 +470,7 @@ export class Control {
       start: performance.now(),
       hostile: !!v.march || (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
     }
-    if (!append) this.cancelMode()
+    if (!append && !v.repeatBuild) this.cancelMode()
   }
   down(e: PointerEvent) {
     if (!this.field) return
@@ -609,62 +558,5 @@ export class Control {
   unleash(skill: number) {
     const hero = this.hero
     if (hero && this.send({ type: 'power', id: hero.id, skill })) this.sound.play('build')
-  }
-  key(e: KeyboardEvent) {
-    const k = e.key.toLowerCase()
-    if (k === 'escape') {
-      if (this.view.march || this.view.placing || this.view.mapAction || this.drag) {
-        this.cancelDrag()
-        this.cancelMode()
-      } else this.menu()
-      return
-    }
-    // macOS sends no keyup for a key that is released while Cmd is down.
-    if (k === 'meta') this.keys.clear()
-    // Shift changes e.key of a digit, so read the physical key.
-    const group = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1],
-      modified = e.ctrlKey || e.metaKey
-    if (group && modified) e.preventDefault()
-    if (this.paused || this.dialog || this.b.winner !== undefined || (modified && !group)) return
-    this.keys.add(k)
-    if (e.repeat) return
-    if (k === 'l' && this.b.options.players) this.aim('signal')
-    if (k === 'b') this.send({ type: 'bell' })
-    if (k === 'i') this.selectIdle()
-    const skill = training.findIndex((t) => t.key.toLowerCase() === k)
-    if (skill >= 0) this.unleash(skill)
-    if (k === 'j') this.selectHero()
-    if (k === 'h') this.selectHome()
-    if (k === 'f') this.army()
-    if (k === 'e' && this.selection.some((p) => canExplore(p.kind)))
-      this.send({ type: 'special', action: 'explore', ids: this.view.selected })
-    if (k === 'g' && this.selection.some((p) => p.side === this.side && artillery(p.kind))) this.route('bombard')
-    if (k === 'r' && this.selection.some((p) => p.side === this.side && canRally(p))) this.aim('rally')
-    if (k === 'r' && this.selection.some((p) => p.side === this.side && p.kind === 'worker'))
-      this.send({ type: 'deliver', ids: this.view.selected })
-    if (k === 't' && this.selection.some((p) => p.kind === 'trebuchet'))
-      this.send({ type: 'special', action: 'deploy', ids: this.view.selected })
-    if ((k === 'm' || k === 'p') && this.selection.some((p) => isTroop(p.kind) && p.side === this.side))
-      this.route(k === 'm' ? 'march' : 'patrol')
-    if (k === 'q') {
-      const producer = this.selection.find((p) => p.side === this.side && !isTroop(p.kind))
-      if (producer) {
-        const kind = available(this.b, producer).find(isTroop)
-        if (kind) this.train(kind, e.shiftKey)
-      }
-    }
-    if (k === ' ' && this.attackSite) {
-      e.preventDefault()
-      this.field?.pan(this.attackSite.x, this.attackSite.y)
-    }
-    if (group && modified) {
-      const ids = this.selection.filter((p) => p.side === this.side).map((p) => p.id)
-      const saved = e.shiftKey ? (this.groups.get(group) ?? []) : []
-      if (ids.length) this.groups.set(group, [...new Set([...saved, ...ids])])
-      else if (!this.view.selected.length && !e.shiftKey) this.groups.delete(group)
-      else return
-      this.notify('Control group ' + group + (ids.length ? ' saved' : ' cleared'))
-    } else if (group) this.recall(group, e.shiftKey)
-    this.render()
   }
 }

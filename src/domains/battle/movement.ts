@@ -6,6 +6,7 @@ import {
   type Piece,
   type Side,
   type Kind,
+  type Troop,
   type Command,
   speed as pace,
   isTroop,
@@ -13,7 +14,18 @@ import {
   stats,
   stepMs,
 } from './catalog'
-import { dist, waypoint, water, river, clamp, W, worldHeight } from './world'
+import {
+  dist,
+  waypoint,
+  water,
+  river,
+  clamp,
+  maxWidth,
+  worldWidth,
+  worldHeight,
+  deposits,
+  remaining,
+} from './world'
 import { strike, artillery } from './combat'
 const dt = stepMs / 1000
 export const barrier = (kind: Piece['kind']) => kind === 'wall' || kind === 'gate'
@@ -29,6 +41,26 @@ let current: (ReturnType<typeof scan> & { grids: Map<Side, Uint8Array>; spent: n
 function scene(b: Battle) {
   if (current?.b !== b || current.tick !== b.tick) current = { ...scan(b), grids: new Map(), spent: 0 }
   return current
+}
+// Prefer the front door, then fan out on either side. A crowded exit must never cost a trained unit.
+export function trainingExit(b: Battle, from: Piece, kind: Troop) {
+  const r = stats[kind].radius,
+    door = stats[from.kind].radius + 25
+  const bottom = worldHeight(b) - r
+  let open: Point | undefined
+  for (const radius of [door, door + 46]) {
+    for (let i = 0; i < 20; i++) {
+      const angle = (Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI) / 10
+      const at = { x: from.x + radius * Math.sin(angle), y: from.y + radius * Math.cos(angle) }
+      if (at.x < r || at.x > worldWidth(b) - r || at.y < r || at.y > bottom || water(at, b)) continue
+      if (b.pieces.some((p) => !isTroop(p.kind) && dist(p, at) < stats[p.kind].radius + r + 5)) continue
+      if (deposits(b).some((d) => remaining(b, d) && dist(at, d) < 24 + r)) continue
+      open ??= at
+      if (!b.pieces.some((p) => isTroop(p.kind) && !p.sheltered && dist(at, p) < stats[p.kind].radius + r + 14))
+        return at
+    }
+  }
+  return open ?? { x: from.x, y: clamp(from.y + door, r, bottom) }
 }
 
 // A turn around one segment or a push from a crowd must not clip through its neighbor.
@@ -56,7 +88,7 @@ function clear(b: Battle, side: Side, barriers: Piece[], from: Point, to: Point,
 }
 
 const cell = 30,
-  cols = W / cell
+  cols = maxWidth / cell
 const center = (i: number) => ({ x: ((i % cols) + 0.5) * cell, y: (Math.floor(i / cols) + 0.5) * cell })
 // Each cell is 0 when open, 1 near a building, and 2 when closed.
 function grid(b: Battle, side: Side) {
@@ -64,7 +96,9 @@ function grid(b: Battle, side: Side) {
   let cells = grids.get(side)
   if (cells) return cells
   const rows = worldHeight(b) / cell
-  cells = Uint8Array.from({ length: cols * rows }, (_, i) => (water(center(i), b) ? 2 : 0))
+  cells = Uint8Array.from({ length: cols * rows }, (_, i) =>
+    center(i).x > worldWidth(b) || water(center(i), b) ? 2 : 0,
+  )
   for (const q of solids) {
     if (passable(b, side, q)) continue
     const r = stats[q.kind].radius + 3,
@@ -224,13 +258,13 @@ export function walk(b: Battle, p: Piece, goal: Point, range: number) {
       dy = (sign * x) / len
     }
   }
-  const step = { x: p.x + dx * speed, y: p.y + dy * speed }
-  if (blocked(b, p, step)) return false
-  if (water(step, b)) {
-    p.x += Math.sign(p.x - river(p.y)) * speed
+  const place = { x: p.x + dx * speed, y: p.y + dy * speed }
+  if (blocked(b, p, place)) return false
+  if (water(place, b)) {
+    p.x += Math.sign(p.x - river(p.y, b)) * speed
   } else {
-    p.x = step.x
-    p.y = step.y
+    p.x = place.x
+    p.y = place.y
   }
   if (Math.abs(dx) > 0.1) p.facing = Math.sign(dx)
   p.moving = true
@@ -271,12 +305,12 @@ export function formUp(
       for (let i = 0; i < (ring ? 12 : 1); i++) {
         const angle = (i * Math.PI) / 6
         const spot = {
-          x: clamp(at.x + Math.cos(angle) * ring * 20, 16, W - 16),
+          x: clamp(at.x + Math.cos(angle) * ring * 20, 16, worldWidth(b) - 16),
           y: clamp(at.y + Math.sin(angle) * ring * 20, 16, H - 16),
         }
         if (
           !water(spot, b) &&
-          (spot.x - river(spot.y)) * (to.x - river(to.y)) > 0 &&
+          (spot.x - river(spot.y, b)) * (to.x - river(to.y, b)) > 0 &&
           !taken.some((t) => dist(t, spot) < 30) &&
           !near.some((q) => dist(q, spot) < stats[q.kind].radius + 8) &&
           clear(b, units[0].side, barriers, to, spot)

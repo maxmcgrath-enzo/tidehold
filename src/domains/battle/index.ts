@@ -1,4 +1,4 @@
-export { createBattle } from './world'
+export { createBattle, newMatch } from './world'
 export { battleCommand } from './validate'
 export { step } from './simulation'
 export { command } from './orders'

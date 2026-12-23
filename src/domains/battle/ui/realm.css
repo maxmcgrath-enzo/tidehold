@@ -8,6 +8,22 @@
 .titleScene .seal {
   width: min(16.5vw, 24.5vh);
 }
+.fullNotice {
+  position: fixed;
+  z-index: 100;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: 90vw;
+  padding: 12px 18px;
+  border: 1px solid #d3ac6b;
+  background: #101820;
+  color: #ffdfa2;
+  font-size: 16px;
+  text-align: center;
+}
 .dialog.setup {
   width: min(640px, 96vw);
   padding: clamp(22px, 3vh, 35px) clamp(16px, 3vw, 38px);
@@ -241,9 +257,13 @@ i.fortArt {
   width: min(1130px, 96vw);
   padding: 24px;
 }
-.treeHouses {
-  max-width: 520px;
-  margin: auto;
+.dialog .banners,
+.dialog .treeHouses {
+  flex-wrap: wrap;
+}
+.dialog .banners button,
+.dialog .treeHouses button {
+  flex: 1 1 132px;
 }
 .treeHouses button {
   padding: 5px;

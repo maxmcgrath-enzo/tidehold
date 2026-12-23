@@ -16,6 +16,7 @@ registerHooks({
     /^\.\/(field|terrain)$/.test(name) ? { url: stub, format: 'module', shortCircuit: true } : next(name, context),
 })
 globalThis.window = globalThis
+Object.defineProperty(globalThis, 'sessionStorage', { value: { getItem: () => null } })
 globalThis.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16)
 globalThis.cancelAnimationFrame = clearTimeout
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -90,6 +91,7 @@ const clients = await Promise.all(
       },
     })
     await c.start()
+    assert.equal(c.limit, c.b.tick + 20, 'Prediction is bounded even before the first reply')
     return c
   }),
 )

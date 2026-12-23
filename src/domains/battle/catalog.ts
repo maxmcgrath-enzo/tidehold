@@ -281,6 +281,8 @@ export const bonus = (f: Pick<Faction, 'items'>, key: keyof Boon) =>
 export const levels = ['Peaceful', 'Standard', 'Veteran'] as const
 export type Level = (typeof levels)[number]
 export type Options = {
+  // Stored with the match so clients and replays agree on the starting positions.
+  seed?: number
   players?: Commander[]
   map: number
   start?: (typeof starts)[number]
@@ -1095,7 +1097,13 @@ export type Trace = Point & { tick: number } & (
     | { type: 'income'; side: Side; key: Material; amount: number }
   )
 export type Battle = {
-  reports?: (Point & { tick: number; side: Side; message: string; type: 'attack' | 'news' | 'signal' | 'aid' })[]
+  reports?: (Point & {
+    tick: number
+    side: Side
+    message: string
+    unitId?: number
+    type: 'attack' | 'news' | 'signal' | 'aid'
+  })[]
   shots?: Shot[]
   traces?: Trace[]
   worked?: Record<number, number>
@@ -1123,6 +1131,7 @@ export function report(
   at: Point,
   message: string,
   type: NonNullable<Battle['reports']>[number]['type'] = 'news',
+  unitId?: number,
 ) {
   const log = (b.reports ??= [])
   if (
@@ -1130,7 +1139,7 @@ export function report(
     log.some((e) => e.type === type && e.side === side && b.tick - e.tick < (type === 'signal' ? 25 : 70))
   )
     return
-  log.push({ tick: b.tick, side, x: at.x, y: at.y, message, type })
+  log.push({ tick: b.tick, side, x: at.x, y: at.y, message, type, unitId })
   if (log.length > 48) log.shift()
 }
 export function eliminate(b: Battle, side: Side, cause: 'conquest' | 'surrender') {
