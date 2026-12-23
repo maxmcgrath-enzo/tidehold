@@ -19,7 +19,7 @@ import { Campaign } from './Campaign'
 import { Setup } from './Setup'
 import { Tree } from './Tree'
 import './realm.css'
-import { type Options } from '../catalog'
+import { levels, type Options } from '../catalog'
 import { createBattle } from '../world'
 import { Seal } from './Seal'
 import { Guide } from './Guide'
@@ -28,7 +28,6 @@ import { AudioBus, online, saved, type Session } from './session'
 import { Match } from './Match'
 
 type Panel = 'campaign' | 'tree' | 'solo' | 'multiplayer' | 'guide' | 'settings'
-const levels = ['Peaceful', 'Standard', 'Veteran'] as const
 function MenuButton({
   children,
   onClick,
@@ -55,6 +54,7 @@ export function Game() {
   const [resume, setResume] = useState(false)
   const [sound] = useState(() => new AudioBus())
   const [full, setFull] = useState(false)
+  const [blocked, setBlocked] = useState(false)
   const [, refresh] = useState(0)
   function update() {
     sound.update()
@@ -64,10 +64,20 @@ export function Game() {
     sound.toggleMute()
     update()
   }
-  function fullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void document.documentElement.requestFullscreen?.().catch(() => {})
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+      setBlocked(false)
+    } catch {
+      setBlocked(true)
+    }
   }
+  useEffect(() => {
+    if (!blocked) return
+    const timer = window.setTimeout(() => setBlocked(false), 4200)
+    return () => window.clearTimeout(timer)
+  }, [blocked])
   useEffect(() => {
     const onFull = () => setFull(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', onFull)
@@ -199,7 +209,7 @@ export function Game() {
             </div>
           </div>
           <footer>
-            <span>v6.1</span>
+            <span>v6.2</span>
             <button
               className="now"
               title={sound.track && !sound.track.paused ? 'Pause music' : 'Play music'}
@@ -333,6 +343,11 @@ export function Game() {
               </div>
             )
           )}
+        </div>
+      )}
+      {blocked && (
+        <div className="fullNotice" role="status">
+          Fullscreen is unavailable here. Try opening the game in a separate browser window.
         </div>
       )}
     </main>

@@ -21,6 +21,7 @@ import {
   BellRing,
 } from 'lucide-react'
 import { type AudioBus, type Session, exchange, RoomError } from './session'
+import { bindInput } from './input'
 import { Control } from './control'
 import { Tree } from './Tree'
 import { Crest } from './Setup'
@@ -77,55 +78,10 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
     void c
       .start(main.current!, mini.current!)
       .catch(() => c.notify('Could not load map. Reload the page to retry.'))
-    const down = (e: KeyboardEvent) => c.key(e)
-    const up = (e: KeyboardEvent) => c.keys.delete(e.key.toLowerCase())
-    const size = () => {
-      c.edge = { x: 0, y: 0 }
-      c.field?.resize()
-    }
-    const move = (e: PointerEvent) => c.move(e)
-    // Stop page zoom from a pinch and page history from a sideways swipe. React wheel listeners are passive.
-    const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey || !(e.target as Element).closest('.dialog, .standings, .shortcuts')) e.preventDefault()
-    }
-    // In fullscreen, let Esc cancel an order. A long press on Esc still leaves fullscreen.
-    const { keyboard } = navigator as Navigator & {
-      keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void }
-    }
-    const lock = () => {
-      if (document.fullscreenElement) keyboard?.lock?.(['Escape']).catch(() => {})
-    }
-    lock()
-    // In fullscreen, keep moving when the mouse goes on to a second monitor.
-    const leave = () => {
-      if (!document.fullscreenElement) c.edge = { x: 0, y: 0 }
-    }
-    const blur = () => {
-      c.keys.clear()
-      c.edge = { x: 0, y: 0 }
-      c.save()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('wheel', wheel, { passive: false })
-    document.addEventListener('fullscreenchange', lock)
-    document.documentElement.addEventListener('mouseleave', leave)
-    window.addEventListener('keyup', up)
-    window.addEventListener('keydown', down)
-    window.addEventListener('resize', size)
-    window.addEventListener('pagehide', blur)
-    window.addEventListener('blur', blur)
+    const unbind = bindInput(c)
     return () => {
+      unbind()
       c.stop()
-      keyboard?.unlock?.()
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('wheel', wheel)
-      document.removeEventListener('fullscreenchange', lock)
-      document.documentElement.removeEventListener('mouseleave', leave)
-      window.removeEventListener('keyup', up)
-      window.removeEventListener('keydown', down)
-      window.removeEventListener('resize', size)
-      window.removeEventListener('pagehide', blur)
-      window.removeEventListener('blur', blur)
     }
   }, [c])
   const mapDrag = useRef<number | null>(null)

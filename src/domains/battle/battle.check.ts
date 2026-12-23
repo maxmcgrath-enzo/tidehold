@@ -793,6 +793,20 @@ test('computers on a team build, spare each other and raid the opposing commande
   assert.equal(count(3), 0)
 })
 
+test('each new house trains only its own guard, including with a rally point', () => {
+  const guards = ['ranger', 'lancer', 'sentinel', 'nurse'] as const
+  for (const [i, kind] of guards.entries()) {
+    const b = createBattle({ map: 0, start: 'Stronghold', difficulty: 'Duel', house: i + 3 })
+    const id = find(b, 'keep').id
+    const order = { type: 'move', to: { x: 1350, y: 1150 } } as const
+    assert.equal(command(b, 0, { type: 'order', ids: [id], order }), undefined)
+    assert.ok(command(b, 0, { type: 'train', id, kind: guards[(i + 1) % guards.length] }))
+    assert.equal(command(b, 0, { type: 'train', id, kind }), undefined)
+    step(b, stats[kind].seconds * 10)
+    assert.deepEqual(find(b, kind).order, order)
+  }
+})
+
 test('Enzo homes heal allies only, and only Enzo can research telehealth', () => {
   const b = multiplayer([1, 1, 2])
   b.factions[0].house = 6

@@ -107,7 +107,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
   const cap = maxHp(b, p)
   const a = p.caravan && b.pieces.find((q) => q.id === p.caravan!.home)
   const z = p.caravan && b.pieces.find((q) => q.id === p.caravan!.away)
-  const queue = mine && p.queue[0] ? product(p.queue[0], age) : undefined
+  const queue = mine && p.queue[0] ? product(p.queue[0], age, house) : undefined
   const own = mine && p.progress === 1
   const alarm = b.factions[side].alarm
   function build(k: Building) {

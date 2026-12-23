@@ -17,7 +17,10 @@ async function send(i, action, fields = {}) {
 const listed = async () => (await send(9, 'list')).rooms.find((r) => r.code === code)
 code = (await send(0, 'create', { name: 'Captain', listed: false, capacity: 2 })).code
 assert.equal(await listed(), undefined)
-await send(1, 'join')
+const guest = await send(1, 'join', { computer: 'Veteran' })
+assert.equal(guest.lobby.members[1].computer, undefined)
+assert.equal(guest.lobby.members[1].ready, false)
+assert.match((await send(1, 'recruit')).error, /Only the host/)
 await send(1, 'configure', { team: 1 })
 await send(1, 'ready', { ready: true })
 assert.match((await send(0, 'start')).error, /opposing/)
@@ -39,6 +42,11 @@ await send(0, 'leave')
 code = (await send(0, 'create', { name: 'Captain', capacity: 8, listed: true, map: 2, start: 'Imperial' })).code
 assert.equal((await listed()).count, 1)
 const spare = await send(9, 'join')
+const recruited = await send(0, 'recruit')
+const member = recruited.lobby.members[2].id
+assert.match((await send(9, 'configure', { member, computer: 'Peaceful', house: 5 })).error, /Only the host/)
+assert.equal((await send(0, 'configure', { member, computer: 'Veteran' })).lobby.members[2].computer, 'Veteran')
+await send(0, 'kick', { member })
 assert.ok((await send(9, 'start')).error)
 assert.ok((await send(9, 'kick', { member: spare.lobby.members[0].id })).error)
 await send(0, 'kick', { member: spare.lobby.members[1].id })

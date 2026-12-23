@@ -4,6 +4,12 @@
 
 Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–8 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
 
+## What changed in 6.2
+
+- Hosts can fill open seats with computer players, assign teams and change the difficulty for each computer. Thornwood, Highmoor, Duskhaven and Enzo join the three founding houses.
+- Move the pointer to a screen edge to pan. Use **Shift + number** to add a group to your selection or **Ctrl + Shift + number** to add your selection to a group.
+- Network play now adjusts for latency and recovers missed orders. Scouted buildings remain as you last saw them, including when you resume a save or refresh an online match in the same tab.
+
 ## What changed in 6.1
 
 Select a training building, choose **Rally** or press **R**, then click or tap the battlefield or minimap. Right-clicking a destination also works. The flag applies to all units that finish training there until you move it or select **Clear**. Each building remembers its own destination. With a Town Hall or Guild Hall, choose a resource on the battlefield to send new villagers straight to work. At a market, clearing the flag restores automatic trade for new carts.

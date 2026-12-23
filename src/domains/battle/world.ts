@@ -224,7 +224,8 @@ export function visible(b: Battle, side: Side, at: Point) {
   return b.pieces.some((p) => allied(b, p.side, side) && !p.sheltered && dist(p, at) <= sight(p))
 }
 // Enemy buildings as this side last saw them, with the look of their owner at that time.
-export type Sightings = Map<number, { piece: Piece; faction: Faction }>
+export type Sighting = { piece: Piece; faction: Faction }
+export type Sightings = Map<number, Sighting>
 export function remember(b: Battle, side: Side, seen: Piece[], memory: Sightings) {
   for (const [id, { piece }] of memory)
     if (b.factions[piece.side].defeated || visible(b, side, piece)) memory.delete(id)
@@ -236,9 +237,6 @@ export function remember(b: Battle, side: Side, seen: Piece[], memory: Sightings
       faction: { ...f, research: [...f.research] },
     })
   }
-}
-export function explored(b: Battle, side: Side, at: Point) {
-  return !!((b.factions[side].known?.[Math.floor(at.y / sector)] ?? 0) & (1 << Math.floor(at.x / sector)))
 }
 export function spawn(b: Battle, side: Side, kind: Kind, at: Point, progress = 1) {
   const p: Piece = {

@@ -24,7 +24,6 @@ import {
   random,
   visible,
   remember,
-  explored,
   type Sightings,
   sight,
   sector,
@@ -38,7 +37,7 @@ import { Cutaway, resource, structure } from './worksites'
 import { capacity, preparation } from '../economy'
 import { blast, reload } from '../combat'
 import { crosshair, blueprint, remains, effects, supplyLine } from './effects'
-import { type Art, canvas, oval, sprite, terrain } from './terrain'
+import { type Art, canvas, oval, shadow, sprite, terrain } from './terrain'
 
 export type Target = Piece | Deposit
 export type View = {
@@ -62,16 +61,6 @@ function base(p: Target) {
     : 'key' in p && p.sprite > 2
       ? p.size * 0.27
       : 3
-}
-function shadow() {
-  const g = canvas(160, 100)
-  const gradient = g.createRadialGradient(80, 80, 12, 80, 80, 80)
-  gradient.addColorStop(0, '#1d1509aa')
-  gradient.addColorStop(1, '#21160500')
-  g.scale(1, 0.625)
-  g.fillStyle = gradient
-  g.fillRect(0, 0, 160, 160)
-  return g.canvas
 }
 export class Field {
   shadow = shadow()
@@ -116,20 +105,18 @@ export class Field {
     this.ground = terrain(b, art)
     this.resize()
     this.dots.drawImage(this.ground, 0, 0, 360, H / 10)
-    for (const d of deposits(b))
-      oval(
-        this.dots,
-        d.x / 10,
-        d.y / 10,
-        3,
-        ['#31462c', '#334b33', '#984e29', '#a22c23', '#c5bdb0', '#fbcd48', '#efd2a8', '#eee4d1', '#a98058'][
-          d.sprite
-        ],
-        1,
-      )
-    // shortcut: the memory isn't saved, so a reload shows explored towns as they are now. Save it if that matters.
-    const scouted = b.pieces.filter((p) => explored(b, side, p))
-    remember(b, side, scouted, this.memory)
+    const shades = [
+      '#31462c',
+      '#334b33',
+      '#984e29',
+      '#a22c23',
+      '#c5bdb0',
+      '#fbcd48',
+      '#efd2a8',
+      '#eee4d1',
+      '#a98058',
+    ]
+    for (const d of deposits(b)) oval(this.dots, d.x / 10, d.y / 10, 3, shades[d.sprite], 1)
     this.seen.fillStyle = '#111c27c9'
     this.seen.fillRect(0, 0, W, H)
     const step = sector / 6

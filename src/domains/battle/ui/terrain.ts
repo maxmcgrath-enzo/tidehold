@@ -268,3 +268,14 @@ export function terrain(b: Battle, art: Art) {
   }
   return g.canvas
 }
+
+export function shadow() {
+  const g = canvas(160, 100)
+  const gradient = g.createRadialGradient(80, 80, 12, 80, 80, 80)
+  gradient.addColorStop(0, '#1d1509aa')
+  gradient.addColorStop(1, '#21160500')
+  g.scale(1, 0.625)
+  g.fillStyle = gradient
+  g.fillRect(0, 0, 160, 160)
+  return g.canvas
+}
