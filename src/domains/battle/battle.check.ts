@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
+import { existsSync } from 'node:fs'
 import { campaign } from './missions'
 import {
   plannedMinutes,
@@ -25,6 +26,7 @@ import {
   pieceName,
   maps,
   type Battle,
+  buildings,
 } from './catalog'
 import {
   createBattle,
@@ -48,6 +50,8 @@ import {
   type Sightings,
 } from './world'
 import { buildQueue, idleVillagers } from './economy'
+import { artFor } from './ui/sprites'
+import { lines, voiceOf } from './ui/voices'
 import { command, price, available } from './orders'
 import { step } from './simulation'
 import { battleCommand } from './validate'
@@ -1822,4 +1826,26 @@ test('creatures return to a fallen camp unless a commander is near, and their fa
   step(loaded, 3100)
   assert.equal(loaded.pieces.filter((p) => p.camp === near).length, 0)
   assert.equal(loaded.pieces.filter((p) => p.camp === far).length, 3)
+})
+
+test('house Enzo has its own picture and every unit has a voice', async () => {
+  const units = troops.filter((k) => !(k in creatures))
+  const shared = ['wall', 'farm', 'warden', 'breaker', 'rider', 'ranger', 'lancer', 'sentinel']
+  const cells = new Set<string>()
+  for (const kind of [...units, ...buildings]) {
+    if (shared.includes(kind)) continue
+    const { sheet, index } = artFor(kind, 2, { house: 6, research: [] })
+    assert.ok(existsSync(`public/art/${sheet}.webp`), sheet)
+    // Only Enzo can train a nurse, so that picture needs no second version.
+    if (kind !== 'nurse') assert.notDeepEqual({ sheet, index }, artFor(kind, 2, { house: 0, research: [] }), kind)
+    assert.ok(!cells.has(sheet + index), kind)
+    cells.add(sheet + index)
+  }
+  for (const kind of units)
+    for (let house = 0; house < 7; house++)
+      for (const moment of ['select', 'move', 'attack'] as const)
+        for (let i = 1; i <= lines(voiceOf(kind, house), moment); i++) {
+          const file = `public/voice/${voiceOf(kind, house)}/${moment}${i}.mp3`
+          assert.ok(existsSync(file), file)
+        }
 })

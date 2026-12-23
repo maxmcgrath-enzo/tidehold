@@ -1,4 +1,5 @@
 import { colors, type Battle, type Point } from '../catalog'
+import { enzoSheets } from './sprites'
 import { worldWidth, worldHeight, tilt, river, riverHalf, home, crossings, random, deposits } from '../world'
 export function canvas(w: number, h: number) {
   const c = document.createElement('canvas')
@@ -65,7 +66,16 @@ export const looks: Look[] = [
     trees: [5, 5, 5],
   },
 ]
-export async function loadArt(count = 2, map = 0) {
+export async function loadArt(factions: { house: number }[], map = 0) {
+  const count = factions.length
+  const load = async (key: string) => {
+    const image = new Image()
+    image.src = '/art/' + key + '.webp'
+    await image.decode()
+    return image
+  }
+  // A match without house Enzo does not load its eight sheets.
+  const enzo = await Promise.all(factions.some((f) => f.house === 6) ? enzoSheets.map(load) : [])
   const [
     army,
     labor,
@@ -119,12 +129,7 @@ export async function loadArt(count = 2, map = 0) {
       'beasts',
       'shrines',
       'trees',
-    ].map(async (key) => {
-      const image = new Image()
-      image.src = '/art/' + key + '.webp'
-      await image.decode()
-      return image
-    }),
+    ].map(load),
   )
   // Recolor only the cloth, leaving metal, timber and faces intact.
   function tint(src: HTMLImageElement, side: number) {
@@ -165,7 +170,15 @@ export async function loadArt(count = 2, map = 0) {
   function banners(src: HTMLImageElement) {
     return Array.from({ length: count }, (_, side) => (!side && src !== strongholds ? src : tint(src, side)))
   }
+  // Only the commanders of house Enzo need these colors.
+  const care = Object.fromEntries(
+    enzoSheets.map((key, i) => [
+      key,
+      factions.map((f, side) => (f.house !== 6 ? undefined : side ? tint(enzo[i], side) : enzo[i])),
+    ]),
+  ) as Record<(typeof enzoSheets)[number], (HTMLImageElement | HTMLCanvasElement)[]>
   return {
+    ...care,
     army: banners(army),
     labor: banners(labor),
     village: banners(village),

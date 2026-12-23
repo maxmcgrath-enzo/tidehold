@@ -61,6 +61,7 @@ export function villager(
   }
   const pose = job ?? load
   // Each tool that swings has one picture with the tool up and one with the tool down.
+  const care = factionOf(b, p.side).house === 6
   const down = raise < 0.35
   // The tools-down pictures have marks along the edge of their cells.
   if (!pose || (down && job !== 'hammer' && job !== 'basket')) {
@@ -72,8 +73,8 @@ export function villager(
     const f = factionOf(b, p.side)
     const a = artFor('worker', f.age, f)
     sprite(g, art[a.sheet][p.side], a.index, 0, 0, z)
-  } else if (job === 'pick' && down) sprite(g, art.assault[p.side], 0, 0, 0, z)
-  else sprite(g, art.labor[p.side], poses[pose].index, 0, 0, z * poses[pose].scale)
+  } else if (job === 'pick' && down && !care) sprite(g, art.assault[p.side], 0, 0, 0, z)
+  else sprite(g, art[care ? 'enzoLabor' : 'labor'][p.side], poses[pose].index, 0, 0, z * poses[pose].scale)
   g.restore()
   if (job && !fighting && phase < 0.38) {
     const t = phase / 0.38

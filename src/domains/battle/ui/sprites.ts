@@ -1,5 +1,36 @@
 import { creatures, troops, buildings, promotion, isTroop, type Faction, type Kind } from '../catalog'
-// Cells of the houses sheet. The two buildings belong to house Enzo only.
+// House Enzo has its own sheets of six cells. Walls, fields and building sites are the same for each house.
+const enzoCells: [EnzoSheet, (Kind | undefined)[]][] = [
+  ['enzoCare', ['worker', 'sword', 'archer', 'knight', 'pike', 'medic']],
+  ['enzoCrew', ['bowman', 'scout', 'skirmisher', 'gunner', 'cart', 'ram']],
+  ['enzoWorks', ['catapult', 'trebuchet', undefined, 'gate', 'beacon', 'tower']],
+  ['enzoTown', ['barracks', 'stable', 'mill', 'depot', 'market', 'forge']],
+  ['enzoOffice', ['range', 'workshop', 'keep', 'abbey', 'borough', 'monument']],
+  ['enzoHalls', ['academy', undefined, undefined, 'house']],
+]
+export const enzoSheets = [
+  'enzoCare',
+  'enzoCrew',
+  'enzoWorks',
+  'enzoTown',
+  'enzoOffice',
+  'enzoHalls',
+  'enzoElite',
+  'enzoLabor',
+] as const
+type EnzoSheet = (typeof enzoSheets)[number]
+function enzoArt(kind: Kind, age: number, f: Pick<Faction, 'research'>, deployed: boolean) {
+  const cell = (sheet: EnzoSheet, index: number) => ({ sheet, index })
+  const better = promotion(f, kind)
+  if (better) return isTroop(kind) ? cell('enzoElite', better.index) : cell('enzoHalls', kind === 'house' ? 4 : 5)
+  if (kind === 'hall' && age >= 2) return cell('enzoHalls', age - 1)
+  if (kind === 'trebuchet' && !deployed) return cell('enzoWorks', 2)
+  for (const [sheet, kinds] of enzoCells) {
+    const index = kinds.indexOf(kind)
+    if (index >= 0) return cell(sheet, index)
+  }
+}
+// Cells of the houses sheet. The hall belongs to house Enzo only.
 const houseArt: Kind[] = ['nurse', 'sentinel', 'ranger', 'lancer', 'house', 'hall']
 export function artFor(kind: Kind, age = 0, f?: Pick<Faction, 'house' | 'research'>, deployed = true) {
   const wild = Object.keys(creatures).indexOf(kind)
@@ -9,6 +40,8 @@ export function artFor(kind: Kind, age = 0, f?: Pick<Faction, 'house' | 'researc
   if (kind === 'hero' && f?.house !== 4)
     return { sheet: 'heroes', index: [0, 1, 2, 3, 0, 4, 5][f?.house ?? 0] } as const
   if (kind === 'hero') return { sheet: 'champion', index: 0 } as const
+  const care = f?.house === 6 && enzoArt(kind, age, f, deployed)
+  if (care) return care
   const own = houseArt.indexOf(kind)
   if (own >= 0 && (isTroop(kind) || f?.house === 6)) return { sheet: 'houses', index: own } as const
   const upgraded = f && promotion(f, kind)

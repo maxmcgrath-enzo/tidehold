@@ -39,7 +39,7 @@ Select a training building, choose **Rally** or press **R**, then click or tap t
 - **Construction** · Watch the structure rise behind scaffolding. Large sites use a crane. Villagers who leave a gathering job to build an ordinary building resume gathering afterward. Shift-click queues an order after the next delivery.
 - **Wheat** · An unstaffed field feeds your town slowly. Assign a farmer to reap the rows and carry baskets to a nearby mill or hall. The rate shown at the field is the harvesting rate. The round trip determines how quickly you actually receive food.
 - **Escorts and combat** · Right-click a friendly villager with soldiers to guard them. Escorts follow the worker and return after intercepting threats. A new order can cancel an attack before release. Move out of sword reach before contact to avoid the hit. Knights and Pathfinders gain 50% bonus damage against troops after a straight run of 100 map units. Braced pikemen stop the charge.
-- **Sound** · Tool strikes and weapons have distinct sounds that follow the camera. Adjust effects in Settings or mute the game.
+- **Sound** · Tool strikes and weapons have distinct sounds that follow the camera. Units answer when you select or order them, and each hero has their own voice. Adjust effects in Settings or mute the game.
 
 ## Multiplayer
 

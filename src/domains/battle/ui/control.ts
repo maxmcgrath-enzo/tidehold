@@ -25,6 +25,7 @@ import { command, available, canRally, gathersAtRally } from '../orders'
 import { accepts, idleVillagers } from '../economy'
 import { step } from '../simulation'
 import { Field, type Target, type View } from './field'
+import { speaker, voiceOf, type Moment } from './voices'
 import { loadArt } from './terrain'
 import { loadSightings, saveBattle, type AudioBus, type Session } from './session'
 
@@ -222,6 +223,12 @@ export class Control {
   choose(units: { id: number }[]) {
     this.view.selected = units.map((p) => p.id)
     this.cancelMode()
+    this.speak('select')
+  }
+  // The units of this player answer. An order with the same units is quiet while a line plays.
+  speak(moment: Moment) {
+    const p = speaker(this.selection.filter((p) => p.side === this.side))
+    if (p) this.sound.speak(voiceOf(p.kind, this.b.factions[this.side].house), moment)
   }
   group(key: string) {
     const ids = this.groups.get(key)
@@ -309,7 +316,7 @@ export class Control {
   async start(main: HTMLCanvasElement, mini: HTMLCanvasElement) {
     this.quit = false
     const run = ++this.run
-    const art = await loadArt(this.b.factions.length, this.b.options.map)
+    const art = await loadArt(this.b.factions, this.b.options.map)
     if (this.quit || this.run !== run) return
     const f = (this.field = new Field(main, mini, this.b, this.side, art))
     f.memory = loadSightings(this.session)
@@ -477,6 +484,7 @@ export class Control {
       )
         return
       if (!touch) this.sound.play('click')
+      this.speak(focusFire || v.march === 'march' ? 'attack' : 'move')
     }
     v.ping = {
       ...at,

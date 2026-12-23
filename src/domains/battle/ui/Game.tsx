@@ -315,9 +315,10 @@ export function Game() {
                   ) : panel === 'settings' ? (
                     <>
                       <h2>Settings</h2>
-                      {(['music', 'effects'] as const).map((k) => (
+                      {(['music', 'effects', 'voices'] as const).map((k) => (
                         <label className="volume" key={k}>
-                          {k === 'music' ? 'Music' : 'Sound effects'} <output>{sound[k]}%</output>
+                          {{ music: 'Music', effects: 'Sound effects', voices: 'Voices' }[k]}{' '}
+                          <output>{sound[k]}%</output>
                           <input
                             type="range"
                             step="1"

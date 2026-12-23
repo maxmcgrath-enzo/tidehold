@@ -142,3 +142,11 @@ Each prompt ends with: Full body, turned toward the bottom left of the picture. 
 ## public/art/beasts.webp, shrines.webp, trees.webp and blazons.webp
 
 Made with the built-in imagegen tool, with creatures.webp, frontier.webp, wilds.webp and crests.webp as the style references. Sheets of 3 by 2 cells on a flat background that was cut out afterwards. Beasts: giant spider, skeleton warrior, ogre, griffin, three-headed hydra, frost giant. Shrines: wood, food, stone, gold, a dragon nest and a creature camp. Trees: snowy pine, bare winter oak, date palm, acacia, burnt tree, swamp willow. Blazons (2 by 2): a cottage in two hands for Enzo, a stag and oak for Thornwood, a horse for Highmoor and a raven for Duskhaven.
+
+## public/art/enzoCare.webp, enzoCrew.webp, enzoWorks.webp, enzoTown.webp, enzoOffice.webp, enzoHalls.webp, enzoElite.webp and enzoLabor.webp
+
+Made with the built-in imagegen tool, with the shared unit and building sheets as the style references. House Enzo is a guild of home health caregivers: white linen, warm wood, brass, teal trim and the emblem of a cottage in two hands. Royal blue cloth takes the color of the commander. Sheets of 3 by 2 cells; `sprites.ts` lists the subject of each cell.
+
+## public/voice
+
+Unit voices made with OpenAI Sound. Each folder is one original voice with lines for select, move and attack.

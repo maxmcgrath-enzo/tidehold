@@ -1,5 +1,6 @@
 import type { Sighting, Sightings } from '../world'
 import { Soundscape } from './soundscape'
+import { lines, type Moment } from './voices'
 import type { Lobby, Listing } from '@/domains/rooms'
 import type { Battle, Options, Command, Level, Side } from '../catalog'
 
@@ -115,8 +116,10 @@ export class AudioBus {
   scene = new Soundscape()
   music = 38
   effects = 63
+  voices = 70
   muted = false
   track?: HTMLAudioElement
+  private speech?: { voice: string; audio: HTMLAudioElement }
   toggleMute() {
     this.muted = !this.muted
   }
@@ -127,7 +130,7 @@ export class AudioBus {
       this.muted = false
     }
   }
-  volume(k: 'music' | 'effects', value: number) {
+  volume(k: 'music' | 'effects' | 'voices', value: number) {
     this.muted = false
     this[k] = value
   }
@@ -142,7 +145,7 @@ export class AudioBus {
     else if (this.track.paused) void this.track.play().catch(() => {})
     localStorage.setItem(
       'tidehold-audio',
-      JSON.stringify({ music: this.music, effects: this.effects, muted: this.muted }),
+      JSON.stringify({ music: this.music, effects: this.effects, voices: this.voices, muted: this.muted }),
     )
   }
   play(name: 'build' | 'clash' | 'click') {
@@ -150,5 +153,21 @@ export class AudioBus {
     const s = new Audio('/sound/' + name + '.mp3')
     s.volume = (this.effects / 100) * (name === 'click' ? 0.65 : 0.46)
     void s.play().catch(() => {})
+  }
+  // One unit speaks at a time. The same unit finishes its line, and another unit interrupts it.
+  speak(voice: string, moment: Moment) {
+    if (!this.voices || this.muted) return
+    const old = this.speech
+    if (old && !old.audio.ended && !old.audio.error) {
+      if (old.voice === voice) return
+      old.audio.pause()
+    }
+    const line = 1 + Math.floor(Math.random() * lines(voice, moment))
+    const audio = new Audio(`/voice/${voice}/${moment}${line}.mp3`)
+    audio.volume = this.voices / 100
+    this.speech = { voice, audio }
+    void audio.play().catch(() => {
+      if (this.speech?.audio === audio) this.speech = undefined
+    })
   }
 }
