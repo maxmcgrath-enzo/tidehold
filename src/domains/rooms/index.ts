@@ -34,6 +34,7 @@ const request = z.object({
     .min(0)
     .max(houses.length - 1)
     .optional(),
+  computer: z.enum(levels).optional(),
   map: z.number().int().min(0).max(2).default(0),
   capacity: z.number().int().min(2).max(8).optional(),
   listed: z.boolean().default(false),
@@ -41,7 +42,6 @@ const request = z.object({
   team: z.number().int().min(0).max(4).optional(),
   ready: z.boolean().optional(),
   member: z.string().uuid().optional(),
-  computer: z.enum(levels).optional(),
   orders: z.array(battleCommand).max(20).default([]),
   sequence: z.number().int().positive().optional(),
 })
