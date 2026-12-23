@@ -3,6 +3,12 @@ import {
   braced,
   charging,
   eliminate,
+  heroes,
+  heroLevel,
+  maxHp,
+  pieceName,
+  powerScale,
+  recharge,
   report,
   type Battle,
   type Kind,
@@ -33,9 +39,45 @@ function hit(b: Battle, side: Side, t: Piece, amount: number) {
   report(b, t.side, t, 'Under attack' + (b.options.players ? ' by ' + b.options.players[side].name : ''), 'attack')
   if (t.hp > 0) return
   b.factions[side].kills++
+  learn(b, side, t)
   trace(b, { ...position(t), tick: b.tick, type: isTroop(t.kind) ? 'fallen' : 'ruin', size: stats[t.kind].size })
   if (t.kind === 'hall') {
     eliminate(b, t.side, 'conquest')
+  }
+}
+
+function learn(b: Battle, side: Side, fallen: Piece) {
+  const hero = b.pieces.find((p) => p.side === side && p.kind === 'hero' && p.hp > 0)
+  if (!hero || dist(hero, fallen) > 420) return
+  const f = b.factions[side]
+  const level = heroLevel(f)
+  f.valor = (f.valor ?? 0) + (fallen.kind === 'hero' ? 6 : isTroop(fallen.kind) ? 1 : 3)
+  if (heroLevel(f) === level) return
+  hero.hp = maxHp(b, hero)
+  report(b, side, hero, pieceName(b, hero) + ' reached level ' + heroLevel(f))
+}
+export function unleash(b: Battle, p: Piece) {
+  if ((p.ready ?? 0) > b.tick) return 'Ready in ' + Math.ceil((p.ready! - b.tick) / 10) + 's'
+  const f = b.factions[p.side]
+  const { radius, harm, mend, stun, inspire } = heroes[f.house]
+  const scale = powerScale(f)
+  p.ready = b.tick + recharge
+  trace(b, { ...position(p), tick: b.tick, type: 'power', size: radius, side: p.side, healing: !harm })
+  for (const t of b.pieces) {
+    if (t.hp <= 0 || t.sheltered || dist(p, t) > radius + stats[t.kind].radius) continue
+    const troop = isTroop(t.kind)
+    if (allied(b, p.side, t.side)) {
+      if (!troop) continue
+      if (mend && t.hp < maxHp(b, t)) {
+        t.hp = Math.min(maxHp(b, t), t.hp + mend * scale)
+        t.healed = b.tick
+      }
+      if (inspire) t.inspired = b.tick + inspire
+      continue
+    }
+    if (stun && troop) t.stunned = b.tick + stun
+    if (harm) hit(b, p.side, t, harm * scale)
+    if (b.winner !== undefined) return
   }
 }
 

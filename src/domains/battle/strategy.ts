@@ -3,6 +3,7 @@ import {
   type Building,
   type Product,
   type Material,
+  heroes,
   houses,
   shrineOwner,
   isMilitary,
@@ -37,6 +38,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
     const p = all.find((p) => p.kind === building && !p.queue.length)
     if (p) return command(b, side, { type: 'train', id: p.id, kind })
   }
+  if (age && workers.length > 7) train('hall', 'hero')
   if (age < 3 && (age === 0 || workers.length >= 10)) train('hall', 'advance')
   if (workers.length < (veteran ? 19 : 13)) train('hall', 'worker')
   else train('hall', f.research.includes('tools') ? 'scribe' : 'tools')
@@ -125,6 +127,9 @@ function playComputer(b: Battle, side: Side, level: Level) {
     train('barracks', b.tick % 60 === 0 ? 'pike' : 'sword')
     if (age) train('stable', 'knight')
   }
+  const hero = army.find((p) => p.kind === 'hero' && !p.sheltered)
+  if (hero && rival.filter((p) => !p.sheltered && dist(p, hero) < heroes[f.house].radius).length > 2)
+    command(b, side, { type: 'power', id: hero.id })
   const threats = rival.filter((p) => !p.sheltered && dist(p, base) < 530)
   const targetShrine = b.mission?.chapter === 1 ? b.shrines?.[1] : undefined
   const interval =

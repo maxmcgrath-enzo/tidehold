@@ -2,6 +2,10 @@ import { troops, buildings, promotion, isTroop, type Faction, type Kind } from '
 // Cells of the houses sheet. The two buildings belong to house Enzo only.
 const houseArt: Kind[] = ['nurse', 'sentinel', 'ranger', 'lancer', 'house', 'hall']
 export function artFor(kind: Kind, age = 0, f?: Pick<Faction, 'house' | 'research'>, deployed = true) {
+  // Highmoor's champion rides, so it uses the painted lancer of that house.
+  if (kind === 'hero' && f?.house !== 4)
+    return { sheet: 'heroes', index: [0, 1, 2, 3, 0, 4, 5][f?.house ?? 0] } as const
+  if (kind === 'hero') return { sheet: 'houses', index: 3 } as const
   const own = houseArt.indexOf(kind)
   if (own >= 0 && (isTroop(kind) || f?.house === 6)) return { sheet: 'houses', index: own } as const
   const upgraded = f && promotion(f, kind)

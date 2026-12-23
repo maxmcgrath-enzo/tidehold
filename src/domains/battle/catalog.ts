@@ -55,6 +55,78 @@ export const houses: { name: string; elite: Troop; bonus: string; names?: Partia
     },
   },
 ]
+// One hero leads each house. The power hits, heals, stuns or inspires everyone inside its radius.
+export type Hero = {
+  name: string
+  power: string
+  text: string
+  radius: number
+  harm?: number
+  mend?: number
+  stun?: number
+  inspire?: number
+}
+export const heroes: Hero[] = [
+  {
+    name: 'Crown Marshal',
+    power: 'Royal Banner',
+    text: 'Nearby allies recover health and deal 30% more damage for 12 seconds.',
+    radius: 220,
+    mend: 40,
+    inspire: 120,
+  },
+  {
+    name: 'Mountain Warlord',
+    power: 'Hammer Quake',
+    text: 'Damages nearby enemies and stuns troops for 3 seconds.',
+    radius: 150,
+    harm: 60,
+    stun: 30,
+  },
+  {
+    name: 'Storm Admiral',
+    power: 'Lightning Storm',
+    text: 'Deals heavy damage to nearby enemies.',
+    radius: 190,
+    harm: 95,
+  },
+  {
+    name: 'Forest Queen',
+    power: 'Entangling Roots',
+    text: 'Holds nearby enemy troops in place for 5 seconds.',
+    radius: 210,
+    harm: 20,
+    stun: 50,
+  },
+  {
+    name: 'Moor Champion',
+    power: 'War Horn',
+    text: 'Damages nearby enemies. Nearby allies deal 30% more damage for 8 seconds.',
+    radius: 180,
+    harm: 45,
+    inspire: 80,
+  },
+  {
+    name: 'Night Reaper',
+    power: 'Soul Harvest',
+    text: 'Damages nearby enemies and heals nearby allies.',
+    radius: 160,
+    harm: 60,
+    mend: 45,
+  },
+  {
+    name: 'Chief of Nursing',
+    power: 'Visiting Hours',
+    text: 'Restores a large amount of health to allies in a wide area.',
+    radius: 300,
+    mend: 130,
+  },
+]
+const ranks = [6, 16, 32, 55]
+export const heroLevel = (f: Pick<Faction, 'valor'>) => 1 + ranks.filter((n) => (f.valor ?? 0) >= n).length
+export const nextRank = (f: Pick<Faction, 'valor'>) => ranks.find((n) => (f.valor ?? 0) < n)
+export const powerScale = (f: Pick<Faction, 'valor'>) => 1 + 0.25 * (heroLevel(f) - 1)
+export const recharge = 400
 export const levels = ['Peaceful', 'Standard', 'Veteran'] as const
 export type Level = (typeof levels)[number]
 export type Options = {
@@ -109,6 +181,7 @@ export const troops = [
   'lancer',
   'sentinel',
   'nurse',
+  'hero',
 ] as const
 export type Building = (typeof buildings)[number]
 export type Troop = (typeof troops)[number]
@@ -150,7 +223,7 @@ export const stats: Record<Kind, Stats> = {
     1650,
     90,
     227,
-    ['worker', 'advance', 'tools', 'scribe'],
+    ['worker', 'hero', 'advance', 'tools', 'scribe'],
     10,
     255,
   ),
@@ -534,6 +607,21 @@ export const stats: Record<Kind, Stats> = {
     1,
     58,
   ),
+  hero: unit(
+    item(
+      'Hero',
+      { food: 180, gold: 120 },
+      24,
+      1,
+      'Leads your house. Gains levels from nearby kills and keeps them after a return at the Town Hall.',
+    ),
+    380,
+    26,
+    122,
+    26,
+    1.1,
+    76,
+  ),
 }
 export const tech = {
   saws: item(
@@ -670,9 +758,10 @@ const exclusive: Partial<Record<Product, number>> = { scribe: 6, telehealth: 6 }
 export const offered = (k: Building, house: number): Product[] =>
   k === 'keep' ? [houses[house].elite] : stats[k].products.filter((p) => (exclusive[p] ?? house) === house)
 // The same unit or building, with the name that this house uses.
+export const localName = (k: Kind, house: number) => (k === 'hero' ? heroes[house].name : houses[house].names?.[k])
 export const local = (k: Kind, house: number): Entry & Stats => ({
   ...stats[k],
-  name: houses[house].names?.[k] ?? stats[k].name,
+  name: localName(k, house) ?? stats[k].name,
 })
 export function product(k: Product, age: number, house?: number): Entry {
   if (isTroop(k)) return house === undefined ? stats[k] : local(k, house)
@@ -693,11 +782,12 @@ export function promotion(f: Pick<Faction, 'research'>, k: Kind) {
   return bonus && f.research.includes(bonus.tech) ? bonus : undefined
 }
 export function maxHp(b: Battle, p: Piece) {
-  return stats[p.kind].hp + (promotion(b.factions[p.side], p.kind)?.hp ?? 0)
+  const f = b.factions[p.side]
+  return stats[p.kind].hp + (promotion(f, p.kind)?.hp ?? 0) + (p.kind === 'hero' ? 70 * (heroLevel(f) - 1) : 0)
 }
 export function pieceName(b: Battle, p: Piece) {
   const f = b.factions[p.side]
-  return houses[f.house].names?.[p.kind] ?? promotion(f, p.kind)?.name ?? stats[p.kind].name
+  return localName(p.kind, f.house) ?? promotion(f, p.kind)?.name ?? stats[p.kind].name
 }
 export const monumentTicks = 1200
 export const isMilitary = (k: Kind) => isTroop(k) && k !== 'worker' && k !== 'cart'
@@ -709,7 +799,7 @@ export type Stance = (typeof stances)[number]
 export const braced = (p: Partial<Piece>) => p.kind === 'pike' && p.stance === 'Hold' && !p.order && !p.moving
 // How many troops fit inside.
 export const lodging: Partial<Record<Kind, number>> = { hall: 15, keep: 20, tower: 5, ram: 4 }
-const infantry: Kind[] = ['sword', 'pike', 'warden', 'breaker', 'sentinel']
+const infantry: Kind[] = ['hero', 'sword', 'pike', 'warden', 'breaker', 'sentinel']
 export const canEnter = (p: Piece, host: Piece) =>
   isTroop(p.kind) &&
   !['ram', 'catapult', 'trebuchet', 'cart'].includes(p.kind) &&
@@ -742,6 +832,9 @@ export type Piece = Point & {
   stance?: Stance
   post?: Point
   inside?: number
+  ready?: number
+  stunned?: number
+  inspired?: number
   rally?: Point
   cargo?: { key: Material; amount: number }
   returning?: boolean
@@ -773,6 +866,7 @@ export type Faction = {
   research: Research[]
   alarm?: boolean
   kills: number
+  valor?: number
   gathered: number
   known?: number[]
   income?: { window: number; amounts: Cost }[]
@@ -796,6 +890,7 @@ export type Trace = Point & { tick: number } & (
     | { type: 'ruin' | 'fallen' | 'impact'; size: number }
     | { type: 'timber'; node: number; direction: number }
     | { type: 'complete'; size: number }
+    | { type: 'power'; size: number; side: Side; healing: boolean }
     | { type: 'income'; side: Side; key: Material; amount: number }
   )
 export type Battle = {
@@ -861,6 +956,7 @@ export type Command =
   | { type: 'stance'; ids: number[]; stance: Stance }
   | { type: 'garrison'; ids: number[]; id: number; append?: boolean }
   | { type: 'unload'; id: number }
+  | { type: 'power'; id: number }
   | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
   | { type: 'resign' }
 export const stepMs = 100
@@ -902,7 +998,8 @@ export function charging(p: Pick<Piece, 'kind' | 'runUp'>) {
 }
 export function damage(
   b: Battle,
-  p: Pick<Piece, 'side' | 'kind' | 'runUp'> & Partial<Pick<Piece, 'id' | 'stance' | 'moving' | 'order'>>,
+  p: Pick<Piece, 'side' | 'kind' | 'runUp'> &
+    Partial<Pick<Piece, 'id' | 'stance' | 'moving' | 'order' | 'inspired'>>,
   t?: Piece,
   power?: number,
 ) {
@@ -918,7 +1015,9 @@ export function damage(
   }
   if (f.house === 4 && mounted(p.kind)) n *= 1.2
   if (f.house === 5 && ['ram', 'catapult', 'trebuchet'].includes(p.kind)) n *= 1.25
+  if (p.kind === 'hero') n += 6 * (heroLevel(f) - 1)
   if (f.age === 3) n *= 1.3
+  if ((p.inspired ?? 0) > b.tick) n *= 1.3
   n = power ?? n
   if (t) {
     if (charging(p) && isTroop(t.kind) && !braced(t)) n *= 1.5

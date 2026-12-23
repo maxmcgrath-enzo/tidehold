@@ -553,6 +553,19 @@ export class Control {
     if (p && p.side === this.side && (isTroop(p.kind) || stats[p.kind].products.length || p.kind === 'keep'))
       this.choose(this.mine.filter((q) => q.kind === p.kind && dist(q, p) < 750 && q.progress === 1))
   }
+  get hero() {
+    return this.b.pieces.find((p) => p.side === this.side && p.kind === 'hero' && !p.sheltered)
+  }
+  selectHero() {
+    const hero = this.hero
+    if (!hero) return this.notify('Call your hero at the Town Hall')
+    this.choose([hero])
+    this.field?.pan(hero.x, hero.y)
+  }
+  unleash() {
+    const hero = this.hero
+    if (hero && this.send({ type: 'power', id: hero.id })) this.sound.play('build')
+  }
   key(e: KeyboardEvent) {
     const k = e.key.toLowerCase()
     if (k === 'escape') {
@@ -574,6 +587,8 @@ export class Control {
     if (k === 'l' && this.b.options.players) this.aim('signal')
     if (k === 'b') this.send({ type: 'bell' })
     if (k === 'i') this.selectIdle()
+    if (k === 'v') this.unleash()
+    if (k === 'j') this.selectHero()
     if (k === 'h') this.selectHome()
     if (k === 'f') this.army()
     if (k === 'e' && this.selection.some((p) => canExplore(p.kind)))

@@ -219,6 +219,10 @@ function act(b: Battle, p: Piece) {
     return
   }
   if (p.inside) return lodge(b, p)
+  if ((p.stunned ?? 0) > b.tick) {
+    p.windup = undefined
+    return
+  }
   if (p.windup) return finishStrike(b, p)
   if (p.delivery) return deliver(b, p)
   if (!p.order && p.next?.length) p.order = p.next.shift()

@@ -26,6 +26,7 @@ import {
   product,
 } from './catalog'
 import { W, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
+import { unleash } from './combat'
 
 import { barrier } from './movement'
 import { accepts, depot, replant, salvage, workSites } from './economy'
@@ -132,15 +133,11 @@ export function gathersAtRally(p: Piece) {
 export function available(b: Battle, p: Piece) {
   const f = b.factions[p.side]
   if (isTroop(p.kind)) return []
-  return offered(p.kind, f.house).filter(
-    (k) =>
-      isTroop(k) ||
-      !(
-        (k === 'advance' && f.age === ages.length - 1) ||
-        f.research.includes(k) ||
-        b.pieces.some((q) => q.side === p.side && q.queue.includes(k))
-      ),
-  )
+  return offered(p.kind, f.house).filter((k) => {
+    const queued = () => b.pieces.some((q) => q.side === p.side && q.queue.includes(k))
+    if (k === 'hero') return !queued() && !b.pieces.some((q) => q.side === p.side && q.kind === k)
+    return isTroop(k) || !((k === 'advance' && f.age === ages.length - 1) || f.research.includes(k) || queued())
+  })
 }
 export function startTrade(b: Battle, p: Piece, origin?: Piece) {
   const markets = finished(b, p.side).filter((q) => q.kind === 'market')
@@ -231,6 +228,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       }
       return
     }
+    if (c.type === 'power') return p.kind === 'hero' && !p.sheltered ? unleash(b, p) : 'Select your hero'
     if (c.type === 'gatehouse') {
       if (p.kind !== 'wall' || p.progress < 1) return 'Select a completed wall'
       const error = changeStock(b, side, {

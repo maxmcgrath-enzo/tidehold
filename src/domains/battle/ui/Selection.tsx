@@ -6,6 +6,7 @@ import {
   Tent,
   Package,
   DoorOpen,
+  Sparkles,
   Grid2X2,
   Grip,
   AlignJustify,
@@ -26,6 +27,9 @@ import {
   allied,
   canExplore,
   isMilitary,
+  heroes,
+  localName,
+  recharge,
   lodging,
   occupants,
   stances,
@@ -91,7 +95,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
   const list = c.selection,
     p = list[0],
     { age, house } = b.factions[side]
-  const short = (k: Kind) => houses[house].names?.[k] ?? labels[k] ?? stats[k].name
+  const short = (k: Kind) => localName(k, house) ?? labels[k] ?? stats[k].name
   const node = deposits(b)[-v.selected[0] - 1]
   if (!p) {
     if (node && remaining(b, node)) return <Supplies c={c} node={node} />
@@ -114,6 +118,8 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
     units.find((q) => q.kind === 'trebuchet') ??
     units.find((q) => canExplore(q.kind)) ??
     units.find((q) => q.kind === 'cart')
+  const hero = units.find((q) => q.kind === 'hero')
+  const waiting = (hero?.ready ?? 0) - b.tick
   const cap = maxHp(b, p)
   const a = p.caravan && b.pieces.find((q) => q.id === p.caravan!.home)
   const z = p.caravan && b.pieces.find((q) => q.id === p.caravan!.away)
@@ -379,6 +385,22 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
             )}
             {units.length > 0 && (
               <>
+                {hero && (
+                  <Action
+                    age={age}
+                    label={waiting > 0 ? 'Ready in ' + Math.ceil(waiting / 10) + 's' : heroes[house].power}
+                    s={{
+                      name: heroes[house].power + ' (V)',
+                      cost: {},
+                      seconds: recharge / 10,
+                      age: 0,
+                      description: heroes[house].text,
+                    }}
+                    onClick={() => c.unleash()}
+                  >
+                    <Sparkles />
+                  </Action>
+                )}
                 {builder && (
                   <Action age={age} label="Drop off" onClick={() => c.send({ type: 'deliver', ids: v.selected })}>
                     <PackageCheck />

@@ -8,6 +8,7 @@ import {
   type Side,
   reach,
   maxHp,
+  heroLevel,
   charging,
   shrineOwner,
   captureTicks,
@@ -331,14 +332,26 @@ export class Field {
       g.fillRect(x - 6, top - 2, 12, 4)
     }
     const lodgers = this.lodgers.get(p.id)
-    if (p.setup || p.scout || p.caravan?.loaded || lodgers) {
+    const stunned = (p.stunned ?? 0) > b.tick
+    const hero = p.kind === 'hero'
+    if (p.setup || p.scout || p.caravan?.loaded || lodgers || stunned || hero) {
       g.fillStyle = '#142132ed'
       g.fillRect(x - 26, y - z - 32, 52, 17)
       g.font = 'bold 12px Source'
       g.fillStyle = '#ffda89'
       g.textAlign = 'center'
       g.fillText(
-        p.setup ? Math.ceil(p.setup / 10) + 's' : p.scout ? 'Scout' : lodgers ? lodgers + ' inside' : 'Gold',
+        stunned
+          ? 'Stunned'
+          : hero
+            ? 'Level ' + heroLevel(b.factions[p.side])
+            : p.setup
+              ? Math.ceil(p.setup / 10) + 's'
+              : p.scout
+                ? 'Scout'
+                : lodgers
+                  ? lodgers + ' inside'
+                  : 'Gold',
         x,
         y - z - 19,
       )

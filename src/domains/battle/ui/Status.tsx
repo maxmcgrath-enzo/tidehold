@@ -3,6 +3,8 @@ import {
   type Piece,
   stats,
   reach,
+  heroLevel,
+  nextRank,
   pieceName,
   braced,
   lodging,
@@ -93,6 +95,14 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
         {inside} / {lodging[p.kind]} inside{p.kind !== 'ram' && ' · more attack'}
       </small>
     )
+  if (p.kind === 'hero') {
+    const next = nextRank(f)
+    return (
+      <small>
+        Level {heroLevel(f)} · {next ? (f.valor ?? 0) + ' / ' + next + ' XP' : 'highest level'}
+      </small>
+    )
+  }
   if (p.windup)
     return (
       <small>

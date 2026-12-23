@@ -73,6 +73,11 @@ export function Guide() {
               keeps them in place. Passive troops attack only on your order. A stance stays until you change it.
             </p>
             <p>
+              <b>Heroes</b> · Call one hero at the Town Hall from the Guild Age. Kills near your hero give
+              experience. Each level adds health and damage, and makes the power stronger. Press V to use the power
+              and J to find your hero. A fallen hero comes back at the Town Hall with the same level.
+            </p>
+            <p>
               <b>Garrison</b> · Right-click your hall, citadel or tower with soldiers to send them inside. They
               heal and add attack. Use Alt + right-click for villagers, or to load infantry into a ram. Select the
               building and choose Unload to bring them out.

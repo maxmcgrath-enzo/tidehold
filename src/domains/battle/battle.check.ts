@@ -14,6 +14,8 @@ import {
   shrineOwner,
   stats,
   stances,
+  heroes,
+  pieceName,
   type Battle,
 } from './catalog'
 import {
@@ -880,6 +882,38 @@ test('stances decide who chases, returns, stands or ignores an enemy, and last t
   assert.ok(Math.abs(run('Hold').x - 610) < 15)
   const passive = run('Passive')
   assert.ok(!passive.hurt && Math.abs(passive.x - 610) < 15)
+})
+
+test('a house calls one hero, who gains levels, uses a power and returns with the level', () => {
+  const b = start()
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  b.factions[0].house = 1
+  b.factions[0].age = 1
+  Object.assign(b.factions[0].stock, { food: 999, gold: 999 })
+  const hall = find(b, 'hall')
+  const call = () => command(b, 0, { type: 'train', id: hall.id, kind: 'hero' })
+  assert.equal(call(), undefined)
+  assert.ok(call())
+  step(b, 260)
+  const hero = find(b, 'hero')
+  assert.ok(call())
+  assert.equal(pieceName(b, hero), heroes[1].name)
+  Object.assign(hero, { x: 1000, y: 1300 })
+  const near = spawn(b, 1, 'knight', { x: 1080, y: 1300 })
+  const weak = Array.from({ length: 6 }, (_, i) => spawn(b, 1, 'worker', { x: 1040, y: 1250 + i * 20 }))
+  for (const p of weak) p.hp = 5
+  const [hp, power] = [maxHp(b, hero), damage(b, hero)]
+  assert.ok(command(b, 1, { type: 'power', id: hero.id }))
+  assert.equal(command(b, 0, { type: 'power', id: hero.id }), undefined)
+  assert.match(command(b, 0, { type: 'power', id: hero.id })!, /Ready/)
+  assert.ok(near.hp < stats.knight.hp && near.stunned)
+  assert.equal(b.factions[0].valor, 6)
+  assert.ok(maxHp(b, hero) > hp && damage(b, hero) > power)
+  hero.hp = 0
+  step(b)
+  assert.equal(call(), undefined)
+  step(b, 260)
+  assert.equal(find(b, 'hero').hp, hp + 70)
 })
 
 function multiplayer(teams: number[], map = 0, start: (typeof starts)[number] = 'Town') {
