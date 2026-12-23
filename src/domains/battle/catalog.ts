@@ -706,7 +706,14 @@ export const isHealer = (k: Kind) => k === 'medic' || k === 'nurse'
 export const canExplore = (k: Kind) => ['scout', 'knight', 'rider', 'lancer'].includes(k)
 export const formations = ['Block', 'Line', 'Spread'] as const
 export type Order =
-  { type: 'move' | 'march' | 'patrol' | 'bombard'; to: Point; origin?: Point } | { type: 'target'; id: number }
+  | {
+      type: 'move' | 'march' | 'patrol' | 'bombard'
+      to: Point
+      origin?: Point
+      // The speed of the slowest unit in the group, and the time in which the whole group can arrive.
+      march?: { pace: number; ticks: number; end?: number }
+    }
+  | { type: 'target'; id: number }
 export type Piece = Point & {
   id: number
   side: Side
@@ -736,6 +743,8 @@ export type Piece = Point & {
   autoSeed?: boolean
   fired?: number
   velocity?: Point
+  // Corners on the way around walls to a goal. An empty list means that no way was found.
+  path?: { to: Point; via: Point[]; tick: number }
   cooldown: number
   hit?: number
   aim?: Point

@@ -24,7 +24,7 @@ import {
 } from './catalog'
 import { W, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
 
-import { barrier } from './movement'
+import { barrier, formUp } from './movement'
 import { accepts, depot, replant, salvage, workSites } from './economy'
 import { artillery, inRange } from './combat'
 
@@ -324,8 +324,8 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   if (patch && !remaining(b, patch)) return 'Resource depleted'
   const sites = patch && workers.length > 2 ? workSites(b, patch, workers.length) : undefined
   let count = 0
-  const width = c.formation === 'Line' ? Math.min(selected.length, 12) : Math.ceil(Math.sqrt(selected.length))
-  const spacing = c.formation === 'Spread' ? 72 : 39
+  const troops = selected.filter((p) => isTroop(p.kind))
+  const group = order && order.type !== 'target' ? formUp(b, troops, order.to, c.formation, c.append) : undefined
   for (const p of selected) {
     if (!isTroop(p.kind)) {
       if (!order && !canRally(p)) p.order = undefined
@@ -369,15 +369,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
         assign(p, order, c.append)
       continue
     }
-    const to = {
-      x: clamp(order.to.x + ((count % width) - (width - 1) / 2) * spacing, 16, W - 16),
-      y: clamp(
-        order.to.y + (Math.floor(count / width) - (Math.ceil(selected.length / width) - 1) / 2) * spacing,
-        16,
-        H - 16,
-      ),
-    }
-    count++
-    assign(p, { type: order.type, to: water(to, b) ? order.to : to }, c.append)
+    const march = group!.march && { ...group!.march }
+    assign(p, { type: order.type, to: group!.places[troops.indexOf(p)], march }, c.append)
   }
 }

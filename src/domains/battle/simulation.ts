@@ -79,7 +79,8 @@ function followRoute(b: Battle, p: Piece) {
   if (!o || o.type === 'target') return
   if (!walk(b, p, o.to, 13)) return
   if (o.type === 'patrol' && o.origin && !p.next?.length) {
-    p.order = { type: 'patrol', to: o.origin, origin: o.to }
+    const march = o.march && { ...o.march, end: undefined }
+    p.order = { type: 'patrol', to: o.origin, origin: o.to, march }
   } else p.order = undefined
 }
 function care(b: Battle, p: Piece) {

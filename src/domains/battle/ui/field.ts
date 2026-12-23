@@ -44,6 +44,7 @@ export type Target = Piece | Deposit
 export type View = {
   selected: number[]
   hover?: number
+  hint?: 'Move' | 'Attack' | 'Gather' | 'Build' | 'Repair' | 'Guard' | 'Heal' | 'Drop off'
   cursor: Point
   box?: Point
   placing?: Building
@@ -450,6 +451,22 @@ export class Field {
       g.strokeStyle = '#fff4bc'
       g.lineWidth = 1.4 / this.zoom
       g.strokeRect(x, y, w, h)
+    }
+    if (v.hint === 'Move') {
+      g.lineWidth = 1.6 / this.zoom
+      oval(g, at.x, at.y * tilt, 11 / this.zoom, '#ffffa8b0', 0.6, true)
+    } else if (v.hint) {
+      const size = 1 / this.zoom
+      g.save()
+      g.translate(at.x + 16 * size, at.y * tilt + 20 * size)
+      g.scale(size, size)
+      g.font = 'bold 13px Source'
+      g.textAlign = 'left'
+      g.fillStyle = '#142132ed'
+      g.fillRect(0, 0, g.measureText(v.hint).width + 12, 19)
+      g.fillStyle = v.hint === 'Attack' ? '#ff8a72' : '#ffda89'
+      g.fillText(v.hint, 6, 14)
+      g.restore()
     }
     if (v.ping) {
       const t = (time - v.ping.start) / 690
