@@ -58,8 +58,9 @@ export function Guide() {
               the top bar to keep the mouse on the battlefield. On touch, drag the field to pan.
             </p>
             <p>
-              <b>Scouting and siege</b> · Press E with a Pathfinder, Knight or Tide Rider to explore. Press T with
-              a trebuchet to deploy or pack it. Attack a distant visible building and the crew will move into range
+              <b>Scouting and siege</b> · Press E with a Pathfinder, Knight or Tide Rider to explore. Enemy
+              buildings stay on the map as you last saw them. Scout again to see what changed. Press T with a
+              trebuchet to deploy or pack it. Attack a distant visible building and the crew will move into range
               and set up.
             </p>
             <p>

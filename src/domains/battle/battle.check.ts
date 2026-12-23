@@ -15,7 +15,19 @@ import {
   stats,
   type Battle,
 } from './catalog'
-import { createBattle, deposits, spawn, dist, home, water, visible, worldHeight, W } from './world'
+import {
+  createBattle,
+  deposits,
+  spawn,
+  dist,
+  home,
+  water,
+  visible,
+  worldHeight,
+  W,
+  remember,
+  type Sightings,
+} from './world'
 import { command, price } from './orders'
 import { step } from './simulation'
 import { battleCommand } from './validate'
@@ -805,6 +817,38 @@ test('allies share exploration and supplies but retain control over their own un
   assert.equal(command(b, 0, { type: 'signal', to: { x: 2000, y: 4200 } }), undefined)
   assert.equal(b.reports?.at(-1)?.type, 'signal')
   assert.ok(command(b, 0, { type: 'signal', to: { x: 2000, y: 5000 } }))
+})
+
+test('a scouted building stays as last seen until its place is seen again', () => {
+  const b = multiplayer([1, 2, 1])
+  b.pieces = []
+  const scout = spawn(b, 2, 'scout', { x: 600, y: 600 })
+  const tower = spawn(b, 1, 'tower', { x: 700, y: 600 })
+  const soldier = spawn(b, 1, 'sword', { x: 700, y: 700 })
+  const memory: Sightings = new Map()
+  const look = () =>
+    remember(
+      b,
+      0,
+      b.pieces.filter((p) => visible(b, 0, p)),
+      memory,
+    )
+  look()
+  assert.deepEqual([...memory.keys()], [tower.id])
+  assert.ok(!memory.has(soldier.id))
+  scout.x = 2500
+  const hp = tower.hp
+  tower.hp = 5
+  b.factions[1].age = 3
+  look()
+  assert.equal(memory.get(tower.id)!.piece.hp, hp)
+  assert.equal(memory.get(tower.id)!.faction.age, 0)
+  b.pieces = b.pieces.filter((p) => p !== tower)
+  look()
+  assert.ok(memory.has(tower.id))
+  scout.x = 600
+  look()
+  assert.equal(memory.size, 0)
 })
 
 test('an alliance can occupy a shrine together and splits its income', () => {

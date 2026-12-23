@@ -6,6 +6,7 @@ import {
   type Battle,
   type Side,
   type Point,
+  type Piece,
   type Command,
   type Order,
   isTroop,
@@ -167,7 +168,12 @@ export class Control {
     return this.b.pieces.filter((p) => !p.sheltered && p.side === this.side)
   }
   get selection() {
-    return this.b.pieces.filter((p) => this.view.selected.includes(p.id))
+    const { selected } = this.view
+    // Rivals come from the field, which shows a building in the fog as it was last seen.
+    const rivals = this.field?.things.filter((p) => 'side' in p && p.side !== this.side) as Piece[] | undefined
+    return [...this.b.pieces.filter((p) => p.side === this.side), ...(rivals ?? [])].filter((p) =>
+      selected.includes(p.id),
+    )
   }
   get idle() {
     return this.mine.filter((p) => p.kind === 'worker' && !p.order)
@@ -373,11 +379,8 @@ export class Control {
         }
       }
       if (this.view.selected.length && this.view.selected[0] > 0) {
-        this.view.selected = this.view.selected.filter((id) =>
-          this.b.pieces.some(
-            (p) => p.id === id && !p.sheltered && (p.side === this.side || f.things.some((t) => t.id === id)),
-          ),
-        )
+        const present = new Set(this.selection.filter((p) => !p.sheltered).map((p) => p.id))
+        this.view.selected = this.view.selected.filter((id) => present.has(id))
       }
       if (!this.view.selected.length && this.view.mapAction === 'rally') this.cancelMode()
       this.track()
@@ -426,7 +429,8 @@ export class Control {
       const selected = this.selection
       if (!selected.some((p) => p.side === this.side)) return
       const enemy = hit && 'side' in hit && !allied(this.b, hit.side, this.side)
-      const focusFire = enemy && selected.some((p) => stats[p.kind].power)
+      const recalled = enemy && this.field?.memory.get(hit.id)?.piece === hit
+      const focusFire = enemy && !recalled && selected.some((p) => stats[p.kind].power)
       if (selected.every(canRally) && (!focusFire || v.mapAction === 'rally')) {
         const node = hit && 'key' in hit && selected.every(gathersAtRally) ? hit : undefined
         const order: Order = node ? { type: 'target', id: node.id } : { type: 'move', to: at }
@@ -450,7 +454,11 @@ export class Control {
           append,
           formation: formations[this.formation],
           ids,
-          order: target ? { type: 'target', id: hit.id } : { type: v.march ?? 'move', to: at },
+          order: recalled
+            ? { type: v.march ?? 'march', to: { x: hit.x, y: hit.y } }
+            : target
+              ? { type: 'target', id: hit.id }
+              : { type: v.march ?? 'move', to: at },
         })
       )
         return

@@ -23,6 +23,9 @@ import {
   clamp,
   random,
   visible,
+  remember,
+  explored,
+  type Sightings,
   sight,
   sector,
   remaining,
@@ -86,6 +89,7 @@ export class Field {
   w = 0
   h = 0
   things: Target[] = []
+  memory: Sightings = new Map()
   battle?: Battle
   lastTick = -1
   side: Side
@@ -123,6 +127,9 @@ export class Field {
         ],
         1,
       )
+    // shortcut: the memory isn't saved, so a reload shows explored towns as they are now. Save it if that matters.
+    const scouted = b.pieces.filter((p) => explored(b, side, p))
+    remember(b, side, scouted, this.memory)
     this.seen.fillStyle = '#111c27c9'
     this.seen.fillRect(0, 0, W, H)
     const step = sector / 6
@@ -181,7 +188,12 @@ export class Field {
     const units = b.pieces.filter((p) => !p.sheltered && (p.side === this.side || visible(b, this.side, p)))
     const depth = (p: Target) =>
       p.y - ('key' in p ? (p.key === 'wood' && !b.taken[p.id] ? 0 : 36) : p.kind === 'farm' ? 55 : 0)
-    this.things = [...deposits(b).filter((d) => remaining(b, d) > 0), ...units].sort((a, b) => depth(a) - depth(b))
+    remember(b, this.side, units, this.memory)
+    const inView = new Set(units.map((p) => p.id))
+    const recalled = [...this.memory.values()].map((m) => m.piece).filter((p) => !inView.has(p.id))
+    this.things = [...deposits(b).filter((d) => remaining(b, d) > 0), ...units, ...recalled].sort(
+      (a, b) => depth(a) - depth(b),
+    )
     this.battle = b
     this.nearby = units.filter((p) => p.side === this.side && isTroop(p.kind))
     const f = this.fog,
@@ -386,8 +398,11 @@ export class Field {
     }
     for (const p of this.things) {
       if (p.x < start.x - 180 || p.x > end.x + 180 || p.y < start.y - 130 || p.y > end.y + 360) continue
-      if ('kind' in p) this.piece(p, v, b, tick)
-      else {
+      if ('kind' in p) {
+        const past = this.memory.get(p.id)
+        const then = past?.piece === p ? { ...b, factions: b.factions.with(p.side, past.faction) } : b
+        this.piece(p, v, then, tick)
+      } else {
         const y = p.y * tilt
         const w = p.size * (p.sprite > 2 ? 1.22 : 0.93)
         g.drawImage(this.shadow, p.x - w * 0.41, y - w * 0.29, w, w * 0.63)
