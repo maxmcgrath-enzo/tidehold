@@ -27,7 +27,7 @@ import {
   stats,
   stepMs,
 } from './catalog'
-import { dist, trace } from './world'
+import { pieceOf, dist, trace } from './world'
 
 export const inRange = (b: Battle, p: Piece, t: Piece) => dist(p, t) <= reach(b, p) + stats[t.kind].radius
 export const artillery = (k: Kind) => k === 'catapult' || k === 'trebuchet'
@@ -133,7 +133,7 @@ export function strike(b: Battle, p: Piece, target: Piece | Point) {
 }
 export function finishStrike(b: Battle, p: Piece) {
   const ready = p.windup!
-  const q = ready.target ? b.pieces.find((t) => t.id === ready.target) : undefined
+  const q = ready.target ? pieceOf(b, ready.target) : undefined
   const distance = q ? dist(p, q) - stats[q.kind].radius : 0
   if (
     ready.target &&

@@ -25,7 +25,12 @@ let link = 'good'
 const faults = { lostRequest: 0, lostReply: 0, busy: 0 }
 // The round trip is 100 ms, plus or minus 50 ms.
 const half = () => sleep(25 + Math.random() * 50)
-globalThis.fetch = async (path, options) => {
+globalThis.fetch = (path, options) =>
+  Promise.race([
+    travel(path, options),
+    new Promise((_, stop) => options.signal.addEventListener('abort', () => stop(options.signal.reason))),
+  ])
+async function travel(path, options) {
   await half()
   const fault = link === 'faulty' ? Math.random() : 1
   if (link === 'down' || fault < 0.12) {

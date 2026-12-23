@@ -147,7 +147,9 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               ? 'Choose ground to bombard · Stop to cease fire'
               : v.march === 'patrol'
                 ? 'Choose the far end of the patrol route'
-                : 'Choose where to attack-move'
+                : v.march === 'move'
+                  ? 'Choose where to move'
+                  : 'Choose where to attack-move, or click an enemy'
             : manualPause
               ? 'Paused'
               : null)
@@ -315,7 +317,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               key={key}
               className="squad"
               aria-pressed={active}
-              title={'Group ' + key + ' · ' + group.length + ' selected on recall · Press again to center'}
+              title={'Group ' + key + ' · ' + group.length + ' selected on recall · Press twice to center'}
               onClick={() => c.recall(key)}
             >
               <strong>{key}</strong>

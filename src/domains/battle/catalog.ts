@@ -1179,6 +1179,7 @@ export type Command =
   | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
   | { type: 'resign' }
 export const stepMs = 100
+export const maxPopulation = 150
 export function population(b: Battle, side: Side) {
   let used = 0,
     limit = 8,
@@ -1190,7 +1191,7 @@ export function population(b: Battle, side: Side) {
       if (p.kind === 'borough' && p.progress === 1) limit += 8
       queued += p.queue.filter(isTroop).length
     }
-  return { used, limit: Math.min(limit, 80), queued }
+  return { used, limit: Math.min(limit, maxPopulation), queued }
 }
 export const isBow = (k: Kind) => ['archer', 'bowman', 'rider', 'ranger'].includes(k)
 const mounted = (k: Kind) => canExplore(k)

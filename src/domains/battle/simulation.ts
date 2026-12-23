@@ -19,6 +19,7 @@ import {
   isHealer,
   promotion,
   type Piece,
+  type Side,
   type Point,
   captureTicks,
   shrineOwner,
@@ -28,7 +29,7 @@ import {
   product,
   stepMs,
 } from './catalog'
-import { survey, scoutingGoal, home, dist, spawn, clamp, worldWidth, worldHeight, water } from './world'
+import { pieceOf, survey, scoutingGoal, home, dist, spawn, clamp, worldWidth, worldHeight, water } from './world'
 import { startTrade, routeIncome, release } from './orders'
 import { checkMission } from './missions'
 import { playComputers } from './strategy'
@@ -70,22 +71,37 @@ const provoked = (b: Battle, p: Piece) => p.side === neutral && b.tick - (p.hit 
 const widest = Math.max(...Object.values(stats).map((s) => s.radius))
 // The pieces of this tick by map square, so that a search does not read the complete map.
 // The margin covers all movement in one tick. New pieces join at the next tick.
-const square = 300,
+const square = 150,
   margin = 60
-let squares = new Map<number, Piece[]>()
-const cell = (x: number, y: number) => Math.floor(y / square) * 100 + Math.floor(x / square)
+// The alliance of all pieces in a square, or nothing when a square holds enemies of each other.
+type Square = { list: Piece[]; alliance?: number }
+let squares = new Map<number, Square>()
+const alliance = (b: Battle, side: Side) => b.options.players?.[side]?.team || 1000 + side
 function chart(b: Battle) {
   squares = new Map()
   for (const p of b.pieces) {
-    const key = cell(p.x, p.y)
-    const list = squares.get(key)
-    if (list) list.push(p)
-    else squares.set(key, [p])
+    const key = Math.floor(p.y / square) * 200 + Math.floor(p.x / square),
+      own = alliance(b, p.side)
+    const at = squares.get(key)
+    if (!at) squares.set(key, { list: [p], alliance: own })
+    else {
+      at.list.push(p)
+      if (at.alliance !== own) at.alliance = undefined
+    }
   }
 }
-function* around(p: Point, r: number) {
-  for (let y = p.y - r - margin; y < p.y + r + margin + square; y += square)
-    for (let x = p.x - r - margin; x < p.x + r + margin + square; x += square) yield* squares.get(cell(x, y)) ?? []
+// Squares that hold only the given alliance are left out.
+function around(p: Point, r: number, except?: number) {
+  const reach = r + margin,
+    right = Math.floor((p.x + reach) / square),
+    bottom = Math.floor((p.y + reach) / square)
+  const found: Piece[] = []
+  for (let y = Math.floor((p.y - reach) / square); y <= bottom; y++)
+    for (let x = Math.floor((p.x - reach) / square); x <= right; x++) {
+      const at = squares.get(y * 200 + x)
+      if (at && (at.alliance === undefined || at.alliance !== except)) for (const q of at.list) found.push(q)
+    }
+  return found
 }
 function opponent(b: Battle, p: Piece, ward?: Piece) {
   if (p.kind === 'worker' || p.stance === 'Passive' || !stats[p.kind].power) return
@@ -98,7 +114,7 @@ function opponent(b: Battle, p: Piece, ward?: Piece) {
     value = Infinity
   // Most pieces are far away, so reject them before the slower checks.
   const far = range + widest
-  for (const q of around(p, far)) {
+  for (const q of around(p, far, alliance(b, p.side))) {
     if (Math.abs(p.x - q.x) > far || Math.abs(p.y - q.y) > far) continue
     if (allied(b, p.side, q.side) || q.sheltered || q.hp <= 0) continue
     if (p.side === neutral && !isTroop(q.kind)) continue
@@ -131,8 +147,8 @@ function care(b: Battle, p: Piece) {
     allied(b, p.side, t.side) && t !== p && !t.sheltered && t.hp > 0 && isTroop(t.kind) && t.hp < maxHp(b, t)
   const ally =
     o?.type === 'target'
-      ? b.pieces.find((t) => t.id === o.id && eligible(t))
-      : b.pieces
+      ? [pieceOf(b, o.id)].find((t) => t && eligible(t))
+      : around(p, reach(b, p))
           .filter((t) => eligible(t) && dist(p, t) < reach(b, p))
           .sort((a, c) => a.hp / stats[a.kind].hp - c.hp / stats[c.kind].hp)[0]
   if (!ally) {
@@ -152,8 +168,8 @@ function care(b: Battle, p: Piece) {
 }
 function caravan(b: Battle, p: Piece) {
   const route = p.caravan!
-  const a = b.pieces.find((q) => q.id === route.home),
-    z = b.pieces.find((q) => q.id === route.away)
+  const a = pieceOf(b, route.home),
+    z = pieceOf(b, route.away)
   if (!a || !z) {
     p.caravan = undefined
     p.destination = undefined
@@ -195,7 +211,7 @@ function siege(b: Battle, p: Piece) {
     return
   }
   const q = order
-    ? b.pieces.find((t) => t.id === order.id && t.hp > 0 && !t.sheltered)
+    ? [pieceOf(b, order.id)].find((t) => t && t.hp > 0 && !t.sheltered)
     : p.deployed
       ? opponent(b, p)
       : undefined
@@ -239,7 +255,7 @@ function enter(b: Battle, p: Piece, id: number) {
   p.next = undefined
 }
 function lodge(b: Battle, p: Piece) {
-  const host = b.pieces.find((q) => q.id === p.inside)
+  const host = pieceOf(b, p.inside)
   if (!host) return release(b, p)
   p.x = host.x
   p.y = host.y
@@ -276,7 +292,8 @@ function act(b: Battle, p: Piece) {
   if (order?.type === 'target' && order.enter) return enter(b, p, order.id)
   if (order?.type === 'bombard') return bombard(b, p, order.to)
   if (order?.type === 'move') {
-    if (walk(b, p, order.to, 12)) p.order = undefined
+    // A unit that waits in its place for the rest of the group defends itself.
+    if (walk(b, p, order.to, 12) || (dist(p, order.to) <= 12 && opponent(b, p))) p.order = undefined
     return
   }
   if (order?.type === 'patrol') order.origin ??= { x: p.x, y: p.y }
@@ -284,8 +301,8 @@ function act(b: Battle, p: Piece) {
   let q: Piece | undefined
   if (order?.type === 'target') {
     if (order.id < 0) return harvest(b, p, order.id)
-    q = b.pieces.find((q) => q.id === order.id && !q.sheltered && q.hp > 0)
-    if (!q) {
+    q = pieceOf(b, order.id)
+    if (!q || q.sheltered || q.hp <= 0) {
       p.order = undefined
       return
     }

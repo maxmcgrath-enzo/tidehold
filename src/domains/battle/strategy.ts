@@ -70,6 +70,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
   } else if (workers.length) {
     const has = (kind: Building) => all.some((p) => p.kind === kind)
     function priority(): Building | undefined {
+      // Computers stay at 80 places, so that people can have the larger army.
       if (pop.limit < 80 && pop.used + pop.queued >= pop.limit - 3) return 'house'
       if (!has('barracks')) return 'barracks'
       if (age && !has('stable')) return 'stable'

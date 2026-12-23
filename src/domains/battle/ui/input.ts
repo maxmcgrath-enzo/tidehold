@@ -27,7 +27,11 @@ function key(c: Control, e: KeyboardEvent) {
   const skill = training.findIndex((t) => t.key.toLowerCase() === k)
   if (skill >= 0) c.unleash(skill)
   if (k === 'j') c.selectHero()
-  if (k === 'h') c.selectHome()
+  if (k === 'backspace') c.selectHome()
+  if (k === 'f1') {
+    e.preventDefault()
+    c.selectHero()
+  }
   if (k === 'f') c.army()
   if (k === 'e' && c.selection.some((p) => canExplore(p.kind)))
     c.send({ type: 'special', action: 'explore', ids: c.view.selected })
@@ -37,8 +41,13 @@ function key(c: Control, e: KeyboardEvent) {
     c.send({ type: 'deliver', ids: c.view.selected })
   if (k === 't' && c.selection.some((p) => p.kind === 'trebuchet'))
     c.send({ type: 'special', action: 'deploy', ids: c.view.selected })
-  if ((k === 'm' || k === 'p') && c.selection.some((p) => isTroop(p.kind) && p.side === c.side))
-    c.route(k === 'm' ? 'march' : 'patrol')
+  if (c.selection.some((p) => isTroop(p.kind) && p.side === c.side)) {
+    if (k === 'a') c.route('march')
+    if (k === 'm') c.route('move')
+    if (k === 'p') c.route('patrol')
+    if (k === 's') c.send({ type: 'order', ids: c.view.selected })
+    if (k === 'h') c.hold()
+  }
   if (k === 'q') {
     const producer = c.selection.find((p) => p.side === c.side && !isTroop(p.kind))
     if (producer) {

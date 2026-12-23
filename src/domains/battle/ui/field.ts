@@ -53,7 +53,7 @@ export type View = {
   mapAction?: 'signal' | 'rally'
   preview?: Point
   wallStart?: Point
-  march?: 'march' | 'patrol' | 'bombard'
+  march?: 'move' | 'march' | 'patrol' | 'bombard'
   ping?: Point & { start: number; hostile: boolean }
 }
 export function size(p: Target) {

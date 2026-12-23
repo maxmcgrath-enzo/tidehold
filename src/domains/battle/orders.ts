@@ -23,12 +23,26 @@ import {
   resources,
   stats,
   isTroop,
+  maxPopulation,
   population,
   isHealer,
   allied,
   product,
 } from './catalog'
-import { worldWidth, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
+import {
+  pieceOf,
+  worldWidth,
+  worldHeight,
+  deposits,
+  dist,
+  remaining,
+  water,
+  ashore,
+  spawn,
+  river,
+  visible,
+  clamp,
+} from './world'
 import { unleash } from './combat'
 
 import { barrier, formUp } from './movement'
@@ -224,7 +238,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     if (entry.age > age) return 'Requires the ' + ages[entry.age] + ' Age'
     const { used, queued, limit } = population(b, side)
     if (isTroop(c.kind) && used + queued >= limit)
-      return limit < 80 ? 'Build another cottage' : 'Population limit reached'
+      return limit < maxPopulation ? 'Build another cottage' : 'Population limit reached'
     const error = changeStock(b, side, entry.cost)
     if (error) return error
     p.queue.push(c.kind)
@@ -347,7 +361,10 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     for (const p of guests.slice(0, free)) assign(p, { type: 'target', id: host.id, enter: true }, c.append)
     return
   }
-  const order = c.order
+  const order =
+    c.order && c.order.type !== 'target' && c.order.type !== 'bombard'
+      ? { ...c.order, to: ashore(c.order.to, b) }
+      : c.order
   if (order?.type === 'bombard') {
     const engines = selected.filter((p) => artillery(p.kind))
     if (!engines.length) return 'Select a catapult or trebuchet'
@@ -355,7 +372,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     for (const p of engines) if (p.kind !== 'trebuchet' || dist(p, order.to) >= 135) assign(p, order, c.append)
     return
   }
-  const target = order?.type === 'target' ? b.pieces.find((p) => p.id === order.id) : undefined
+  const target = order?.type === 'target' ? pieceOf(b, order.id) : undefined
   const hostile = !!target && !allied(b, target.side, side)
   if (order?.type === 'target') {
     if (target?.sheltered) return 'Target sheltered'
@@ -379,7 +396,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       !selected.some((p) => p.kind === 'worker' || (!target && gathersAtRally(p)))
     )
       return 'Select villagers to work'
-  } else if (order && water(order.to, b)) return 'Cross the river at a bridge'
+  }
   const workers = selected.filter((p) => p.kind === 'worker')
   const patch = order?.type === 'target' && order.id < 0 ? deposits(b)[-order.id - 1] : undefined
   if (patch && !remaining(b, patch)) return 'Resource depleted'

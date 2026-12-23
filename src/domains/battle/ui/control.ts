@@ -64,6 +64,9 @@ export class Control {
   over = false
   mouse = false
   groups = new Map<string, number[]>()
+  recalled = { key: '', time: 0 }
+  // Units that hold their ground only until the next order.
+  held = new Set<number>()
   drag?: { x: number; y: number; pan: boolean; touch: boolean; shift: boolean; at: Point; hit?: Target }
   lastAlert = 0
   lastClash = 0
@@ -97,7 +100,7 @@ export class Control {
     this.view.placing = k
     this.render()
   }
-  route(mode: 'march' | 'patrol' | 'bombard') {
+  route(mode: 'move' | 'march' | 'patrol' | 'bombard') {
     this.cancelMode()
     this.view.march = mode
     this.render()
@@ -135,9 +138,9 @@ export class Control {
     const f = this.field!
     const edge = this.drag?.pan ? { x: 0, y: 0 } : this.edge
     this.ramp = edge.x || edge.y ? Math.min(1, this.ramp + elapsed / 150) : 0
-    const down = (a: string, b: string) => Number(this.keys.has(a) || this.keys.has(b))
-    const x = clamp(down('d', 'arrowright') - down('a', 'arrowleft') + edge.x * this.ramp, -1, 1),
-      y = clamp(down('s', 'arrowdown') - down('w', 'arrowup') + edge.y * this.ramp, -1, 1)
+    const down = (key: string) => Number(this.keys.has(key))
+    const x = clamp(down('arrowright') - down('arrowleft') + edge.x * this.ramp, -1, 1),
+      y = clamp(down('arrowdown') - down('arrowup') + edge.y * this.ramp, -1, 1)
     if (!x && !y) return
     const d = (elapsed * 0.78) / f.zoom / Math.max(1, Math.hypot(x, y))
     f.pan(f.center.x + d * x, f.center.y + (d * y) / tilt)
@@ -227,10 +230,11 @@ export class Control {
   recall(key: string, add = false) {
     const group = this.group(key)
     if (!group.length) return
-    const selected = this.view.selected
-    if (group.length === selected.length && group.every((p) => selected.includes(p.id))) {
+    // Only a fast second press moves the camera, because players press the number again and again in a fight.
+    const now = performance.now()
+    if (!add && this.recalled.key === key && now - this.recalled.time < 400)
       this.field?.pan(group[0].x, group[0].y)
-    }
+    this.recalled = { key, time: now }
     const kept = add ? this.selection.filter((p) => p.side === this.side && !group.includes(p)) : []
     this.choose([...kept, ...group])
     this.render()
@@ -275,7 +279,16 @@ export class Control {
       if (!this.send({ type: 'train', kind, id: first.id })) break
     }
   }
-  send(c: Command) {
+  hold() {
+    const ids = this.view.selected
+    if (!this.send({ type: 'order', ids }) || !this.send({ type: 'stance', ids, stance: 'Hold' })) return
+    for (const id of ids) this.held.add(id)
+  }
+  send(c: Command): boolean {
+    if (c.type === 'order' && !c.append) {
+      const ids = c.ids.filter((id) => this.held.delete(id))
+      if (ids.length) this.send({ type: 'stance', ids, stance: 'Aggressive' })
+    }
     const error = command(this.b, this.side, c)
     if (error) {
       this.notify(error)
@@ -448,7 +461,7 @@ export class Control {
         if (!append) this.cancelMode()
         return
       }
-      const target = !v.march && hit && this.targets(hit, selected)
+      const target = hit && (!v.march || (v.march === 'march' && enemy)) && this.targets(hit, selected)
       if (
         !this.send({
           type: 'order',
@@ -468,7 +481,8 @@ export class Control {
     v.ping = {
       ...at,
       start: performance.now(),
-      hostile: !!v.march || (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
+      hostile:
+        (!!v.march && v.march !== 'move') || (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
     }
     if (!append && !v.repeatBuild) this.cancelMode()
   }
@@ -517,7 +531,8 @@ export class Control {
       // A box around nothing is mostly a missed drag, so keep the present selection.
       if (!items.length) items = this.selection
     } else if (hit) items = [hit]
-    if (d.shift && !items.length) {
+    // A click on empty ground keeps the selection.
+    if (!items.length) {
       v.box = undefined
       return
     }

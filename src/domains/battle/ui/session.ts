@@ -71,6 +71,7 @@ export async function exchange(
     orders?: Command[]
     sequence?: number
   } = {},
+  cancel?: AbortSignal,
 ): Promise<Reply> {
   const r = await fetch('/api/rooms', {
     method: 'POST',
@@ -82,7 +83,7 @@ export async function exchange(
       ...extras,
     }),
     // A sync repeats safely, so give up early on a dead connection.
-    signal: AbortSignal.timeout(action === 'sync' ? 4000 : 9000),
+    signal: AbortSignal.any([AbortSignal.timeout(action === 'sync' ? 4000 : 9000), ...(cancel ? [cancel] : [])]),
     keepalive: action === 'leave',
   })
   if (!r.ok) throw Error('Connection interrupted')

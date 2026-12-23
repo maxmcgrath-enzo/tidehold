@@ -69,8 +69,9 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 
 ## Field commands
 
-- Move the camera with the mouse at a screen edge, **WASD**, the arrow keys, a middle-button drag or the minimap. A click on the map keeps the mouse in the game, so all four edges work. Press **Esc** to free the mouse, or turn this off with the mouse button in the top bar. Shift-click adds or removes a unit.
-- Press **Ctrl + 1–9** to save a control group. Press its number or click its portrait to recall it. Repeat to center on the group. Save an empty selection to clear it.
+- Move the camera with the mouse at a screen edge, the arrow keys, a middle-button drag or the minimap. A click on the map keeps the mouse in the game, so all four edges work. Press **Esc** to free the mouse, or turn this off with the mouse button in the top bar. Shift-click adds or removes a unit.
+- Press **Ctrl + 1–9** to save a control group. Press its number or click its portrait to recall it. Press it twice to center on the group.
+- Unit keys work as in Warcraft 3: **A** and a click attack-moves, or attacks the enemy under the click. **S** stops, **H** holds ground until the next order, **M** moves and **P** patrols. **Backspace** goes home and **F1** finds the hero. A click on empty ground keeps the selection.
 - Use **E** to let selected Pathfinders, Knights and Tide Riders explore. A direct movement order takes control again. Your explored area is saved.
 - A trebuchet needs three seconds to pack or deploy. Use **T** to change modes. An attack order on a visible distant building handles movement and deployment automatically. Keep close-range defenders around it.
 - Double-click a production building to select other nearby buildings of the same kind. Shift-click a unit to order up to five across the selected queues. Click a production icon near the top of the battlefield to center on its building.
@@ -82,7 +83,7 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 - **Frontier** opens with four idle villagers and a Pathfinder. **Town** adds production buildings and a guard in place of the Pathfinder. **Stronghold** starts in the Crown Age with a citadel, market, villagers and an army. **Imperial** adds veteran units, a siege workshop, an academy, a trebuchet and funds to raise the Sunspire.
 - Each house trains a different guard at its citadel. Westmere has Crown Wardens, Ironcliff has Axe Hurlers, Stormbay has Tide Riders, Thornwood has Thorn Rangers, Highmoor has Moor Lancers, Duskhaven has Dusk Sentinels and Enzo has Visiting Nurses. Enzo is a home health house: its homes heal nearby allies, and only Enzo can research Scribe notes and Telehealth visits. The Tech Tree shows training costs, research, bonuses and the building that provides each one.
 - Build windmills near food and storehouses near wood, stone or gold. Select the hall and right-click a resource to rally new workers to it. Press B to call everyone home during a raid and again to send them back to work.
-- Keep your villager selected to queue multiple buildings. Walls snap together. An allied gate lets friendly units pass. Right-click with Shift to queue movement orders. Press P for patrol or M for attack-move, then choose a destination. Space centers the view on the latest attack.
+- Keep your villager selected to queue multiple buildings. Walls snap together. An allied gate lets friendly units pass. Right-click with Shift to queue movement orders. Space centers the view on the latest attack.
 - Station troops on a river shrine for six seconds to earn two gold per second. A contested shrine pays nothing. The two gold diamonds on the minimap mark their locations. Existing saves and rooms from the first release keep their original map without shrines.
 - Select a market to exchange 100 food, wood or stone for gold. Trades change prices for all players. Minting reduces the spread.
 

@@ -71,6 +71,15 @@ export type Listing = Omit<Lobby, 'members'> & { host: string; count: number }
 type Seat = { token: string; seen: number }
 type State = { seats: Seat[]; lobby?: Lobby; battle?: Battle; last: number[] }
 const stale = 90000
+// The running matches of this server. Each step is calculated once and not again for each request.
+// The stored row stays the truth: a copy counts only for the exact revision that it came from.
+type Live = { revision: number; state: State; saved: number }
+const live = new Map<string, Live>()
+function keep(code: string, entry: Live) {
+  live.delete(code)
+  live.set(code, entry)
+  if (live.size > 8) live.delete(live.keys().next().value!)
+}
 
 function newCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -219,7 +228,9 @@ export async function playRoom(raw: unknown) {
     const row = await storage.find(code),
       now = Date.now()
     if (!row || now - row.updated > 86400000) return { error: 'Room closed or expired.' }
-    const state: State = JSON.parse(row.battle)
+    const copy = live.get(code)
+    const current = copy?.revision === row.revision ? copy : undefined
+    const state: State = current?.state ?? JSON.parse(row.battle)
     if (state.lobby) {
       const result = manage(state, input, now)
       if (result.error) return { error: result.error }
@@ -253,7 +264,9 @@ export async function playRoom(raw: unknown) {
     const previousWinner = battle.winner
     const ticks = row.guest ? Math.max(0, Math.floor((now - row.updated) / stepMs)) : 0
     const limit = battle.factions.length > 4 ? 20 : 65
-    step(battle, Math.min(ticks, limit))
+    const saved = current?.saved ?? battle.tick
+    step(battle, Math.max(0, saved + Math.min(ticks, limit) - battle.tick))
+    if (!current && !(copy && copy.revision > row.revision)) keep(code, { revision: row.revision, state, saved })
     const warnings: string[] = []
     const fresh = action === 'sync' && orders.length && sequence && sequence > last[side]
     if (fresh) {
@@ -271,7 +284,12 @@ export async function playRoom(raw: unknown) {
       (previousWinner === undefined && (ticks >= 10 || battle.winner !== undefined))
     ) {
       const updated = !row.guest || ticks > limit ? now : row.updated + ticks * stepMs
-      if (!(await storage.update(code, row.revision, row.guest || token, updated, JSON.stringify(state)))) continue
+      const at = battle.tick
+      if (!(await storage.update(code, row.revision, row.guest || token, updated, JSON.stringify(state)))) {
+        live.delete(code)
+        continue
+      }
+      keep(code, { revision: row.revision + 1, state, saved: at })
     }
     return { code, side, battle, warnings, sequence: last[side] }
   }

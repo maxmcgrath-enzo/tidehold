@@ -62,7 +62,7 @@ export function Guide() {
               sheltering. Ring again to resume work.
             </p>
             <p>
-              <b>Move the camera</b> with the mouse at a screen edge, WASD, arrow keys, a middle-button drag or the
+              <b>Move the camera</b> with the mouse at a screen edge, arrow keys, a middle-button drag or the
               minimap. The edges also work while you drag a selection box. Scroll to zoom. Click the map to keep
               the mouse in the game, and press Esc to free it. The mouse button in the top bar turns this off. On
               touch, drag the field to pan.
@@ -102,11 +102,12 @@ export function Guide() {
               building and choose Unload to bring them out.
             </p>
             <p>
-              <b>Hotkeys</b> · H for home, I for an idle villager, F for your army, M to attack-move, P to patrol,
-              Space to jump to the latest attack, Q to train the first unit in a selected building, Esc to cancel
-              or open the menu. Ctrl or Cmd + 1–9 saves a group. Press its number or click its portrait to recall
-              it. Repeat to center the view. Shift + number adds the group to your selection. Ctrl + Shift + number
-              adds your selection to the group. Save an empty selection to clear a group.
+              <b>Hotkeys</b> · A to attack-move or to attack the enemy you click, S to stop, H to hold ground until
+              the next order, M to move, P to patrol, Backspace for home, F1 for your hero, I for an idle villager,
+              F for your army, Space to jump to the latest attack, Q to train the first unit in a selected
+              building, Esc to cancel or open the menu. Ctrl or Cmd + 1–9 saves a group. Press its number or click
+              its portrait to recall it. Press it twice to center the view. Shift + number adds the group to your
+              selection. Ctrl + Shift + number adds your selection to the group.
             </p>
           </>
         )}

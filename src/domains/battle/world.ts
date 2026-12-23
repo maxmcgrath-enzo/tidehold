@@ -73,6 +73,12 @@ export const onBridge = (p: Point, map: number | Board) => crossings(map).some((
 export function water(p: Point, map: number | Board) {
   return Math.abs(p.x - river(p.y, map)) < riverHalf && !onBridge(p, map)
 }
+// The nearest dry ground for an order that points into the river.
+export function ashore(p: Point, map: number | Board): Point {
+  if (!water(p, map)) return p
+  const mid = river(p.y, map)
+  return { x: mid + (p.x < mid ? -1 : 1) * (riverHalf + 14), y: p.y }
+}
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi))
 export const opposite = (side: Side) => (side === 0 ? 1 : 0)
 // Keep each alliance together along one bank whenever its size permits.
@@ -294,6 +300,18 @@ export const sight = (p: Piece) =>
             : p.kind === 'knight'
               ? 455
               : 340
+// Pieces stand in the order of their numbers, so a lookup does not read them all.
+export function pieceOf(b: Battle, id?: number) {
+  if (!id || id < 0) return
+  let lo = 0,
+    hi = b.pieces.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (b.pieces[mid].id < id) lo = mid + 1
+    else hi = mid
+  }
+  return b.pieces[lo]?.id === id ? b.pieces[lo] : undefined
+}
 export function visible(b: Battle, side: Side, at: Point) {
   return b.pieces.some((p) => allied(b, p.side, side) && !p.sheltered && dist(p, at) <= sight(p))
 }
@@ -315,11 +333,9 @@ export function remember(b: Battle, side: Side, seen: Piece[], memory: Sightings
 // Use the same view for the map, hit testing, sounds and camera shortcuts.
 export function observations(b: Battle, side: Side, memory: Sightings) {
   const allies = b.pieces.filter((p) => !p.sheltered && allied(b, side, p.side))
+  const eyes = allies.map((p) => ({ x: p.x, y: p.y, r: sight(p) }))
   const inSight = (at: Point) =>
-    allies.some((p) => {
-      const r = sight(p)
-      return Math.abs(p.x - at.x) <= r && Math.abs(p.y - at.y) <= r && dist(p, at) <= r
-    })
+    eyes.some((p) => Math.abs(p.x - at.x) <= p.r && Math.abs(p.y - at.y) <= p.r && dist(p, at) <= p.r)
   const units = b.pieces.filter((p) => !p.sheltered && (p.side === side || inSight(p)))
   remember(b, side, units, memory)
   const inView = new Set(units.map((p) => p.id))

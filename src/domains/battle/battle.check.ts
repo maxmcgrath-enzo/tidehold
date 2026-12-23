@@ -36,6 +36,7 @@ import {
   spawn,
   dist,
   home,
+  river,
   water,
   visible,
   worldHeight,
@@ -523,7 +524,6 @@ test('barracks keep their own rally, including after a save and rejected command
   const move = { type: 'move', to: { x: 1300, y: 1660 } } as const
   assert.equal(command(b, 0, { ...set, order: move }), undefined)
   assert.ok(command(b, 1, set))
-  assert.ok(command(b, 0, { ...set, order: { type: 'move', to: { x: 1800, y: 1440 } } }))
   assert.equal(find(b, 'hall').rally, undefined)
   assert.equal(command(b, 0, { type: 'train', kind: 'sword', id }), undefined)
   const loaded = JSON.parse(JSON.stringify(b))
@@ -1773,4 +1773,17 @@ test('sixteen commanders each get their own dry town, and an army can cross the 
     step(b, 900)
     assert.ok(dist(p, towns[east]) < 200, maps[map] + ' ' + Math.round(dist(p, towns[east])))
   }
+})
+
+test('an order into the river goes to the nearest bank, and a waiting unit defends itself', () => {
+  const b = start()
+  const p = spawn(b, 0, 'sword', { x: 1300, y: 1660 })
+  const wet = { x: river(1660, b) - 20, y: 1660 }
+  assert.equal(command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: wet } }), undefined)
+  const { order } = p
+  assert.ok(order?.type === 'move' && !water(order.to, b) && order.to.x < wet.x)
+  p.order = { type: 'move', to: { x: p.x, y: p.y }, march: { pace: 10, ticks: 500 } }
+  const foe = spawn(b, 1, 'sword', { x: p.x + 40, y: p.y })
+  step(b, 20)
+  assert.ok(foe.hp < stats.sword.hp)
 })
