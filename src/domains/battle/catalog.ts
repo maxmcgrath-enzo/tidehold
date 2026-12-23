@@ -10,13 +10,13 @@ export const colors = [
   '#ff984e',
   '#ff99bf',
   '#b8f05a',
-  '#3f8f7f',
-  '#a9784f',
+  '#3fb59b',
+  '#c79064',
   '#f4f1e6',
   '#8f7bff',
   '#c43c7c',
   '#8fa3b5',
-  '#8a2430',
+  '#8fae5c',
 ]
 export const maxPlayers = 16
 // Creatures of the wild belong to no commander.
