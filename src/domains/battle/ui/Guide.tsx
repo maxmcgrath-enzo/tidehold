@@ -65,8 +65,17 @@ export function Guide() {
             </p>
             <p>
               <b>Formations</b> · Select several soldiers, cycle through Block, Line or Spread, then give a move
-              order. Hold keeps them in place while they attack enemies in range. Patrol sends them back and forth
-              from their starting position to a destination, fighting along the way.
+              order. Patrol sends them back and forth from their starting position to a destination, fighting along
+              the way.
+            </p>
+            <p>
+              <b>Stances</b> · Aggressive troops chase enemies. Defensive troops fight nearby, then return. Hold
+              keeps them in place. Passive troops attack only on your order. A stance stays until you change it.
+            </p>
+            <p>
+              <b>Garrison</b> · Right-click your hall, citadel or tower with soldiers to send them inside. They
+              heal and add attack. Use Alt + right-click for villagers, or to load infantry into a ram. Select the
+              building and choose Unload to bring them out.
             </p>
             <p>
               <b>Hotkeys</b> · H for home, I for an idle villager, F for your army, M to attack-move, P to patrol,

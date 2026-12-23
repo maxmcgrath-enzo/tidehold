@@ -13,6 +13,8 @@ import {
   isMilitary,
   canExplore,
   canGuard,
+  canEnter,
+  lodging,
   isHealer,
   ages,
   formations,
@@ -404,7 +406,7 @@ export class Control {
     window.clearTimeout(this.timer)
     window.clearTimeout(this.hide)
   }
-  act(at: Point, touch = false, ground = false, append = false) {
+  act(at: Point, touch = false, ground = false, append = false, alt = false) {
     if (this.view.mapAction === 'signal') {
       this.send({ type: 'signal', to: at })
       this.cancelMode()
@@ -440,6 +442,19 @@ export class Control {
           this.sound.play('click')
           this.notify(node ? 'New villagers will gather ' + node.key : 'Rally point set')
         }
+        return
+      }
+      const host =
+        hit && 'kind' in hit && hit.side === this.side && hit.progress === 1 && lodging[hit.kind] && !v.march
+          ? hit
+          : undefined
+      // Villagers repair buildings and soldiers guard rams, so these need Alt to go inside.
+      const plain = !!host && host.kind !== 'ram' && !selected.some((p) => p.kind === 'worker')
+      if (host && (alt || plain) && selected.some((p) => p !== host && canEnter(p, host))) {
+        if (!this.send({ type: 'garrison', ids, id: host.id, append })) return
+        if (!touch) this.sound.play('click')
+        v.ping = { x: host.x, y: host.y, start: performance.now(), hostile: false }
+        if (!append) this.cancelMode()
         return
       }
       const target =
@@ -479,7 +494,7 @@ export class Control {
     this.over = true
     if (e.button === 2) {
       if (this.view.placing || this.view.march || this.view.mapAction) this.cancelMode()
-      else this.act(at, false, false, e.shiftKey)
+      else this.act(at, false, false, e.shiftKey, e.altKey)
       return
     }
     this.drag = {

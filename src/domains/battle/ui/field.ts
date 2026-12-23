@@ -90,6 +90,7 @@ export class Field {
   h = 0
   things: Target[] = []
   memory: Sightings = new Map()
+  lodgers = new Map<number, number>()
   battle?: Battle
   lastTick = -1
   side: Side
@@ -195,6 +196,9 @@ export class Field {
       (a, b) => depth(a) - depth(b),
     )
     this.battle = b
+    this.lodgers.clear()
+    for (const p of b.pieces)
+      if (p.inside && p.side === this.side) this.lodgers.set(p.inside, (this.lodgers.get(p.inside) ?? 0) + 1)
     this.nearby = units.filter((p) => p.side === this.side && isTroop(p.kind))
     const f = this.fog,
       s = this.seen
@@ -326,13 +330,18 @@ export class Field {
       g.fillRect(x - 2, top - 6, 4, 12)
       g.fillRect(x - 6, top - 2, 12, 4)
     }
-    if (p.setup || p.scout || p.caravan?.loaded) {
+    const lodgers = this.lodgers.get(p.id)
+    if (p.setup || p.scout || p.caravan?.loaded || lodgers) {
       g.fillStyle = '#142132ed'
       g.fillRect(x - 26, y - z - 32, 52, 17)
       g.font = 'bold 12px Source'
       g.fillStyle = '#ffda89'
       g.textAlign = 'center'
-      g.fillText(p.setup ? Math.ceil(p.setup / 10) + 's' : p.scout ? 'Scout' : 'Gold', x, y - z - 19)
+      g.fillText(
+        p.setup ? Math.ceil(p.setup / 10) + 's' : p.scout ? 'Scout' : lodgers ? lodgers + ' inside' : 'Gold',
+        x,
+        y - z - 19,
+      )
     }
     const cap = maxHp(b, p)
     if (sel || hover || (p.progress > 0 && p.hp < cap - 0.1) || p.training > 0) {

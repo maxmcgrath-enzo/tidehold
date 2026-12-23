@@ -7,6 +7,8 @@ import {
   maxHp,
   monumentTicks,
   isMilitary,
+  lodging,
+  occupants,
   isHealer,
   promotion,
   type Piece,
@@ -20,7 +22,7 @@ import {
   stepMs,
 } from './catalog'
 import { survey, scoutingGoal, dist, spawn, clamp, W, worldHeight, water } from './world'
-import { startTrade, routeIncome } from './orders'
+import { startTrade, routeIncome, release } from './orders'
 import { checkMission } from './missions'
 import { playComputers } from './strategy'
 import { walk, blocked } from './movement'
@@ -53,9 +55,9 @@ function produce(b: Battle, p: Piece) {
   }
 }
 function opponent(b: Battle, p: Piece, ward?: Piece) {
-  if (p.kind === 'worker' || !stats[p.kind].power) return
+  if (p.kind === 'worker' || p.stance === 'Passive' || !stats[p.kind].power) return
   const s = stats[p.kind]
-  const range = Math.max(reach(b, p), s.speed && !p.holding && p.kind !== 'trebuchet' ? 191 : 0)
+  const range = Math.max(reach(b, p), s.speed && p.stance !== 'Hold' && p.kind !== 'trebuchet' ? 191 : 0)
   let best: Piece | undefined,
     value = Infinity
   for (const q of b.pieces) {
@@ -183,6 +185,25 @@ function bombard(b: Battle, p: Piece, to: Point) {
   } else if (p.kind === 'trebuchet' && !p.deployed) p.setup = 30
   else if (!p.cooldown) strike(b, p, to)
 }
+function enter(b: Battle, p: Piece, id: number) {
+  const host = b.pieces.find((q) => q.id === id && q.hp > 0)
+  if (!host || occupants(b, host).length >= (lodging[host.kind] ?? 0)) {
+    p.order = undefined
+    return
+  }
+  if (!walk(b, p, host, stats[host.kind].radius + 24)) return
+  p.sheltered = true
+  p.inside = host.id
+  p.order = undefined
+  p.next = undefined
+}
+function lodge(b: Battle, p: Piece) {
+  const host = b.pieces.find((q) => q.id === p.inside)
+  if (!host) return release(b, p)
+  p.x = host.x
+  p.y = host.y
+  p.hp = Math.min(maxHp(b, p), p.hp + dt * 3)
+}
 function act(b: Battle, p: Piece) {
   p.moving = false
   p.working = false
@@ -192,10 +213,12 @@ function act(b: Battle, p: Piece) {
     const hall = b.pieces.find((q) => q.side === p.side && q.kind === 'hall')
     if (hall && (p.sheltered || walk(b, p, hall, stats.hall.radius + 24))) {
       p.sheltered = true
-      p.hp = Math.min(maxHp(b, p), p.hp + dt * 3)
+      p.inside ??= hall.id
+      lodge(b, p)
     }
     return
   }
+  if (p.inside) return lodge(b, p)
   if (p.windup) return finishStrike(b, p)
   if (p.delivery) return deliver(b, p)
   if (!p.order && p.next?.length) p.order = p.next.shift()
@@ -203,6 +226,7 @@ function act(b: Battle, p: Piece) {
   if (p.caravan) return caravan(b, p)
   if (p.kind === 'trebuchet') return siege(b, p)
   const order = p.order
+  if (order?.type === 'target' && order.enter) return enter(b, p, order.id)
   if (order?.type === 'bombard') return bombard(b, p, order.to)
   if (order?.type === 'move') {
     if (walk(b, p, order.to, 12)) p.order = undefined
@@ -234,6 +258,15 @@ function act(b: Battle, p: Piece) {
       q = opponent(b, p)
     }
   } else q = opponent(b, p)
+  if (p.stance === 'Defensive' && !order) {
+    // Chase only near the post, then go back to it.
+    const post = (p.post ??= { x: p.x, y: p.y })
+    if (q && dist(post, q) > 240) q = undefined
+    if (!q && dist(post, p) > 30) {
+      walk(b, p, post, 12)
+      return
+    }
+  }
   if (!q) return followRoute(b, p)
   if (walk(b, p, q, reach(b, p) + stats[q.kind].radius) && p.cooldown <= 0) strike(b, p, q)
 }

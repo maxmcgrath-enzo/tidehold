@@ -1,5 +1,6 @@
 import {
   allied,
+  braced,
   charging,
   eliminate,
   report,
@@ -49,7 +50,7 @@ export function windup(kind: Kind) {
 export function strike(b: Battle, p: Piece, target: Piece | Point) {
   const q = 'kind' in target ? target : undefined
   p.facing = Math.sign(target.x - p.x)
-  if (charging(p) && q && isTroop(q.kind) && !(q.kind === 'pike' && q.holding)) {
+  if (charging(p) && q && isTroop(q.kind) && !braced(q)) {
     const v = p.velocity
     if (v && v.x * (q.x - p.x) + v.y * (q.y - p.y) > 0) {
       p.charged = b.tick

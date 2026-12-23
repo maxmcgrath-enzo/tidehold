@@ -704,9 +704,22 @@ export const isMilitary = (k: Kind) => isTroop(k) && k !== 'worker' && k !== 'ca
 export const canGuard = (k: Kind) => isMilitary(k) && !['catapult', 'trebuchet', 'ram'].includes(k) && !isHealer(k)
 export const isHealer = (k: Kind) => k === 'medic' || k === 'nurse'
 export const canExplore = (k: Kind) => ['scout', 'knight', 'rider', 'lancer'].includes(k)
+export const stances = ['Aggressive', 'Defensive', 'Hold', 'Passive'] as const
+export type Stance = (typeof stances)[number]
+export const braced = (p: Partial<Piece>) => p.kind === 'pike' && p.stance === 'Hold' && !p.order && !p.moving
+// How many troops fit inside.
+export const lodging: Partial<Record<Kind, number>> = { hall: 15, keep: 20, tower: 5, ram: 4 }
+const infantry: Kind[] = ['sword', 'pike', 'warden', 'breaker', 'sentinel']
+export const canEnter = (p: Piece, host: Piece) =>
+  isTroop(p.kind) &&
+  !['ram', 'catapult', 'trebuchet', 'cart'].includes(p.kind) &&
+  (host.kind !== 'tower' || !canExplore(p.kind)) &&
+  (host.kind !== 'ram' || infantry.includes(p.kind))
+export const occupants = (b: Battle, host: { id?: number }) => b.pieces.filter((q) => q.inside === host.id)
 export const formations = ['Block', 'Line', 'Spread'] as const
 export type Order =
-  { type: 'move' | 'march' | 'patrol' | 'bombard'; to: Point; origin?: Point } | { type: 'target'; id: number }
+  | { type: 'move' | 'march' | 'patrol' | 'bombard'; to: Point; origin?: Point }
+  | { type: 'target'; id: number; enter?: boolean }
 export type Piece = Point & {
   id: number
   side: Side
@@ -726,7 +739,9 @@ export type Piece = Point & {
   triumph?: number
   healed?: number
   rallyNode?: number
-  holding?: boolean
+  stance?: Stance
+  post?: Point
+  inside?: number
   rally?: Point
   cargo?: { key: Material; amount: number }
   returning?: boolean
@@ -843,7 +858,9 @@ export type Command =
   | { type: 'train'; id: number; kind: Product }
   | { type: 'cancel'; id: number; index: number }
   | { type: 'build'; ids: number[]; kind: Building; to: Point; end?: Point; append?: boolean }
-  | { type: 'hold'; ids: number[] }
+  | { type: 'stance'; ids: number[]; stance: Stance }
+  | { type: 'garrison'; ids: number[]; id: number; append?: boolean }
+  | { type: 'unload'; id: number }
   | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
   | { type: 'resign' }
 export const stepMs = 100
@@ -885,14 +902,14 @@ export function charging(p: Pick<Piece, 'kind' | 'runUp'>) {
 }
 export function damage(
   b: Battle,
-  p: Pick<Piece, 'side' | 'kind' | 'holding' | 'runUp'>,
+  p: Pick<Piece, 'side' | 'kind' | 'runUp'> & Partial<Pick<Piece, 'id' | 'stance' | 'moving' | 'order'>>,
   t?: Piece,
   power?: number,
 ) {
   const f = b.factions[p.side]
   let n = stats[p.kind].power + (promotion(f, p.kind)?.power ?? 0)
   if (!n) return 0
-  if (p.kind === 'hall') n += 2 * b.pieces.filter((q) => q.side === p.side && q.sheltered).length
+  if (p.id && lodging[p.kind]) for (const q of occupants(b, p)) n += isBow(q.kind) || q.kind === 'gunner' ? 5 : 2
   if (p.kind === 'ram' && f.research.includes('engines')) n *= 2
   if (f.research.includes('steel') && isTroop(p.kind) && p.kind !== 'worker') n += 4
   if (f.house === 1) {
@@ -904,13 +921,13 @@ export function damage(
   if (f.age === 3) n *= 1.3
   n = power ?? n
   if (t) {
-    if (charging(p) && isTroop(t.kind) && !(t.kind === 'pike' && t.holding)) n *= 1.5
+    if (charging(p) && isTroop(t.kind) && !braced(t)) n *= 1.5
     if (p.kind === 'trebuchet' && !isTroop(t.kind)) n *= 5
     if (p.kind === 'gunner' && ['sword', 'pike', 'warden', 'breaker', 'skirmisher', 'sentinel'].includes(t.kind))
       n *= 2
     if (p.kind === 'skirmisher' && isBow(t.kind)) n *= 3
     if (t.kind === 'skirmisher' && isBow(p.kind)) n *= 0.4
-    if (p.kind === 'pike' && mounted(t.kind)) n *= p.holding ? 4.5 : 3
+    if (p.kind === 'pike' && mounted(t.kind)) n *= braced(p) ? 4.5 : 3
     if (p.kind === 'sentinel' && mounted(t.kind)) n *= 2
     if (p.kind === 'sword' && t.kind === 'pike') n *= 1.8
     if ((isBow(p.kind) || p.kind === 'breaker') && ['pike', 'sword', 'warden', 'sentinel'].includes(t.kind))

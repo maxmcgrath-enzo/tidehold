@@ -5,7 +5,7 @@ import {
   Compass,
   Tent,
   Package,
-  Shield,
+  DoorOpen,
   Grid2X2,
   Grip,
   AlignJustify,
@@ -26,6 +26,10 @@ import {
   allied,
   canExplore,
   isMilitary,
+  lodging,
+  occupants,
+  stances,
+  type Stance,
   pieceName,
   maxHp,
   type Kind,
@@ -75,6 +79,12 @@ const labels: Partial<Record<Kind, string>> = {
   breaker: 'Hurlers',
   ram: 'Ram',
   bowman: 'Crossbow',
+}
+const orders: Record<Stance, string> = {
+  Aggressive: 'Attack and chase every enemy in sight',
+  Defensive: 'Attack nearby enemies, then return to this place',
+  Hold: 'Attack only enemies in reach. Pikemen brace against riders',
+  Passive: 'Attack only on your order',
 }
 export function Selection({ c, update }: { c: Control; update: () => void }) {
   const { b, side, view: v } = c
@@ -223,6 +233,20 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               ))}
             </div>
           )}
+          {!builder && military && (
+            <div className="categories">
+              {stances.map((stance) => (
+                <button
+                  key={stance}
+                  title={orders[stance]}
+                  aria-pressed={units.every((q) => (q.stance ?? 'Aggressive') === stance)}
+                  onClick={() => c.send({ type: 'stance', ids: v.selected, stance })}
+                >
+                  {stance}
+                </button>
+              ))}
+            </div>
+          )}
           {p.kind === 'market' && (
             <div className="exchange">
               {goods.map((key) => (
@@ -348,6 +372,11 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 {alarm ? <BellOff /> : <BellRing />}
               </Action>
             )}
+            {!multi && !!lodging[p.kind] && occupants(b, p).length > 0 && (
+              <Action age={age} label="Unload" onClick={() => c.send({ type: 'unload', id: p.id })}>
+                <DoorOpen />
+              </Action>
+            )}
             {units.length > 0 && (
               <>
                 {builder && (
@@ -412,18 +441,6 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 {!builder && military && (
                   <Action label="Patrol" age={age} onClick={() => c.route('patrol')}>
                     <Repeat />
-                  </Action>
-                )}
-                {!builder && military && (
-                  <Action
-                    label="Hold"
-                    age={age}
-                    onClick={() => {
-                      c.send({ type: 'hold', ids: v.selected })
-                      c.notify('Holding position')
-                    }}
-                  >
-                    <Shield />
                   </Action>
                 )}
                 {!builder && military && multi && (
