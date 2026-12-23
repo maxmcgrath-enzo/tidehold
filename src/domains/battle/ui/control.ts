@@ -23,8 +23,9 @@ import {
 import { home, clamp, dist, tilt } from '../world'
 import { artillery } from '../combat'
 import { command, available, canRally, gathersAtRally } from '../orders'
+import { accepts } from '../economy'
 import { step } from '../simulation'
-import { Field, type View } from './field'
+import { Field, type Target, type View } from './field'
 import { loadArt } from './terrain'
 import { exchange, RoomError, saveBattle, type AudioBus, type Session } from './session'
 
@@ -62,6 +63,7 @@ export class Control {
   // The camera can move under a still mouse, so keep the screen position and derive the world one.
   screen?: Point
   over = false
+  mouse = false
   groups = new Map<string, number[]>()
   drag?: { x: number; y: number; pan: boolean; touch: boolean; shift: boolean; at: Point }
   lastAlert = 0
@@ -111,6 +113,7 @@ export class Control {
   move(e: PointerEvent) {
     const { clientX: x, clientY: y } = e
     this.screen = { x, y }
+    this.mouse = e.pointerType === 'mouse'
     this.over = e.target === this.field?.g.canvas
     // The browser can lose the release of a button, for example when the window loses focus.
     if (e.type === 'pointermove' && !e.buttons && this.drag) this.cancelDrag()
@@ -151,7 +154,9 @@ export class Control {
       f.pan(f.center.x + d.at.x - at.x, f.center.y + d.at.y - at.y)
     }
     v.cursor = f.point(s.x, s.y)
-    v.hover = this.over ? f.pick(v.cursor)?.id : undefined
+    const hit = this.over ? f.pick(v.cursor) : undefined
+    v.hover = hit?.id
+    v.hint = this.over && this.mouse && !d ? this.hint(hit) : undefined
     if (this.over) this.previewRally(v.cursor)
   }
   previewRally(at: Point) {
@@ -160,6 +165,7 @@ export class Control {
   clearHover() {
     this.over = false
     this.view.hover = undefined
+    this.view.hint = undefined
     this.view.preview = undefined
   }
   cancelDrag() {
@@ -406,6 +412,43 @@ export class Control {
     window.clearTimeout(this.timer)
     window.clearTimeout(this.hide)
   }
+  // The own building or ram that the selection goes into with a right click.
+  host(hit: Target | undefined, selected: Piece[], alt = false) {
+    if (!hit || !('kind' in hit) || hit.side !== this.side || hit.progress < 1 || !lodging[hit.kind]) return
+    // Villagers repair buildings and soldiers guard rams, so these need Alt to go inside.
+    if (!alt && (hit.kind === 'ram' || selected.some((p) => p.kind === 'worker'))) return
+    return selected.some((p) => p !== hit && canEnter(p, hit)) ? hit : undefined
+  }
+  targets(hit: Target, selected: Piece[]) {
+    const workers = selected.some((p) => p.kind === 'worker')
+    if ('key' in hit) return workers
+    if (hit.side !== this.side) return true
+    return isTroop(hit.kind) ? selected.some((p) => isHealer(p.kind) || canGuard(p.kind)) : workers
+  }
+  // What a right click does here with the current selection.
+  hint(hit?: Target): View['hint'] {
+    const v = this.view
+    if (v.placing || v.march || v.mapAction) return
+    const selected = this.selection.filter((p) => p.side === this.side)
+    if (!selected.length) return
+    const hostile = hit && 'side' in hit && !allied(this.b, hit.side, this.side)
+    if (hostile && selected.some((p) => stats[p.kind].power)) return 'Attack'
+    if (selected.every(canRally)) return hit && 'key' in hit && selected.every(gathersAtRally) ? 'Gather' : 'Move'
+    if (!selected.some((p) => isTroop(p.kind))) return
+    if (this.host(hit, selected)) return 'Garrison'
+    if (!hit || !this.targets(hit, selected)) return 'Move'
+    if ('key' in hit) return 'Gather'
+    if (hostile) return
+    if (isTroop(hit.kind)) {
+      if (selected.some((p) => p !== hit && canGuard(p.kind))) return 'Guard'
+      return selected.some((p) => p !== hit && isHealer(p.kind)) ? 'Heal' : undefined
+    }
+    if (hit.side !== this.side) return
+    if (hit.progress < 1) return 'Build'
+    if (hit.hp < stats[hit.kind].hp - 0.001) return 'Repair'
+    if (hit.kind === 'farm') return 'Gather'
+    return selected.some((p) => p.cargo && accepts(hit, p.cargo.key)) ? 'Drop off' : undefined
+  }
   act(at: Point, touch = false, ground = false, append = false, alt = false) {
     if (this.view.mapAction === 'signal') {
       this.send({ type: 'signal', to: at })
@@ -444,26 +487,15 @@ export class Control {
         }
         return
       }
-      const host =
-        hit && 'kind' in hit && hit.side === this.side && hit.progress === 1 && lodging[hit.kind] && !v.march
-          ? hit
-          : undefined
-      // Villagers repair buildings and soldiers guard rams, so these need Alt to go inside.
-      const plain = !!host && host.kind !== 'ram' && !selected.some((p) => p.kind === 'worker')
-      if (host && (alt || plain) && selected.some((p) => p !== host && canEnter(p, host))) {
+      const host = v.march ? undefined : this.host(hit, selected, alt)
+      if (host) {
         if (!this.send({ type: 'garrison', ids, id: host.id, append })) return
         if (!touch) this.sound.play('click')
         v.ping = { x: host.x, y: host.y, start: performance.now(), hostile: false }
         if (!append) this.cancelMode()
         return
       }
-      const target =
-        !v.march &&
-        hit &&
-        (('key' in hit && selected.some((p) => p.kind === 'worker')) ||
-          ('side' in hit && hit.side !== this.side) ||
-          ('kind' in hit && isTroop(hit.kind) && selected.some((p) => isHealer(p.kind) || canGuard(p.kind))) ||
-          (selected.some((p) => p.kind === 'worker') && 'kind' in hit && !isTroop(hit.kind)))
+      const target = !v.march && hit && this.targets(hit, selected)
       if (
         !this.send({
           type: 'order',

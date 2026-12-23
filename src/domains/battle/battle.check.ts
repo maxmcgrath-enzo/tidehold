@@ -164,8 +164,13 @@ test('line formation and holding ground apply equally to a group', () => {
   const ids = army.map((p) => p.id)
   const to = { x: 1250, y: 2000 }
   command(b, 0, { type: 'order', ids, formation: 'Line', order: { type: 'move', to } })
-  step(b, 60)
-  for (const p of army) assert.ok(Math.abs(p.y - to.y) < 15)
+  // The line stands across the direction of travel.
+  const mid = { x: 0, y: 0 }
+  for (const p of army) mid.x += p.x / army.length
+  for (const p of army) mid.y += p.y / army.length
+  const way = { x: (to.x - mid.x) / dist(mid, to), y: (to.y - mid.y) / dist(mid, to) }
+  step(b, 80)
+  for (const p of army) assert.ok(Math.abs((p.x - to.x) * way.x + (p.y - to.y) * way.y) < 15)
   command(b, 0, { type: 'stance', stance: 'Hold', ids })
   const enemy = find(b, 'knight', 1)
   Object.assign(enemy, { x: 1390, y: 2000 })
@@ -749,9 +754,12 @@ test('a gate cut into a wall routes allies through while enemy units remain outs
   const to = { x: 1110, y: 1080 }
   command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to } })
   command(b, 1, { type: 'order', ids: [foe.id], order: { type: 'move', to: { x: 720, y: 940 } } })
-  step(b, 95)
+  for (let i = 0; i < 95; i++) {
+    step(b)
+    // An enemy must walk around the end of the wall.
+    if (Math.abs(foe.x - 900) < 30) assert.ok(Math.abs(foe.y - 940) > 290)
+  }
   assert.ok(dist(p, to) < 16)
-  assert.ok(foe.x > 900)
 })
 
 test('towers can focus a chosen enemy and resume local defense when it leaves range', () => {
@@ -1292,4 +1300,83 @@ test('motion on the screen is the same at each frame rate and forgets lost piece
   b.tick += 8
   mourn(b, poses)
   assert.equal(poses.size, 0)
+})
+
+// A wall with an opening at the south end, and arms that make a pocket on the east side.
+function pocket() {
+  const b = start()
+  b.pieces = []
+  for (let i = -5; i < 7; i++) if (i !== 4) spawn(b, 0, 'wall', { x: 1030, y: 1500 + i * 69 })
+  for (let i = 1; i < 4; i++) for (const y of [1293, 1707]) spawn(b, 0, 'wall', { x: 1030 + i * 69, y })
+  return b
+}
+
+test('units find the way out of a pocket, also when each tick starts from a JSON copy', () => {
+  const b = pocket()
+  const units = Array.from({ length: 6 }, (_, i) => spawn(b, 0, 'sword', { x: 1150 + i * 30, y: 1500 }))
+  const foe = spawn(b, 1, 'sword', { x: 760, y: 1500 })
+  foe.hp = 1e6
+  const ids = units.map((p) => p.id)
+  command(b, 0, { type: 'order', ids, order: { type: 'move', to: { x: 760, y: 1650 } } })
+  let copy: Battle = structuredClone(b)
+  for (let i = 0; i < 260; i++) {
+    copy = JSON.parse(JSON.stringify(copy))
+    if (i === 60)
+      for (const each of [b, copy]) command(each, 0, { type: 'order', ids, order: { type: 'target', id: foe.id } })
+    step(copy)
+    step(b)
+    assert.deepEqual(JSON.parse(JSON.stringify(copy)), JSON.parse(JSON.stringify(b)), 'tick ' + b.tick)
+  }
+  for (const p of units) assert.ok(dist(p, foe) < 90)
+})
+
+test('a move into a closed ring stops at the wall, and an attack breaks through', () => {
+  const b = start()
+  b.pieces = []
+  for (let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI) / 6
+    spawn(b, 1, 'wall', { x: 900 + 133 * Math.cos(angle), y: 900 + 133 * Math.sin(angle) }).hp = 20
+  }
+  const target = spawn(b, 1, 'worker', { x: 900, y: 900 })
+  const p = spawn(b, 0, 'sword', { x: 400, y: 900 })
+  spawn(b, 0, 'beacon', { x: 500, y: 700 })
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: target } })
+  step(b, 120)
+  assert.equal(p.order, undefined)
+  assert.equal(target.hp, stats.worker.hp)
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'target', id: target.id } })
+  step(b, 200)
+  assert.ok(!b.pieces.includes(target))
+})
+
+test('a group faces its direction of travel with melee in front, and arrives together', () => {
+  const b = start()
+  b.pieces = []
+  const kinds = ['medic', 'archer', 'sword', 'ram', 'knight', 'archer', 'sword', 'pike', 'medic'] as const
+  const units = kinds.map((kind, i) =>
+    spawn(b, 0, kind, { x: 400 + (i % 3) * 39, y: 1500 + Math.floor(i / 3) * 39 }),
+  )
+  const to = { x: 439, y: 939 }
+  command(b, 0, { type: 'order', ids: units.map((p) => p.id), order: { type: 'move', to } })
+  step(b, 20)
+  const [medic, archer, sword, , knight] = units
+  assert.ok(Math.abs(knight.y - sword.y) < 45, 'the knight keeps the pace of the group')
+  step(b, 100)
+  assert.ok(units.every((p) => !p.order && dist(p, to) < 75))
+  assert.ok(sword.y < archer.y - 20 && archer.y < medic.y - 20)
+  // Alone, the knight uses its own speed.
+  command(b, 0, { type: 'order', ids: [knight.id], order: { type: 'move', to: { x: 439, y: 1500 } } })
+  assert.ok(knight.order && !('march' in knight.order && knight.order.march))
+})
+
+test('an order during a windup starts on the next tick', () => {
+  const b = start()
+  b.pieces = []
+  const p = spawn(b, 0, 'sword', { x: 500, y: 500 })
+  spawn(b, 1, 'worker', { x: 530, y: 500 })
+  step(b)
+  assert.ok(p.windup)
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: { x: 300, y: 500 } } })
+  step(b)
+  assert.ok(p.x < 500)
 })
