@@ -41,7 +41,7 @@ import {
   isTroop,
   maps,
 } from '../catalog'
-import { remaining, W, worldHeight } from '../world'
+import { remaining, worldWidth, worldHeight } from '../world'
 import { Dispatches } from './Dispatches'
 import { Activity } from './Activity'
 import { Portrait, Sprite } from './Commands'
@@ -87,7 +87,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   const mapDrag = useRef<number | null>(null)
   function mapMove(e: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = e.currentTarget.getBoundingClientRect()
-    const x = ((e.clientX - bounds.left) * W) / bounds.width,
+    const x = ((e.clientX - bounds.left) * worldWidth(b)) / bounds.width,
       y = ((e.clientY - bounds.top) * worldHeight(b)) / bounds.height
     if (e.type === 'pointerdown') {
       if (e.button === 2 || v.march || v.mapAction) {
@@ -118,6 +118,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   const { jobs, income, carried } = ledger(b, side)
   const unit = c.selection[0]
   const hover = v.hover ? c.field?.things.find((p) => p.id === v.hover) : undefined
+  const idle = c.idle.length
   const action =
     c.network ||
     c.message ||
@@ -127,8 +128,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         ? 'Click the field or minimap to signal your team'
         : v.placing
           ? v.placing === 'wall'
-            ? 'Drag a wall line · Shift to queue'
-            : 'Place ' + stats[v.placing].name + ' · Shift to queue'
+            ? 'Drag a wall line'
+            : 'Place ' + stats[v.placing].name
           : v.march
             ? v.march === 'bombard'
               ? 'Choose ground to bombard · Stop to cease fire'
@@ -194,9 +195,10 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               </b>
             </span>
           ))}
-          <span title="Population">
+          <span title={pop.used + ' units · ' + pop.queued + ' in training · ' + pop.limit + ' capacity'}>
             <Users />
-            {pop.used}/{pop.limit}
+            {pop.used}
+            {pop.queued > 0 ? '+' + pop.queued : ''}/{pop.limit}
           </span>
         </div>
         <button className="age" title="Tech Tree" onClick={() => show('tree')}>
@@ -237,8 +239,13 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       <Activity c={c} />
       <Dispatches c={c} />
       <aside className="shortcuts">
-        <button title="Idle villagers (I)" onClick={() => c.selectIdle()}>
-          <PersonStanding /> {c.idle.length}
+        <button
+          className="idle"
+          data-ready={!!idle}
+          title="Idle villagers (I) · Shift to select all"
+          onClick={(e) => c.selectIdle(e.shiftKey)}
+        >
+          <PersonStanding /> Idle villagers <b>{idle}</b>
         </button>
         <button title="Select army (F)" onClick={() => c.army()}>
           <Swords />
@@ -247,7 +254,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         {f.alarm && (
           <button title="Return villagers to work" onClick={() => c.send({ type: 'bell' })}>
             <BellRing />
-            All clear
+            All clear · {b.pieces.filter((p) => p.side === side && p.sheltered).length} inside
           </button>
         )}
         {b.shrines && (
@@ -296,9 +303,21 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       {action && (
         <div className="message">
           {action}
+          {v.placing && (
+            <button
+              className="repeatBuild"
+              aria-pressed={!!v.repeatBuild}
+              onClick={() => {
+                v.repeatBuild = !v.repeatBuild
+                c.render()
+              }}
+            >
+              Place multiple
+            </button>
+          )}
           {(v.march || v.placing || v.mapAction) && (
-            <button aria-label="Cancel" onClick={() => c.cancelMode()}>
-              <X />
+            <button aria-label={v.placing ? 'Done' : 'Cancel'} onClick={() => c.cancelMode()}>
+              {v.placing ? 'Done' : <X />}
             </button>
           )}
         </div>
@@ -332,7 +351,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <div className="advice">
           {unit && unit.side === side
             ? unit.kind === 'worker'
-              ? 'Right-click to work  ·  R to drop off  ·  Shift to queue'
+              ? 'New sites queue automatically  ·  R to drop off'
               : unit.progress < 1
                 ? 'Add an idle villager or right-click the site with workers selected'
                 : unit.kind === 'catapult'

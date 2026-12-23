@@ -36,7 +36,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
   const [name, setName] = useState(() => localStorage.getItem('tidehold-name') ?? '')
   const [house, setHouse] = useState(0)
   const [capacity, setCapacity] = useState(8)
-  const [start, setStart] = useState<(typeof starts)[number]>('Town')
+  const [start, setStart] = useState<(typeof starts)[number]>('Frontier')
   const [map, setMap] = useState(0)
   const [teams, setTeams] = useState(true)
   const [listed, setListed] = useState(true)

@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { resources, buildings, formations, troops, goods, tech, type Research, type Command } from './catalog'
-import { W, maxHeight } from './world'
+import { maxWidth, maxHeight } from './world'
 const id = z.number().int().positive()
 const ids = z.array(id).min(1).max(80)
-const to = z.object({ x: z.number().min(0).max(W), y: z.number().min(0).max(maxHeight) })
+const to = z.object({ x: z.number().min(0).max(maxWidth), y: z.number().min(0).max(maxHeight) })
 const order = z.union([
   z.object({ type: z.enum(['move', 'march', 'patrol', 'bombard']), to }),
   z.object({ type: z.literal('target'), id: z.number().int() }),

@@ -4,6 +4,15 @@
 
 Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–8 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
 
+## What changed in 6.3
+
+- New online games and skirmishes default to **Frontier**. Four idle villagers wait for your orders. Send the Pathfinder to explore with **E**.
+- Starting positions vary, and enemy towns remain hidden until scouted. The three battlefields are wider and deeper. The camera starts 18% farther out, with wider gaps between buildings. Saved battles and campaign scenarios keep their map dimensions.
+- Every new settlement has four nearby gold deposits worth 1,500 each. Berry bushes hold 400 food, game provides 300 food, each stone outcrop holds 810, and each tree provides 300 wood.
+- Click **Idle villagers** or press **I** to cycle through available workers. Shift-click or press **Shift + I** to select them all.
+- Each new building joins the selected villager’s construction queue. Select **Place multiple** to repeat one type and **Done** to finish placing. Numbered markers show the order.
+- Training counts appear on the unit buttons. New units spread out around their training building and flash a gold marker. Click a training report to select the new unit.
+
 ## What changed in 6.2
 
 - Hosts can fill open seats with computer players, assign teams and change the difficulty for each computer. Thornwood, Highmoor, Duskhaven and Enzo join the three founding houses.
@@ -56,10 +65,10 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 
 ## Skirmishes and online battles
 
-- **Frontier** opens with three villagers and a Pathfinder. **Town** starts with a working settlement. **Stronghold** starts in the Crown Age with a citadel, market, villagers and an army. **Imperial** adds veteran units, a siege workshop, an academy, a trebuchet and funds to raise the Sunspire.
+- **Frontier** opens with four idle villagers and a Pathfinder. **Town** adds production buildings and a guard in place of the Pathfinder. **Stronghold** starts in the Crown Age with a citadel, market, villagers and an army. **Imperial** adds veteran units, a siege workshop, an academy, a trebuchet and funds to raise the Sunspire.
 - Each house trains a different guard at its citadel. Westmere has Crown Wardens, Ironcliff has Axe Hurlers, Stormbay has Tide Riders, Thornwood has Thorn Rangers, Highmoor has Moor Lancers, Duskhaven has Dusk Sentinels and Enzo has Visiting Nurses. Enzo is a home health house: its homes heal nearby allies, and only Enzo can research Scribe notes and Telehealth visits. The Tech Tree shows training costs, research, bonuses and the building that provides each one.
 - Build windmills near food and storehouses near wood, stone or gold. Select the hall and right-click a resource to rally new workers to it. Press B to call everyone home during a raid and again to send them back to work.
-- Hold Shift while placing buildings to queue them. Walls snap together. An allied gate lets friendly units pass. Right-click with Shift to queue movement orders. Press P for patrol or M for attack-move, then choose a destination. Space centers the view on the latest attack.
+- Keep your villager selected to queue multiple buildings. Walls snap together. An allied gate lets friendly units pass. Right-click with Shift to queue movement orders. Press P for patrol or M for attack-move, then choose a destination. Space centers the view on the latest attack.
 - Station troops on a river shrine for six seconds to earn two gold per second. A contested shrine pays nothing. The two gold diamonds on the minimap mark their locations. Existing saves and rooms from the first release keep their original map without shrines.
 - Select a market to exchange 100 food, wood or stone for gold. Trades change prices for all players. Minting reduces the spread.
 

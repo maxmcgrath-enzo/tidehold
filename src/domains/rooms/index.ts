@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   createBattle,
+  newMatch,
   starts,
   houses,
   levels,
@@ -151,7 +152,7 @@ function manage(state: State, input: Input, now: number) {
       return { error: 'At least two opposing sides are needed.' }
     if (!members.every((m) => m.ready)) return { error: 'Wait for everyone to ready up.' }
     const players = members.map(({ name, team, house, computer }) => ({ name, team, house, computer }))
-    state.battle = createBattle({ players, map: lobby.map, start: lobby.start, difficulty: 'Duel' })
+    state.battle = newMatch({ players, map: lobby.map, start: lobby.start, difficulty: 'Duel' })
     state.last = members.map(() => 0)
     delete state.lobby
     changed = true
@@ -182,7 +183,7 @@ export async function playRoom(raw: unknown) {
         const lobby: Lobby = {
           code,
           map,
-          start: input.start ?? 'Town',
+          start: input.start ?? 'Frontier',
           capacity: input.capacity,
           listed: input.listed,
           teams: input.teams,

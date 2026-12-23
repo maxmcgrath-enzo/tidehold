@@ -1,5 +1,5 @@
 import { colors, type Battle, type Point } from '../catalog'
-import { W, worldHeight, tilt, river, riverHalf, home, crossings, random, deposits } from '../world'
+import { worldWidth, worldHeight, tilt, river, riverHalf, home, crossings, random, deposits } from '../world'
 export function canvas(w: number, h: number) {
   const c = document.createElement('canvas')
   c.width = w
@@ -131,7 +131,8 @@ export function oval(
   }
 }
 export function terrain(b: Battle, art: Art) {
-  const H = worldHeight(b)
+  const W = worldWidth(b),
+    H = worldHeight(b)
   const g = canvas(W, Math.ceil(H * tilt)),
     rng = random(991)
   const map = b.options.map
@@ -183,7 +184,7 @@ export function terrain(b: Battle, art: Art) {
   }
   for (const side of b.factions.keys()) {
     const a = home(side, b)
-    for (const y of crossings(b)) path(a, { x: river(y), y }, 50)
+    if (b.options.seed === undefined) for (const y of crossings(b)) path(a, { x: river(y, b), y }, 50)
     for (const p of b.pieces)
       if (
         p.side === side &&
@@ -225,7 +226,7 @@ export function terrain(b: Battle, art: Art) {
     for (const s of [1, -1])
       for (let j = 0; j <= H; j += 4) {
         const y = s === 1 ? j : H - j
-        g.lineTo(river(y) + s * (width + rng() * 8 + Math.sin(y / 19) * 5), y)
+        g.lineTo(river(y, b) + s * (width + rng() * 8 + Math.sin(y / 19) * 5), y)
       }
     g.closePath()
     g.fill()
@@ -234,7 +235,7 @@ export function terrain(b: Battle, art: Art) {
   for (let i = 0; i < 4500; i++) {
     const y = rng() * H,
       s = i % 2 ? 1 : -1,
-      x = river(y) + s * (97 + Math.sin(y / 19) * 5 + (rng() - 0.5) * 19)
+      x = river(y, b) + s * (97 + Math.sin(y / 19) * 5 + (rng() - 0.5) * 19)
     oval(g, x, y, 1 + rng() * 3, '#f2ffff66', 0.5)
     if (i % 13 === 0) {
       const tx = x + s * (23 + rng() * 18)
@@ -244,13 +245,14 @@ export function terrain(b: Battle, art: Art) {
   }
   for (let i = 0; i < 9500; i++) {
     const y = rng() * H,
-      x = river(y) + (rng() - 0.5) * 185
+      x = river(y, b) + (rng() - 0.5) * 185
     g.fillStyle = rng() > 0.5 ? '#052d482c' : '#bdfffb38'
     g.fillRect(x, y, rng() * 16, 1.5)
-    if (i % 15 === 0) sprite(g, art.wilds, 4, river(y) + (i % 2 ? 1 : -1) * (108 + rng() * 20), y, 10 + rng() * 24)
+    if (i % 15 === 0)
+      sprite(g, art.wilds, 4, river(y, b) + (i % 2 ? 1 : -1) * (108 + rng() * 20), y, 10 + rng() * 24)
   }
   for (const y of crossings(b)) {
-    const x = river(y)
+    const x = river(y, b)
     g.shadowColor = '#122422aa'
     g.shadowBlur = 10
     g.shadowOffsetY = 7

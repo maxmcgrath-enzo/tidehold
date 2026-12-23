@@ -38,6 +38,11 @@ assert.deepEqual(
 )
 const solo = await send(0, 'start')
 assert.equal(solo.battle.options.players[1].computer, 'Veteran')
+assert.equal(solo.battle.options.start, 'Frontier')
+assert.equal(typeof solo.battle.options.seed, 'number')
+const workers = solo.battle.pieces.filter((p) => p.side === 0 && p.kind === 'worker')
+assert.equal(workers.length, 4)
+assert.ok(workers.every((p) => !p.order))
 await send(0, 'leave')
 code = (await send(0, 'create', { name: 'Captain', capacity: 8, listed: true, map: 2, start: 'Imperial' })).code
 assert.equal((await listed()).count, 1)

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Flag, Users, ChevronDown } from 'lucide-react'
 import { allied, colors, resources, score } from '../catalog'
-import { home } from '../world'
 import type { Control } from './control'
 import { Sprite } from './Commands'
 
@@ -20,7 +19,18 @@ export function Dispatches({ c }: { c: Control }) {
     <>
       <div className="dispatches">
         {news?.map((e, i) => (
-          <button className={e.type} key={i} onClick={() => c.field?.pan(e.x, e.y)}>
+          <button
+            className={e.type}
+            key={i}
+            title={e.unitId ? 'Find trained unit' : 'Go to event'}
+            onClick={() => {
+              const unit = e.unitId && c.mine.find((p) => p.id === e.unitId)
+              const at = unit || e
+              if (unit) c.choose([unit])
+              c.field?.pan(at.x, at.y)
+              c.render()
+            }}
+          >
             {e.side !== side && <strong style={{ color: colors[e.side] }}>{players?.[e.side].name} · </strong>}
             {e.message}
           </button>
@@ -45,9 +55,11 @@ export function Dispatches({ c }: { c: Control }) {
               {players.map((p, i) => {
                 const ally = allied(b, i, side)
                 const out = b.factions[i].defeated
+                const hall = c.field?.things.find((t) => 'kind' in t && t.side === i && t.kind === 'hall')
                 return (
                   <button
                     key={i}
+                    disabled={!hall}
                     className={'scoreLine' + (out ? ' out' : '')}
                     style={{ color: colors[i] }}
                     title={
@@ -57,11 +69,12 @@ export function Dispatches({ c }: { c: Control }) {
                           ? 'Your settlement'
                           : ally
                             ? 'Center on ally and send resources'
-                            : 'Enemy starting position'
+                            : hall
+                              ? 'Last scouted Town Hall'
+                              : 'Scout to locate this town'
                     }
                     onClick={() => {
-                      const at = home(i, b)
-                      c.field?.pan(at.x, at.y)
+                      if (hall) c.field?.pan(hall.x, hall.y)
                       select(!lost && !out && i !== side && ally && i !== gift ? i : undefined)
                     }}
                   >

@@ -200,10 +200,13 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               {p.queue.map((k, i) => (
                 <button
                   key={i}
-                  title={'Cancel ' + product(k, age, house).name}
+                  className="cancelTraining"
+                  title={'Cancel ' + product(k, age, house).name + ' and refund'}
+                  aria-label={'Cancel ' + product(k, age, house).name}
                   onClick={() => c.send({ type: 'cancel', id: p.id, index: i })}
                 >
                   {icon(k, b.factions[side])}
+                  <X />
                 </button>
               ))}
             </div>
@@ -306,6 +309,9 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                   onClick={(e) => c.train(k, e.shiftKey)}
                 >
                   {icon(k, b.factions[side])}
+                  {p.queue.includes(k) && (
+                    <b className="queuedCount">{p.queue.filter((item) => item === k).length}</b>
+                  )}
                 </Action>
               )
             })}

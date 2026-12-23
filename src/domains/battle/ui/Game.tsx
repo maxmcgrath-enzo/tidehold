@@ -20,7 +20,7 @@ import { Setup } from './Setup'
 import { Tree } from './Tree'
 import './realm.css'
 import { levels, type Options } from '../catalog'
-import { createBattle } from '../world'
+import { newMatch } from '../world'
 import { Seal } from './Seal'
 import { Guide } from './Guide'
 import { Multiplayer } from './Multiplayer'
@@ -48,7 +48,7 @@ export function Game() {
   const [panel, open] = useState<Panel>()
   const [code, setCode] = useState('')
   const [house, choose] = useState(0)
-  const [start, setStart] = useState<Options['start']>('Town')
+  const [start, setStart] = useState<Options['start']>('Frontier')
   const [map, setMap] = useState(0)
   const [difficulty, level] = useState<Options['difficulty']>('Standard')
   const [resume, setResume] = useState(false)
@@ -209,7 +209,7 @@ export function Game() {
             </div>
           </div>
           <footer>
-            <span>v6.2</span>
+            <span>v6.3</span>
             <button
               className="now"
               title={sound.track && !sound.track.paused ? 'Pause music' : 'Play music'}
@@ -329,7 +329,7 @@ export function Game() {
                       <button
                         className="cta"
                         onClick={() => {
-                          play({ battle: createBattle({ map, house, start, difficulty }), side: 0 })
+                          play({ battle: newMatch({ map, house, start, difficulty }), side: 0 })
                           open(undefined)
                         }}
                       >

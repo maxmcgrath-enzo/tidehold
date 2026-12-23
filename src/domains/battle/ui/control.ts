@@ -20,6 +20,7 @@ import {
 import { home, clamp, dist, tilt } from '../world'
 import { connect } from './sync'
 import { command, available, canRally, gathersAtRally } from '../orders'
+import { idleVillagers } from '../economy'
 import { step } from '../simulation'
 import { Field, type View } from './field'
 import { loadArt } from './terrain'
@@ -89,6 +90,7 @@ export class Control {
   }
   place(k: Building) {
     this.cancelMode()
+    this.message = ''
     this.view.placing = k
     this.render()
   }
@@ -176,7 +178,7 @@ export class Control {
     )
   }
   get idle() {
-    return this.mine.filter((p) => p.kind === 'worker' && !p.order)
+    return idleVillagers(this.b, this.side)
   }
   selectHome() {
     const p = this.mine.find((p) => p.kind === 'hall')
@@ -189,15 +191,16 @@ export class Control {
     if (!worker) return this.notify('No idle villagers')
     this.send({ type: 'order', ids: [worker.id], order: { type: 'target', id: site.id } })
   }
-  selectIdle() {
+  selectIdle(all = false) {
     const idle = this.idle
     if (!idle.length) {
-      this.notify('All villagers are working')
+      this.notify(this.b.factions[this.side].alarm ? 'Sound the all clear to resume work' : 'No idle villagers')
       return
     }
     const p = idle[(idle.findIndex((p) => this.view.selected.includes(p.id)) + 1) % idle.length]
-    this.choose([p])
+    this.choose(all ? idle : [p])
     this.field?.pan(p.x, p.y)
+    this.render()
   }
   choose(units: { id: number }[]) {
     this.view.selected = units.map((p) => p.id)
@@ -230,6 +233,7 @@ export class Control {
     this.view.mapAction = undefined
     this.view.preview = undefined
     this.view.placing = undefined
+    this.view.repeatBuild = false
     this.view.march = undefined
     this.view.box = undefined
   }
@@ -326,7 +330,7 @@ export class Control {
         const present = new Set(this.selection.filter((p) => !p.sheltered).map((p) => p.id))
         this.view.selected = this.view.selected.filter((id) => present.has(id))
       }
-      if (!this.view.selected.length && this.view.mapAction === 'rally') this.cancelMode()
+      if (!this.view.selected.length && (this.view.mapAction === 'rally' || this.view.placing)) this.cancelMode()
       this.track()
       if (!this.paused || time - refresh > 100) f.draw(this.b, this.view, time, acc / stepMs)
       if (this.b.tick > audibleTick && !this.paused) {
@@ -413,7 +417,7 @@ export class Control {
       start: performance.now(),
       hostile: !!v.march || (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
     }
-    if (!append) this.cancelMode()
+    if (!append && !v.repeatBuild) this.cancelMode()
   }
   down(e: PointerEvent) {
     if (!this.field) return

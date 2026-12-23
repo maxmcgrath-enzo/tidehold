@@ -12,11 +12,48 @@ import {
 import { dist, tilt, deposits, remaining, visible } from '../world'
 import { blast } from '../combat'
 import { plan } from '../orders'
-import { cropSize, depot } from '../economy'
+import { buildQueue, cropSize, depot } from '../economy'
 import { artFor } from './sprites'
 import { type Art, oval, sprite } from './terrain'
 
 type Brush = CanvasRenderingContext2D
+
+// Keep new arrivals and the selected builder's route legible above the scenery at every zoom.
+export function orderMarkers(g: Brush, b: Battle, units: Piece[], selected: number[], zoom: number, tick: number) {
+  g.save()
+  g.lineWidth = 2 / zoom
+  for (const event of b.reports ?? []) {
+    if (!event.unitId || tick - event.tick > 40) continue
+    const p = units.find((q) => q.id === event.unitId)
+    if (!p) continue
+    const pulse = Math.sin((tick - event.tick) * 0.46)
+    oval(g, p.x, p.y * tilt, stats[p.kind].radius + 11 + pulse * 4, '#ffe499', tilt, true)
+    const y = p.y * tilt - stats[p.kind].size - (14 + pulse * 3) / zoom
+    g.beginPath()
+    g.moveTo(p.x - 6 / zoom, y)
+    g.lineTo(p.x + 6 / zoom, y)
+    g.lineTo(p.x, y + 7 / zoom)
+    g.closePath()
+    g.strokeStyle = '#442b10'
+    g.stroke()
+    g.fillStyle = '#ffe499'
+    g.fill()
+  }
+  const worker = units.find((p) => p.kind === 'worker' && selected.includes(p.id))
+  if (worker) {
+    const sites = buildQueue(b, worker)
+    g.font = 'bold ' + 13 / zoom + 'px Source'
+    g.textAlign = 'center'
+    for (const [i, site] of sites.entries()) {
+      const y = site.y * tilt
+      oval(g, site.x, y, 11 / zoom, '#132132', 1)
+      oval(g, site.x, y, 11 / zoom, '#ffce78', 1, true)
+      g.fillStyle = '#fff4d1'
+      g.fillText(String(i + 1), site.x, y + 4 / zoom)
+    }
+  }
+  g.restore()
+}
 
 export function buildingArt(p: Piece, b: Battle) {
   const f = b.factions[p.side]

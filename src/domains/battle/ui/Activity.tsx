@@ -53,6 +53,7 @@ export function Activity({ c }: { c: Control }) {
               <button
                 key={p.id}
                 className={allied(b, p.side, side) ? 'defend' : 'besiege'}
+                disabled={!c.field?.things.some((t) => t.id === p.id)}
                 onClick={() => c.field?.pan(p.x, p.y)}
               >
                 <Portrait kind="monument" />

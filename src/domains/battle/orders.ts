@@ -22,10 +22,10 @@ import {
   allied,
   product,
 } from './catalog'
-import { W, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
+import { worldWidth, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
 
 import { barrier } from './movement'
-import { accepts, depot, replant, salvage, workSites } from './economy'
+import { accepts, buildQueue, depot, replant, salvage, workSites } from './economy'
 import { artillery, inRange } from './combat'
 
 function changeStock(b: Battle, side: Side, cost: Cost, refund = false) {
@@ -43,7 +43,7 @@ export function price(b: Battle, side: Side, key: Good, buy: boolean) {
   return base + (buy ? margin : -margin)
 }
 function assign(p: Piece, order?: Order, append?: boolean) {
-  if (append && p.order && order) {
+  if (append && (p.order || p.next?.length) && order) {
     ;(p.next ??= []).push(order)
     return
   }
@@ -72,13 +72,19 @@ export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
 }
 export function placement(b: Battle, side: Side, kind: Building, to: Point) {
   const r = stats[kind].radius
-  if (to.x < r || to.y < r || to.x > W - r || to.y > worldHeight(b) - r || Math.abs(to.x - river(to.y)) < r + 145)
+  if (
+    to.x < r ||
+    to.y < r ||
+    to.x > worldWidth(b) - r ||
+    to.y > worldHeight(b) - r ||
+    Math.abs(to.x - river(to.y, b)) < r + 145
+  )
     return 'Build on open ground'
   if (!visible(b, side, to)) return 'Explore this area first'
   if (
     b.pieces.some(
       (p) =>
-        !isTroop(p.kind) && dist(p, to) < r + stats[p.kind].radius + (barrier(p.kind) && barrier(kind) ? -13 : 18),
+        !isTroop(p.kind) && dist(p, to) < r + stats[p.kind].radius + (barrier(p.kind) && barrier(kind) ? -13 : 38),
     ) ||
     b.shrines?.some((s) => dist(s, to) < r + 48) ||
     deposits(b).some((d) => dist(to, d) < r + 24 && remaining(b, d))
@@ -131,7 +137,8 @@ export function startTrade(b: Battle, p: Piece, origin?: Piece) {
 }
 export const routeIncome = (a: Point, b: Point) => Math.max(5, Math.floor(Math.pow(dist(a, b) / 100, 1.45) * 1.7))
 export function command(b: Battle, side: Side, c: Command): string | undefined {
-  const H = worldHeight(b)
+  const W = worldWidth(b),
+    H = worldHeight(b)
   const point = 'to' in c ? c.to : c.type === 'order' && c.order && 'to' in c.order ? c.order.to : undefined
   if (point && (point.x < 0 || point.x > W || point.y < 0 || point.y > H)) return 'Choose a point on the map'
   if (b.winner !== undefined) return 'Battle ended'
@@ -220,7 +227,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
         if (worker.next) worker.next = worker.next.filter((o) => !references(o))
         if (references(worker.order)) {
           worker.order = worker.next?.shift()
-          worker.resume = undefined
+          if (!worker.order) worker.resume = undefined
         }
       }
       return
@@ -265,15 +272,17 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     if (age < s.age) return 'Requires the ' + ages[s.age] + ' Age'
     const { sites, cost, error } = plan(b, side, c.kind, c.to, c.end)
     if (error) return error
-    if (c.append && builders.some((p) => (p.next?.length ?? 0) + sites.length > 24)) return 'Order queue full'
+    const continuing = builders.filter((p) => c.append || buildQueue(b, p).length)
+    if (continuing.some((p) => (p.next?.length ?? 0) + sites.length > 24)) return 'Order queue full'
     const shortage = changeStock(b, side, cost)
     if (shortage) return shortage
     for (const [i, to] of sites.entries()) {
       const site = spawn(b, side, c.kind, to, 0)
       for (const p of builders) {
         const resource = p.order?.type === 'target' && p.order.id < 0 ? p.order.id : undefined
-        assign(p, { type: 'target', id: site.id }, i > 0 || c.append)
-        if (!i && resource && !c.append && !['farm', 'depot', 'mill'].includes(c.kind)) p.resume = resource
+        const queue = i > 0 || continuing.includes(p)
+        assign(p, { type: 'target', id: site.id }, queue)
+        if (!queue && resource && !['farm', 'depot', 'mill'].includes(c.kind)) p.resume = resource
       }
     }
     return
@@ -341,6 +350,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       continue
     }
     p.holding = false
+    if (c.append) p.resume = undefined
     if (!order) {
       assign(p)
       continue

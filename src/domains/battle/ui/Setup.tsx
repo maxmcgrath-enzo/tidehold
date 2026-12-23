@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { colors, type Commander, houses, maps, starts, stats, type Options } from '../catalog'
-import { crossings, river, W, worldHeight, home, deposits } from '../world'
+import { type Commander, houses, maps, starts, stats, type Options } from '../catalog'
+import { crossings, river, worldWidth, worldHeight, deposits } from '../world'
 export function Crest({ house }: { house: number }) {
   // Houses 3 to 5 reuse the painted crests in another color.
   const style =
@@ -14,6 +14,7 @@ export function MapView({ map, count = 2, players }: { map: number; count?: numb
     () => ({
       options: {
         map,
+        seed: 0,
         difficulty: 'Duel' as const,
         players:
           players?.length && players.length >= 2
@@ -24,7 +25,7 @@ export function MapView({ map, count = 2, players }: { map: number; count?: numb
     [map, count, players],
   )
   const H = worldHeight(board)
-  const camps = board.options.players.map((_, i) => home(i, board))
+  const W = worldWidth(board)
   const paths = useMemo(() => {
     const dots = ['', '', '', '']
     for (const d of deposits(board)) {
@@ -33,7 +34,7 @@ export function MapView({ map, count = 2, players }: { map: number; count?: numb
     }
     return dots
   }, [board])
-  const water = Array.from({ length: H / 40 + 2 }, (_, i) => river(i * 40) + ',' + i * 40).join(' ')
+  const water = Array.from({ length: H / 40 + 2 }, (_, i) => river(i * 40, board) + ',' + i * 40).join(' ')
   return (
     <svg className="preview" viewBox={'0 0 ' + W + ' ' + H} aria-hidden="true">
       <rect width={W} height={H} fill={['#899452', '#b39554', '#63785e'][map]} />
@@ -50,14 +51,8 @@ export function MapView({ map, count = 2, players }: { map: number; count?: numb
       <polyline points={water} fill="none" stroke="#518b94" strokeWidth={161} />
       {crossings(board).map((y) => (
         <g key={y}>
-          <path
-            d={camps.map((p) => 'M' + p.x + ' ' + p.y + ' L' + river(y) + ' ' + y).join(' ')}
-            fill="none"
-            stroke="#ebc789"
-            strokeWidth={54}
-          />
           <rect
-            x={river(y) - 170}
+            x={river(y, board) - 170}
             y={y - 68}
             width="340"
             height="136"
@@ -66,9 +61,6 @@ export function MapView({ map, count = 2, players }: { map: number; count?: numb
             strokeWidth="31"
           />
         </g>
-      ))}
-      {camps.map((camp, side) => (
-        <circle key={side} cx={camp.x} cy={camp.y} r="136" strokeWidth="52" stroke="#ffe7b1" fill={colors[side]} />
       ))}
     </svg>
   )
@@ -120,9 +112,9 @@ export function Setup({ solo, house, map, start, setMap, choose, setStart }: Pro
       </div>
       <p className="hint">
         {start === 'Frontier'
-          ? 'A hall, three villagers and a Pathfinder. Build from scratch.'
+          ? 'Four idle villagers, a hall and a Pathfinder. Scout to find enemy towns.'
           : start === 'Town'
-            ? 'A working village with a mill, barracks and a small guard.'
+            ? 'Four idle villagers, a mill, barracks and a small guard.'
             : start === 'Imperial'
               ? 'A veteran army, trebuchet and enough stone to raise a Sunspire.'
               : 'Crown Age with a citadel, siege ram and a standing army.'}

@@ -23,7 +23,7 @@ function key(c: Control, e: KeyboardEvent) {
   if (e.repeat) return
   if (k === 'l' && c.b.options.players) c.aim('signal')
   if (k === 'b') c.send({ type: 'bell' })
-  if (k === 'i') c.selectIdle()
+  if (k === 'i') c.selectIdle(e.shiftKey)
   if (k === 'h') c.selectHome()
   if (k === 'f') c.army()
   if (k === 'e' && c.selection.some((p) => canExplore(p.kind)))

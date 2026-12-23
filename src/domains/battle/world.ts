@@ -24,13 +24,19 @@ export const W = 3600,
   H = 2880,
   tilt = 0.68,
   riverHalf = 94
-export function river(y: number) {
-  return W / 2 + Math.sin((y - H / 2) / 224) * 85 + Math.sin((y - H / 2) / 63) * 16
+export const maxWidth = 4320
+export const worldWidth = (b: Board) => (b.options.seed === undefined ? W : maxWidth)
+export function river(y: number, map?: number | Board) {
+  const center = typeof map === 'object' && map.options.seed !== undefined ? worldHeight(map) / 2 : H / 2
+  const width = typeof map === 'object' ? worldWidth(map) : W
+  return width / 2 + Math.sin((y - center) / 224) * 85 + Math.sin((y - center) / 63) * 16
 }
 type Board = Pick<Battle, 'options'>
-const heightFor = (rows: number) => Math.max(H, 1200 * rows)
-export const maxHeight = heightFor(4)
-export const worldHeight = (b: Board) => heightFor(Math.ceil((b.options.players?.length ?? 2) / 2))
+const rowCount = (b: Board) =>
+  Math.max(b.options.seed === undefined ? 1 : 3, Math.ceil((b.options.players?.length ?? 2) / 2))
+const heightFor = (rows: number, large = false) => (large ? 1296 * rows : Math.max(H, 1200 * rows))
+export const maxHeight = heightFor(4, true)
+export const worldHeight = (b: Board) => heightFor(rowCount(b), b.options.seed !== undefined)
 const bridges = [[825, 2055], [1440], [525, 1440, 2355]]
 export function crossings(map: number | Board) {
   if (typeof map === 'number') return bridges[map]
@@ -40,7 +46,7 @@ export function crossings(map: number | Board) {
 }
 export const onBridge = (p: Point, map: number | Board) => crossings(map).some((y) => Math.abs(p.y - y) < 48)
 export function water(p: Point, map: number | Board) {
-  return Math.abs(p.x - river(p.y)) < riverHalf && !onBridge(p, map)
+  return Math.abs(p.x - river(p.y, map)) < riverHalf && !onBridge(p, map)
 }
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi))
@@ -63,13 +69,28 @@ function rank(options: Options, side: Side) {
   const east = banks[1].includes(side)
   return { east, row: banks[+east].indexOf(side), rows }
 }
-function camp(row: number, rows: number) {
+function camp(row: number, rows: number, large = false) {
   return {
-    x: row % 2 ? 880 : 670,
-    y: Math.round((heightFor(rows) * (row + 0.5)) / rows) - 50,
+    x: large ? (row % 2 ? 1060 : 800) : row % 2 ? 880 : 670,
+    y: Math.round((heightFor(rows, large) * (row + 0.5)) / rows) - 50,
   }
 }
 export function home(side: Side, b?: Pick<Battle, 'options'>) {
+  if (b && b.options.seed !== undefined) {
+    const { seed, players } = b.options
+    const slot = players ? rank(b.options, side) : { east: side === 1, row: 0 }
+    const east = slot.east !== !!(seed & 1)
+    const rows = rowCount(b)
+    // Shuffle each bank independently, leaving allies together and unused camps vacant.
+    const rng = random(seed ^ (east ? 0x72743c5d : 0x8525ef21))
+    const slots = Array.from({ length: rows }, (_, i) => i)
+    for (let i = rows - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      ;[slots[i], slots[j]] = [slots[j], slots[i]]
+    }
+    const { x, y } = camp(slots[slot.row], rows, true)
+    return east ? { x: worldWidth(b) - x, y: worldHeight(b) - y } : { x, y }
+  }
   if ((b?.options.players?.length ?? 0) > 2) {
     const { east, row, rows } = rank(b!.options, side)
     const { x, y } = camp(row, rows)
@@ -81,19 +102,17 @@ export function random(seed: number) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
 }
 export type Deposit = Point & { id: number; key: Material; amount: number; sprite: number; size: number }
-function generate(map: number, rows = 1) {
-  const H = heightFor(rows)
+function generate(map: number, rows: number, W: number) {
+  const large = W === maxWidth
+  const H = heightFor(rows, large)
   const rand = random(254 + map * 181)
   const list: Deposit[] = []
+  const yieldPerNode = large
+    ? { wood: 300, food: 400, stone: 810, gold: 1500 }
+    : { wood: 180, food: 320, stone: 600, gold: 600 }
   function add(x: number, y: number, key: Material) {
-    if (
-      x < 35 ||
-      x > W / 2 - 246 ||
-      y < 55 ||
-      y > H - 25 ||
-      list.some((r) => dist(r, { x, y }) < (key === 'wood' ? 33 : 59))
-    )
-      return
+    const gap = key === 'wood' ? (large ? 42 : 33) : large ? 74 : 59
+    if (x < 35 || x > W / 2 - 246 || y < 55 || y > H - 25 || list.some((r) => dist(r, { x, y }) < gap)) return
     const sprite =
       key === 'stone'
         ? 4
@@ -106,14 +125,14 @@ function generate(map: number, rows = 1) {
               : rand() < [0.44, 0.32, 0.86][map]
                 ? 1
                 : 0
-    const size = (key === 'wood' ? 126 : key === 'food' ? 72 : 90) * (0.76 + rand() * 0.4)
+    const size = (key === 'wood' ? (large ? 114 : 126) : key === 'food' ? 72 : 90) * (0.76 + rand() * 0.4)
     for (const side of [0, 1])
       list.push({
         id: -list.length - 1,
         x: side ? W - x : x,
         y: side ? H - y : y,
         key,
-        amount: key === 'wood' ? 180 : key === 'food' ? 320 : 600,
+        amount: yieldPerNode[key],
         sprite,
         size,
       })
@@ -127,16 +146,47 @@ function generate(map: number, rows = 1) {
   }
   if (rows > 1) {
     for (let row = 0; row < rows; row++) {
-      const { x, y } = camp(row, rows)
-      cluster(x - 456, y - 32, 44, 150)
-      cluster(x - 285, y + 175, 14, 78, 'gold')
-      cluster(x - 335, y - 234, 13, 80, 'stone')
-      cluster(x + 280, y + 165, 12, 78, 'food')
-      cluster(x + 525, y - 225, 20, 100)
+      const { x, y } = camp(row, rows, large)
+      if (large) {
+        // Equal starting supplies. Leave walking lanes between the mines and the town.
+        for (const [dx, dy] of [
+          [-435, 190],
+          [-344, 160],
+          [-301, 261],
+          [-415, 306],
+        ])
+          add(x + dx, y + dy, 'gold')
+        for (const [dx, dy] of [
+          [-415, -334],
+          [-342, -416],
+          [-271, -323],
+          [-368, -251],
+        ])
+          add(x + dx, y + dy, 'stone')
+        for (const [dx, dy] of [
+          [248, 187],
+          [321, 131],
+          [407, 158],
+          [297, 246],
+        ])
+          add(x + dx, y + dy, 'food')
+        cluster(x - 500, y - 5, 48, 158)
+        cluster(x + 537, y - 210, 24, 124)
+        cluster(1630, y + 275, 19, 135)
+        cluster(1700, y - 360, 11, 90, 'gold')
+        cluster(1450, y - 470, 9, 86, 'stone')
+        cluster(310, y + 435, 29, 160)
+      } else {
+        cluster(x - 456, y - 32, 44, 150)
+        cluster(x - 285, y + 175, 14, 78, 'gold')
+        cluster(x - 335, y - 234, 13, 80, 'stone')
+        cluster(x + 280, y + 165, 12, 78, 'food')
+        cluster(x + 525, y - 225, 20, 100)
+      }
       for (const sign of [1, -1])
         for (const [dx, dy, sprite] of [
           [120, 220, 7],
-          [55, 240, 7],
+          [large ? 62 : 55, 240, 7],
           [545, 230, 6],
           [-235, -38, 8],
         ]) {
@@ -145,7 +195,7 @@ function generate(map: number, rows = 1) {
             y: sign === 1 ? y + dy : H - y - dy,
             id: -list.length - 1,
             key: 'food',
-            amount: 240,
+            amount: large ? 300 : 240,
             sprite,
             size: 62,
           })
@@ -199,10 +249,10 @@ function generate(map: number, rows = 1) {
 }
 const terrains = new Map<number, Deposit[]>()
 export function deposits(b: Pick<Battle, 'options'>) {
-  const { map, players } = b.options
-  const rows = Math.ceil((players?.length ?? 2) / 2)
-  const key = map * 10 + rows
-  if (!terrains.has(key)) terrains.set(key, generate(map, rows))
+  const { map } = b.options
+  const rows = rowCount(b)
+  const key = worldWidth(b) * 100 + map * 10 + rows
+  if (!terrains.has(key)) terrains.set(key, generate(map, rows, worldWidth(b)))
   return terrains.get(key)!
 }
 export const remaining = (b: Battle, d: Deposit) => Math.max(0, d.amount - (b.taken[d.id] || 0))
@@ -238,6 +288,21 @@ export function remember(b: Battle, side: Side, seen: Piece[], memory: Sightings
     })
   }
 }
+// Use the same view for the map, hit testing, sounds and camera shortcuts.
+export function observations(b: Battle, side: Side, memory: Sightings) {
+  const allies = b.pieces.filter((p) => !p.sheltered && allied(b, side, p.side))
+  const inSight = (at: Point) =>
+    allies.some((p) => {
+      const r = sight(p)
+      return Math.abs(p.x - at.x) <= r && Math.abs(p.y - at.y) <= r && dist(p, at) <= r
+    })
+  const units = b.pieces.filter((p) => !p.sheltered && (p.side === side || inSight(p)))
+  remember(b, side, units, memory)
+  const inView = new Set(units.map((p) => p.id))
+  const recalled = [...memory.values()].map((m) => m.piece).filter((p) => !inView.has(p.id))
+  const nodes = deposits(b).filter((d) => remaining(b, d) && (explored(b, side, d) || inSight(d)))
+  return { units, things: [...nodes, ...units, ...recalled] }
+}
 export function spawn(b: Battle, side: Side, kind: Kind, at: Point, progress = 1) {
   const p: Piece = {
     id: b.nextId++,
@@ -259,12 +324,21 @@ function shrineSites(map: Board) {
   const H = worldHeight(map)
   const bridges = crossings(map)
   const y = bridges[bridges.length - 1] - 135
-  const x = river(y) - 220
+  const x = river(y, map) - 220
   return [
     { x, y, control: 0 },
-    { x: W - x, y: H - y, control: 0 },
+    { x: worldWidth(map) - x, y: H - y, control: 0 },
   ]
 }
+export function newMatch(options: Options) {
+  return createBattle({
+    ...options,
+    start: options.start ?? 'Frontier',
+    seed: options.seed ?? Math.floor(Math.random() * 0x100000000),
+  })
+}
+
+// Campaign scenarios and older instant-duel clients use the original fixed geography.
 export function createBattle(options: Options): Battle {
   const imperial = options.start === 'Imperial',
     advanced = imperial || options.start === 'Stronghold',
@@ -295,29 +369,29 @@ export function createBattle(options: Options): Battle {
   }
   for (const side of b.factions.keys()) {
     const { x, y } = home(side, b),
-      sign = x > W / 2 ? -1 : 1
+      sign = x > worldWidth(b) / 2 ? -1 : 1
     const place = (kind: Kind, dx: number, dy: number) =>
       spawn(b, side, kind, { x: x + dx * sign, y: y + dy * sign })
     place('hall', 0, 0)
     if (!frontier) {
-      place('house', -181, -130)
-      place('mill', 220, 60)
-      place('barracks', 232, -102)
-      place('farm', -42, 248)
+      place('house', -206, -112)
+      place('mill', 220, 24)
+      place('barracks', 257, -158)
+      place('farm', -26, 239)
       place('sword', 300, 10)
       place('pike', 342, -4)
     }
     place(frontier ? 'scout' : 'knight', 376, 61)
     if (advanced) {
-      place('keep', 122, -228)
-      place('range', -76, -225)
-      place('house', -182, 245)
-      place('house', -45, 430)
-      place('forge', -167, 408)
-      place('market', 148, 315)
-      place('stable', 395, 292)
+      place('keep', 75, -255)
+      place('range', -127, -261)
+      place('house', -170, 258)
+      place('house', -8, 463)
+      place('forge', -162, 432)
+      place('market', 151, 341)
+      place('stable', 418, 278)
       place('tower', 514, 35)
-      place('medic', 290, -45)
+      place('medic', 301, -66)
       place('ram', 430, 50)
       for (let i = 0; i < 3; i++) {
         place('bowman', 354, -38 - i * 44)
@@ -325,27 +399,35 @@ export function createBattle(options: Options): Battle {
       }
     }
     if (imperial) {
-      place('academy', -260, 38)
-      place('workshop', 310, 455)
+      place('academy', -234, 60)
+      place('workshop', 312, 462)
       place('trebuchet', 501, 140)
-      place('gunner', 435, 138)
-      place('gunner', 391, 133)
-      place('scout', 516, -83)
-      place('archer', 284, -21)
+      place('gunner', 452, 110)
+      place('gunner', 401, 110)
+      place('scout', 492, -29)
+      place('archer', 345, 94)
+    }
+    // Clear paths around the starting town before assigning workers. Keep deposit IDs stable for saves.
+    const town = b.pieces.filter((p) => p.side === side && !isTroop(p.kind))
+    for (const d of deposits(b))
+      if (town.some((p) => dist(d, p) < stats[p.kind].radius + 29)) b.taken[d.id] = d.amount
+    if (!advanced && options.seed !== undefined) {
+      for (const dx of [-87, -29, 29, 87]) place('worker', dx, 131 * sign)
+      continue
     }
     for (const [dx, dy, key] of [
       [120, 135, 'food'],
-      [-205, 90, 'gold'],
+      [-170, 141, 'gold'],
       [-145, 45, 'wood'],
       [55, -145, 'stone'],
-      [-121, 128, 'wood'],
+      [-100, 105, 'wood'],
       [60, 121, null],
     ] as const) {
-      if (frontier && (key === 'stone' || dx === -121 || !key)) continue
+      if (frontier && (key === 'stone' || dx === -100 || !key)) continue
       const w = place('worker', dx, dy)
       if (key) {
         const node = deposits(b)
-          .filter((d) => d.key === key)
+          .filter((d) => d.key === key && remaining(b, d))
           .sort((a, c) => dist(a, w) - dist(c, w))[0]
         w.order = { type: 'target', id: node.id }
       }
@@ -358,8 +440,14 @@ export function createBattle(options: Options): Battle {
 }
 
 // A 30-column grid travels with the save or network snapshot. Each row is a bit mask.
-export const sector = 120
+export const sectorSize = (b: Board) => worldWidth(b) / 30
+export function explored(b: Battle, side: Side, p: Point) {
+  const size = sectorSize(b)
+  const row = b.factions[side].known?.[Math.floor(p.y / size)] ?? 0
+  return !!(row & (1 << Math.floor(p.x / size)))
+}
 export function survey(b: Battle) {
+  const sector = sectorSize(b)
   const rows = worldHeight(b) / sector
   for (const p of b.pieces) {
     if (p.sheltered || p.progress < 1) continue
@@ -383,6 +471,7 @@ export function survey(b: Battle) {
     }
 }
 export function scoutingGoal(b: Battle, p: Piece) {
+  const sector = sectorSize(b)
   const known = b.factions[p.side].known
   let best: Point | undefined,
     score = Infinity
@@ -391,7 +480,7 @@ export function scoutingGoal(b: Battle, p: Piece) {
       if ((known?.[row] ?? 0) & (1 << col)) continue
       const to = { x: (col + 0.5) * sector, y: (row + 0.5) * sector }
       if (water(to, b)) continue
-      const value = dist(p, to) + (Math.sign(p.x - river(p.y)) !== Math.sign(to.x - river(to.y)) ? 300 : 0)
+      const value = dist(p, to) + (Math.sign(p.x - river(p.y, b)) !== Math.sign(to.x - river(to.y, b)) ? 300 : 0)
       if (value < score) {
         score = value
         best = to
@@ -402,8 +491,8 @@ export function scoutingGoal(b: Battle, p: Piece) {
 
 // Aim for the nearest viable bridge entrance, then cross along its centerline.
 export function waypoint(p: Point, to: Point, map: number | Board): Point {
-  const bank = p.x - river(p.y),
-    dest = to.x - river(to.y)
+  const bank = p.x - river(p.y, map),
+    dest = to.x - river(to.y, map)
   const mid = crossings(map).reduce((best, y) =>
     Math.abs(y - p.y) + Math.abs(y - to.y) < Math.abs(best - p.y) + Math.abs(best - to.y) ? y : best,
   )
@@ -411,11 +500,12 @@ export function waypoint(p: Point, to: Point, map: number | Board): Point {
   const exit = Math.sign(dest) || 1
   if (onBridge(p, map) && Math.abs(bank) < riverHalf + 50) {
     if (onBridge(to, map) && Math.abs(to.y - p.y) < 96) return to
-    return { x: river(bridge) + exit * 180, y: bridge }
+    return { x: river(bridge, map) + exit * 180, y: bridge }
   }
   if (bank * dest <= 0 || water(to, map) || Math.abs(dest) < riverHalf) {
-    return { x: river(bridge) + Math.sign(bank) * 133, y: bridge }
+    return { x: river(bridge, map) + Math.sign(bank) * 133, y: bridge }
   }
-  if (Math.abs(bank) < riverHalf + 45 && Math.abs(p.y - to.y) > 70) return { x: river(p.y) + exit * 185, y: to.y }
+  if (Math.abs(bank) < riverHalf + 45 && Math.abs(p.y - to.y) > 70)
+    return { x: river(p.y, map) + exit * 185, y: to.y }
   return to
 }
