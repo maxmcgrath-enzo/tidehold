@@ -76,7 +76,7 @@ Open [Tidehold](http://127.0.0.1:5186/) in a browser. On later runs only the dev
 ## Saves and multiplayer
 
 - A solo skirmish autosaves on this device every five game seconds. A new skirmish replaces the previous save. The game menu pauses solo games.
-- Refresh the same tab to reconnect. A seat is tied to the tab. Closing a tab doesn't forfeit a match. Waiting seats expire after 90 seconds without a connection. The match continues while a player is connected, even when the menu is open. Inactive rooms expire after 24 hours.
+- Refresh the same tab to reconnect. A seat is tied to the tab. Closing a tab doesn't forfeit a match: open the game again in the same browser and click **Rejoin match**, or open the invite link again. You can't rejoin from another browser or device. Waiting seats expire after 90 seconds without a connection. The match continues while a player is connected, even when the menu is open. Inactive rooms expire after 24 hours.
 - The server advances the match in 100 ms steps, validates orders per seat, and serializes writes with a revision check. Clients run one round trip ahead of the server, predict at most 20 steps and correct their clock gradually. Fog of war is visual. The full state is sent to all players, so use this for friendly games.
 - A mouse and keyboard work best for controlling large groups. On touchscreens use taps to select and give orders, drag to pan, and use the army shortcut for groups.
 

@@ -72,6 +72,15 @@ assert.ok(
   (await send(1, 'sync', { sequence: 2, orders: [{ type: 'train', kind: 'worker', id: ids[0] }] })).warnings
     .length,
 )
+const rejoined = await send(3, 'sync')
+assert.equal(rejoined.sequence, 1)
+const bell = [{ type: 'bell' }]
+const repeated = await send(3, 'sync', { sequence: rejoined.sequence, orders: bell })
+assert.ok(!repeated.battle.factions[rejoined.side].alarm)
+const resumed = await send(3, 'sync', { sequence: rejoined.sequence + 1, orders: bell })
+assert.equal(resumed.sequence, 2)
+assert.ok(resumed.battle.factions[rejoined.side].alarm)
+assert.match((await send(8, 'sync')).error, /already started/)
 const mixed = await send(2, 'sync', { sequence: 2, orders: [{ type: 'unknown' }, { type: 'bell' }] })
 assert.deepEqual(mixed.warnings, ['Order refused'])
 assert.ok(mixed.battle.factions[mixed.side].alarm)
@@ -84,5 +93,5 @@ const victory = (await send(7, 'leave')).battle
 assert.equal(victory.winner, 0)
 assert.equal((await send(2, 'sync')).battle.winner, 0)
 console.log(
-  'Lobby discovery, private codes, host permissions, seat races, eight clients, readiness, teams, computers, synchronized training, ownership and 4v4 victory passed.',
+  'Lobby discovery, private codes, host permissions, seat races, eight clients, readiness, teams, computers, synchronized training, rejoin, ownership and 4v4 victory passed.',
 )
