@@ -31,25 +31,28 @@ export function collect(b: Battle, side: Side, key: Material, n: number) {
 }
 export function ledger(b: Battle, side: Side) {
   const income = { food: 0, wood: 0, gold: 0, stone: 0 },
-    jobs = { ...income }
+    jobs = { ...income },
+    carried = { ...income }
   for (const entry of b.factions[side].income ?? []) {
     if (entry.window <= Math.floor(b.tick / 50) - 12) continue
     for (const k of resources) income[k] += entry.amounts[k] ?? 0
   }
   for (const p of b.pieces) {
-    if (p.side !== side || p.sheltered || p.kind !== 'worker' || p.order?.type !== 'target') continue
+    if (p.side !== side || p.sheltered || p.kind !== 'worker') continue
+    if (p.cargo) carried[p.cargo.key] += p.cargo.amount
+    if (p.order?.type !== 'target') continue
     const id = p.order.id
     const key = deposits(b)[-id - 1]?.key
     if (key) jobs[key]++
     else if (b.pieces.some((q) => q.id === id && q.kind === 'farm' && q.progress === 1)) jobs.food++
   }
-  return { income, jobs }
+  return { income, jobs, carried }
 }
 
 export const capacity = (f: Faction) => (f.research.includes('carts') ? 30 : 18)
 export const accepts = (q: Piece, key: Material) =>
   q.progress === 1 && (q.kind === 'hall' || q.kind === 'borough' || q.kind === (key === 'food' ? 'mill' : 'depot'))
-export function depot(b: Battle, p: Piece, key: Material) {
+export function depot(b: Battle, p: Pick<Piece, 'side' | 'x' | 'y' | 'delivery'>, key: Material) {
   const valid = b.pieces.filter((q) => q.side === p.side && q.hp > 0 && accepts(q, key))
   return valid.find((q) => q.id === p.delivery) ?? valid.sort((a, c) => dist(p, a) - dist(p, c))[0]
 }
@@ -68,11 +71,38 @@ export function deliver(b: Battle, p: Piece) {
   p.delivery = undefined
   p.cargo = undefined
   p.returning = false
+  if (p.next?.length && p.order?.type === 'target' && p.order.id < 0) p.order = undefined
+}
+
+// Share the same work rhythm between the simulation and the animated tool.
+export function rhythm(d?: Deposit) {
+  return !d ? 6 : d.key === 'wood' ? 7 : d.key === 'food' ? 6 : 8
+}
+function stroke(p: Piece, period: number) {
+  p.working = true
+  p.labor = ((p.labor ?? 0) + 1) % period
+  return p.labor === 0
+}
+export function resourceDetail(b: Battle, side: Side, d: Deposit) {
+  const workers = b.pieces.filter(
+    (p) =>
+      p.side === side && p.kind === 'worker' && !p.sheltered && p.order?.type === 'target' && p.order.id === d.id,
+  )
+  const drop = depot(b, { side, x: d.x, y: d.y }, d.key)
+  return {
+    assigned: workers.length,
+    active: workers.filter((p) => p.working).length,
+    drop,
+    rate: gatherRate(b.factions[side], d),
+    left: remaining(b, d),
+    prep: preparation(b, d),
+  }
 }
 export function preparation(b: Battle, d: Deposit) {
   if (b.taken[d.id]) return 0
   const seconds = d.key === 'wood' ? 2 : d.sprite === 8 ? 3 : d.sprite >= 6 ? 1.5 : 0
-  return Math.max(0, seconds - (b.worked?.[d.id] ?? 0))
+  const left = seconds - (b.worked?.[d.id] ?? 0)
+  return left < 1e-7 ? 0 : left
 }
 export function gatherRate(f: Faction, d: Deposit) {
   const bonus =
@@ -99,6 +129,26 @@ function findResource(b: Battle, p: Piece, accept: (d: Deposit) => boolean, rang
   }
   return best ? { type: 'target' as const, id: best.id } : undefined
 }
+// Keep the first pair on the clicked node. Send the rest to nearby patches of the same kind.
+export function workSites(b: Battle, first: Deposit, count: number) {
+  const sites = deposits(b)
+    .filter(
+      (d) =>
+        d.key === first.key &&
+        (d.sprite === first.sprite || d.key === 'wood') &&
+        dist(first, d) < 175 &&
+        remaining(b, d),
+    )
+    .sort((a, z) => dist(first, a) - dist(first, z))
+  return Array.from({ length: count }, (_, i) => sites[Math.floor(i / 2) % sites.length] ?? first)
+}
+function load(p: Piece, f: Faction, key: Material, amount: number) {
+  p.cargo ??= { key, amount: 0 }
+  const n = Math.min(amount, capacity(f) - p.cargo.amount)
+  p.cargo.amount += n
+  if (p.cargo.amount >= capacity(f) - 1e-7) p.returning = true
+  return n
+}
 export function harvest(b: Battle, p: Piece, id: number) {
   const d = deposits(b)[-id - 1]
   if (!d) {
@@ -113,18 +163,23 @@ export function harvest(b: Battle, p: Piece, id: number) {
   }
   if (!walk(b, p, d, 39)) return
   p.facing = Math.sign(d.x - p.x)
-  p.working = true
+  const cycle = rhythm(d)
+  const contact = stroke(p, cycle)
   if (preparation(b, d) > 0) {
     const work = (b.worked ??= {})
     work[id] = (work[id] ?? 0) + dt * (d.key === 'wood' && f.research.includes('saws') ? 2 : 1)
+    if (preparation(b, d) === 0) {
+      p.labor = 0
+      if (d.key === 'wood')
+        trace(b, { type: 'timber', tick: b.tick, x: d.x, y: d.y, node: id, direction: p.facing || 1 })
+    }
     return
   }
+  if (!contact) return
   if (b.worked) delete b.worked[id]
-  p.cargo ??= { key: d.key, amount: 0 }
-  const n = Math.min(remaining(b, d), dt * gatherRate(f, d), capacity(f) - p.cargo.amount)
+  const n = load(p, f, d.key, Math.min(remaining(b, d), cycle * dt * gatherRate(f, d)))
   b.taken[id] = (b.taken[id] || 0) + n
-  p.cargo.amount += n
-  if (p.cargo.amount >= capacity(f) - 1e-7) p.returning = true
+  if (!remaining(b, d)) p.returning = true
 }
 
 export const cropSize = 420,
@@ -144,11 +199,11 @@ export const tending = (p: Piece, q: Piece) =>
   p.side === q.side &&
   p.hp > 0
 export function staffed(b: Battle, q: Piece) {
-  return b.pieces.some((p) => tending(p, q) && dist(p, q) <= 38)
+  return b.pieces.some((p) => tending(p, q) && !p.next?.length)
 }
 export function farmRate(b: Battle, q: Piece) {
   const f = b.factions[q.side]
-  return (staffed(b, q) ? 4.4 : 1.6) * (f.research.includes('rotation') ? 1.5 : 1) * (f.house === 0 ? 1.35 : 1)
+  return (staffed(b, q) ? 7.5 : 1.6) * (f.research.includes('rotation') ? 1.5 : 1) * (f.house === 0 ? 1.35 : 1)
 }
 export function farm(b: Battle, q: Piece) {
   const f = b.factions[q.side]
@@ -161,9 +216,28 @@ export function farm(b: Battle, q: Piece) {
     if (q.autoSeed !== false) replant(f, q)
     return
   }
+  if (staffed(b, q)) return
   const n = Math.min(q.crop, dt * farmRate(b, q))
   collect(b, q.side, 'food', n)
   q.crop -= n
+}
+function tendField(b: Battle, p: Piece, q: Piece) {
+  if (p.cargo && (p.returning || p.cargo.key !== 'food' || q.crop === 0)) return deliver(b, p)
+  const farmer = b.pieces.find((v) => tending(v, q) && !v.next?.length)
+  if (farmer !== p) {
+    p.order = undefined
+    return
+  }
+  const crop = q.crop ?? cropSize
+  const row = Math.floor((cropSize - crop) / 35)
+  const to = { x: q.x + (row % 2 ? 24 : -24), y: q.y + ((row % 6) - 2.5) * 10 }
+  if (!walk(b, p, to, 12)) return
+  p.facing = row % 2 ? -1 : 1
+  if (!crop && !q.sowing) return
+  const period = rhythm()
+  if (!stroke(p, period) || !crop) return
+  q.crop = crop - load(p, b.factions[p.side], 'food', Math.min(crop, dt * period * farmRate(b, q)))
+  if (!q.crop) p.returning = true
 }
 export const buildRate = (f: Faction, q: Piece) =>
   (f.research.includes('survey') ? 1.35 : 1) / stats[q.kind].seconds
@@ -192,25 +266,23 @@ export function construct(b: Battle, p: Piece, q: Piece) {
     return
   }
   if (q.progress === 1 && q.hp >= s.hp - 0.001) {
-    if (!p.next?.length && q.kind === 'farm') {
-      if (!walk(b, p, q, 38)) return
-      if (b.pieces.find((v) => tending(v, q) && dist(v, q) <= 38) === p) {
-        p.working = !!(q.crop ?? cropSize) || !!q.sowing
-        return
-      }
-    }
-    p.order = undefined
+    if (!p.next?.length && q.kind === 'farm') return tendField(b, p, q)
+    p.order = !p.next?.length && p.resume ? { type: 'target', id: p.resume } : undefined
+    p.resume = undefined
     return
   }
   if (!walk(b, p, q, s.radius + 22)) return
   p.facing = Math.sign(q.x - p.x)
-  p.working = true
+  stroke(p, rhythm())
   if (q.progress < 1) {
     const before = q.progress
     q.progress += dt * buildRate(f, q)
     if (q.progress > 1 - 1e-7) q.progress = 1
     q.hp = Math.min(s.hp, q.hp + 0.92 * s.hp * (q.progress - before))
-    if (q.progress === 1) report(b, q.side, q, s.name + ' complete')
+    if (q.progress === 1) {
+      report(b, q.side, q, s.name + ' complete')
+      trace(b, { type: 'complete', tick: b.tick, x: q.x, y: q.y, size: s.size })
+    }
     if (q.progress === 1 && (q.kind === 'depot' || q.kind === 'mill')) {
       const job = findResource(b, q, (d) => accepts(q, d.key), 340)
       if (job) for (const v of b.pieces) if (tending(v, q) && !v.next?.length) v.order = job

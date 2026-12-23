@@ -83,9 +83,11 @@ export function Guide() {
               per 24 HP on masonry, one wood otherwise.
             </p>
             <p>
-              <b>Hauling</b> · Villagers share the work of felling trees and hunting. Select one to see its route.
-              Press R to deliver a partial load and return to work. A mill or storehouse sends its builders to a
-              nearby resource. Hover the resource counters for recent income.
+              <b>Hauling</b> · Villagers share the work of felling trees and hunting. Select a resource to send an
+              idle villager or locate its drop-off. Groups split into pairs across nearby patches. Select a worker
+              to see the route. Press R to deliver a partial load and return to work. A mill or storehouse sends
+              its builders to a nearby resource. Builders return to their previous gathering job after ordinary
+              construction. Hover supplies to see income and cargo still in transit.
             </p>
             <p>
               <b>Trade routes</b> · Finish two markets, then train a caravan. It runs automatically from its
@@ -94,8 +96,10 @@ export function Guide() {
             </p>
             <p>
               <b>Farming</b> · Send one villager to each farm to increase production. Builders tend their new farm
-              unless another order is queued. A field yields 420 food. Auto replanting spends 35 wood when it runs
-              out and takes six seconds. Click Auto on to switch to manual planting.
+              unless another order is queued. Farmers reap a row at a time and carry grain to a nearby mill or
+              hall. Short trips keep the stockpile growing. Unstaffed farms provide a small automatic yield. A
+              field yields 420 food. Auto replanting spends 35 wood when it runs out and takes six seconds. Click
+              Auto on to switch to manual planting.
             </p>
             {buildings.map((k) => (
               <p key={k}>
@@ -106,6 +110,15 @@ export function Guide() {
         )}
         {tab === 2 && (
           <>
+            <p>
+              <b>Guard a unit.</b> Select infantry, archers or riders and right-click a friendly unit. They follow,
+              engage nearby threats and return. Use Stop to end the escort.
+            </p>
+            <p>
+              <b>Time your attack.</b> A move order interrupts a windup. Pull back before melee contact or dodge
+              arrows after release. Knights and Pathfinders charge after a straight run for 50% extra damage
+              against troops. Braced pikes cancel this bonus.
+            </p>
             <p>
               <b>Bombard</b> · Press G with a catapult or trebuchet and click the ground. Shots keep falling until
               you issue another order. The inner ring shows a trebuchet’s blind spot. Spread out and keep moving to

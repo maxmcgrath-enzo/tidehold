@@ -10,6 +10,7 @@ import {
   isTroop,
   isMilitary,
   canExplore,
+  canGuard,
   ages,
   formations,
   stepMs,
@@ -106,6 +107,11 @@ export class Control {
     if (p) this.choose([p])
     const c = home(this.side, this.b)
     this.field?.pan(c.x, c.y)
+  }
+  assignIdle(site: Point & { id: number }) {
+    const worker = this.idle.sort((a, z) => dist(a, site) - dist(z, site))[0]
+    if (!worker) return this.notify('No idle villagers')
+    this.send({ type: 'order', ids: [worker.id], order: { type: 'target', id: site.id } })
   }
   selectIdle() {
     const idle = this.idle
@@ -230,6 +236,7 @@ export class Control {
     let last = performance.now(),
       acc = 0,
       refresh = 0,
+      audibleTick = this.b.tick,
       age = this.b.factions[this.side].age
     const animate = (time: number) => {
       if (this.quit) return
@@ -274,7 +281,11 @@ export class Control {
           ),
         )
       }
-      if (!this.paused || time - refresh > 100) f.draw(this.b, this.view, time)
+      if (!this.paused || time - refresh > 100) f.draw(this.b, this.view, time, acc / stepMs)
+      if (this.b.tick > audibleTick && !this.paused) {
+        audibleTick = this.b.tick
+        if (!this.sound.muted) this.sound.scene.play(this.b, f, this.sound.effects / 100)
+      }
       if (time - refresh > 100) {
         this.render()
         refresh = time
@@ -319,7 +330,9 @@ export class Control {
         (('key' in hit &&
           this.selection.some((p) => p.kind === 'worker' || p.kind === 'hall' || p.kind === 'borough')) ||
           ('side' in hit && hit.side !== this.side) ||
-          ('kind' in hit && isTroop(hit.kind) && this.selection.some((p) => p.kind === 'medic')) ||
+          ('kind' in hit &&
+            isTroop(hit.kind) &&
+            this.selection.some((p) => p.kind === 'medic' || canGuard(p.kind))) ||
           (this.selection.some((p) => p.kind === 'worker') && 'kind' in hit && !isTroop(hit.kind)))
       if (
         !this.send({

@@ -1,3 +1,4 @@
+import { Soundscape } from './soundscape'
 import type { Lobby, Listing } from '@/domains/rooms'
 import type { Battle, Options, Command, Side } from '../catalog'
 
@@ -65,6 +66,7 @@ export async function exchange(
   return data
 }
 export class AudioBus {
+  scene = new Soundscape()
   music = 38
   effects = 63
   muted = false
@@ -84,6 +86,7 @@ export class AudioBus {
     this[k] = value
   }
   update() {
+    if (!this.muted && this.effects) this.scene.unlock()
     if (!this.track) {
       this.track = new Audio('/sound/theme.mp3')
       this.track.loop = true

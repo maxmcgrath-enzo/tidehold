@@ -88,6 +88,7 @@ export function Game() {
     return () => {
       cancelAnimationFrame(init)
       sound.track?.pause()
+      sound.scene.close()
       document.removeEventListener('fullscreenchange', onFull)
     }
   }, [sound])
@@ -105,6 +106,9 @@ export function Game() {
   const mapOptions = <Setup solo={panel === 'solo'} {...{ house, choose, map, setMap, start, setStart }} />
   return (
     <main
+      onPointerDownCapture={() => {
+        if (!sound.muted && sound.effects) sound.scene.unlock()
+      }}
       onClickCapture={(e) => {
         if ((e.target as HTMLElement).closest('button:not(.now)')) {
           sound.update()
@@ -195,7 +199,7 @@ export function Game() {
             </div>
           </div>
           <footer>
-            <span>v5.0</span>
+            <span>v6.0</span>
             <button
               className="now"
               title={sound.track && !sound.track.paused ? 'Pause music' : 'Play music'}

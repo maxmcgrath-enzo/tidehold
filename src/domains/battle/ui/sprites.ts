@@ -1,14 +1,4 @@
-import { deposits } from '../world'
-import {
-  type Battle,
-  troops,
-  buildings,
-  promotion,
-  isTroop,
-  type Faction,
-  type Kind,
-  type Piece,
-} from '../catalog'
+import { troops, buildings, promotion, isTroop, type Faction, type Kind } from '../catalog'
 export function artFor(kind: Kind, age = 0, f?: Faction, deployed = true) {
   const upgraded = f && promotion(f, kind)
   if (upgraded) return { sheet: isTroop(kind) ? 'veterans' : 'dominion', index: upgraded.index } as const
@@ -27,13 +17,4 @@ export function artFor(kind: Kind, age = 0, f?: Faction, deployed = true) {
         ? 'guilds'
         : 'village'
   return { sheet, index: i % 6 } as const
-}
-export function workerArt(p: Piece, f: Faction, b: Battle) {
-  const supply = p.working && p.order?.type === 'target' ? deposits(b)[-p.order.id - 1] : undefined
-  const key = supply?.key ?? p.cargo?.key
-  const sheet = 'labor' as const
-  if (p.working && p.order?.type === 'target' && p.order.id > 0) return { sheet, index: 2 }
-  if (!key) return artFor('worker', f.age, f)
-  const index = key === 'food' ? 3 : (key === 'wood' ? 0 : 1) + (p.working ? 0 : 4)
-  return { sheet, index }
 }

@@ -118,7 +118,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
     c.save()
     exit()
   }
-  const { jobs, income } = ledger(b, side)
+  const { jobs, income, carried } = ledger(b, side)
   const unit = c.selection[0]
   const hover = v.hover ? c.field?.things.find((p) => p.id === v.hover) : undefined
   const action =
@@ -176,6 +176,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
             <span key={r} className="resource">
               <em>
                 {r[0].toUpperCase() + r.slice(1)} · +{Math.floor(income[r])} in the last minute
+                <br />
+                {Math.floor(carried[r])} carried by villagers
               </em>
               <Sprite sheet="supplies" index={i} />
               <b>
@@ -331,7 +333,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                     : unit.kind === 'cart'
                       ? 'Link two markets · Longer journeys earn more gold'
                       : isTroop(unit.kind)
-                        ? 'Right-click to move or attack  ·  M to attack-move  ·  P to patrol'
+                        ? 'Right-click an ally to guard  ·  M to attack-move  ·  P to patrol'
                         : unit.kind === 'tower' || unit.kind === 'keep'
                           ? 'Right-click an enemy in range to focus fire'
                           : unit.kind === 'hall'

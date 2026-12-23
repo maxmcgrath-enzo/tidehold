@@ -1,5 +1,7 @@
 import {
   allied,
+  chargeDistance,
+  canGuard,
   report,
   type Battle,
   maxHp,
@@ -21,7 +23,7 @@ import { startTrade, routeIncome } from './orders'
 import { checkMission } from './missions'
 import { playComputer } from './strategy'
 import { walk, blocked } from './movement'
-import { strike, resolveShots, inRange } from './combat'
+import { strike, resolveShots, inRange, finishStrike } from './combat'
 import { collect, harvest, deliver, construct, farm } from './economy'
 const dt = stepMs / 1000
 function produce(b: Battle, p: Piece) {
@@ -49,7 +51,7 @@ function produce(b: Battle, p: Piece) {
     }
   }
 }
-function opponent(b: Battle, p: Piece) {
+function opponent(b: Battle, p: Piece, ward?: Piece) {
   if (p.kind === 'worker' || !stats[p.kind].power) return
   const s = stats[p.kind]
   const range = Math.max(reach(b, p), s.speed && !p.holding && p.kind !== 'trebuchet' ? 191 : 0)
@@ -59,6 +61,7 @@ function opponent(b: Battle, p: Piece) {
     if (allied(b, p.side, q.side) || q.sheltered || q.hp <= 0) continue
     const radius = stats[q.kind].radius
     if (Math.abs(p.x - q.x) > range + radius || Math.abs(p.y - q.y) > range + radius) continue
+    if (ward && (!isTroop(q.kind) || dist(ward, q) > 215 + radius)) continue
     const d = dist(p, q) - radius
     if (p.kind === 'trebuchet' && (d < 135 || isTroop(q.kind))) continue
     if (d > range) continue
@@ -180,6 +183,7 @@ function act(b: Battle, p: Piece) {
   p.working = false
   p.cooldown = Math.max(0, p.cooldown - dt)
   if (p.kind === 'worker' && b.factions[p.side].alarm) {
+    p.windup = undefined
     const hall = b.pieces.find((q) => q.side === p.side && q.kind === 'hall')
     if (hall && (p.sheltered || walk(b, p, hall, stats.hall.radius + 24))) {
       p.sheltered = true
@@ -187,6 +191,7 @@ function act(b: Battle, p: Piece) {
     }
     return
   }
+  if (p.windup) return finishStrike(b, p)
   if (p.delivery) return deliver(b, p)
   if (!p.order && p.next?.length) p.order = p.next.shift()
   if (p.scout) return explore(b, p)
@@ -208,6 +213,16 @@ function act(b: Battle, p: Piece) {
       p.order = undefined
       return
     }
+    if (allied(b, p.side, q.side) && canGuard(p.kind)) {
+      const ward = q
+      const gap = dist(p, ward)
+      const attacker = gap <= 225 ? opponent(b, p, ward) : undefined
+      if (!attacker) {
+        if (gap > 84) walk(b, p, ward, 62)
+        return
+      }
+      q = attacker
+    }
     if (q.side === p.side) return construct(b, p, q)
     if (!isTroop(p.kind) && !inRange(b, p, q)) {
       p.order = undefined
@@ -224,9 +239,15 @@ function separate(b: Battle) {
     for (let j = 0; j < i; j++) {
       const q = units[j]
       if (p.deployed && q.deployed) continue
-      if (Math.abs(q.x - p.x) > 35 || Math.abs(q.y - p.y) > 35) continue
-      const d = dist(p, q),
-        overlap = (stats[p.kind].radius + stats[q.kind].radius - d) * 0.38
+      if (Math.abs(q.x - p.x) > 46 || Math.abs(q.y - p.y) > 46) continue
+      const d = dist(p, q)
+      // Give friendly front-line units room to swing, especially along the foreshortened axis.
+      const engaged = p.windup || q.windup || p.cooldown || q.cooldown
+      const padding =
+        engaged && allied(b, p.side, q.side) && isMilitary(p.kind) && isMilitary(q.kind)
+          ? 4 + (4 * Math.abs(p.y - q.y)) / (d || 1)
+          : 0
+      const overlap = (stats[p.kind].radius + stats[q.kind].radius + padding - d) * 0.38
       if (overlap <= 0) continue
       const dx = d ? (p.x - q.x) / d : 1,
         dy = d ? (p.y - q.y) / d : 0
@@ -284,7 +305,7 @@ export function step(b: Battle, count = 1) {
     if (b.reports?.length) b.reports = b.reports.filter((e) => b.tick - e.tick < 85)
     if (b.traces?.length)
       b.traces = b.traces.filter(
-        (t) => b.tick - t.tick < (t.type === 'income' ? 13 : t.type === 'ruin' ? 240 : 85),
+        (t) => b.tick - t.tick < (t.type === 'ruin' ? 240 : t.type === 'fallen' ? 85 : 13),
       )
     resolveShots(b)
     if (b.winner !== undefined) break
@@ -294,7 +315,15 @@ export function step(b: Battle, count = 1) {
       if (!isTroop(p.kind)) produce(b, p)
       const { x, y } = p
       act(b, p)
-      p.velocity = p.moving ? { x: p.x - x, y: p.y - y } : undefined
+      if (!p.working) p.labor = undefined
+      const v = p.moving ? { x: p.x - x, y: p.y - y } : undefined
+      if (p.kind === 'knight' || p.kind === 'scout') {
+        const prev = p.velocity
+        const along =
+          prev && v && v.x * prev.x + v.y * prev.y > 0.82 * Math.hypot(v.x, v.y) * Math.hypot(prev.x, prev.y)
+        p.runUp = v ? Math.min(chargeDistance, (along ? (p.runUp ?? 0) : 0) + Math.hypot(v.x, v.y)) : undefined
+      }
+      p.velocity = v
       if (b.winner !== undefined) break
     }
     b.pieces = b.pieces.filter((p) => p.hp > 0)

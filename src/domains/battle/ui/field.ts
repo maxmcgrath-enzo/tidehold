@@ -8,7 +8,7 @@ import {
   type Side,
   reach,
   maxHp,
-  troops,
+  charging,
   shrineOwner,
   captureTicks,
   stats,
@@ -29,9 +29,11 @@ import {
   deposits,
   type Deposit,
 } from '../world'
-import { artFor, workerArt } from './sprites'
+import { actor, impact } from './battleMotion'
+import { Cutaway, resource, structure } from './worksites'
+import { capacity, preparation } from '../economy'
 import { blast, reload } from '../combat'
-import { buildingArt, crosshair, blueprint, remains, effects, supplyLine } from './effects'
+import { crosshair, blueprint, remains, effects, supplyLine } from './effects'
 import { type Art, canvas, oval, sprite, terrain } from './terrain'
 
 export type Target = Piece | Deposit
@@ -68,6 +70,8 @@ function shadow() {
 }
 export class Field {
   shadow = shadow()
+  cutaway = new Cutaway()
+  nearby: Piece[] = []
   g: CanvasRenderingContext2D
   mini: CanvasRenderingContext2D
   ground: HTMLCanvasElement
@@ -80,7 +84,7 @@ export class Field {
   w = 0
   h = 0
   things: Target[] = []
-  changed = 0
+  battle?: Battle
   lastTick = -1
   side: Side
   art: Art
@@ -158,9 +162,10 @@ export class Field {
     let hit: Target | undefined,
       score = Infinity
     for (const p of this.things) {
-      const r = size(p)
+      const logs = 'key' in p && p.key === 'wood' && this.battle && !preparation(this.battle, p)
+      const r = logs ? 66 : size(p)
       const dx = (p.x - at.x) / (r * 0.42),
-        dy = ((p.y - at.y) * tilt + base(p) - r * 0.43) / (r * 0.51)
+        dy = ((p.y - at.y) * tilt + (logs ? 26 : base(p)) - r * 0.43) / (r * 0.51)
       const s = (dx * dx + dy * dy) * ('kind' in p && isTroop(p.kind) ? 0.6 : 1)
       if (s < 1.15 && s < score) {
         hit = p
@@ -172,7 +177,11 @@ export class Field {
   refresh(b: Battle) {
     const H = this.height
     const units = b.pieces.filter((p) => !p.sheltered && (p.side === this.side || visible(b, this.side, p)))
-    this.things = [...deposits(b).filter((d) => remaining(b, d) > 0), ...units].sort((a, b) => a.y - b.y)
+    const depth = (p: Target) =>
+      p.y - ('key' in p ? (p.key === 'wood' && !b.taken[p.id] ? 0 : 36) : p.kind === 'farm' ? 55 : 0)
+    this.things = [...deposits(b).filter((d) => remaining(b, d) > 0), ...units].sort((a, b) => depth(a) - depth(b))
+    this.battle = b
+    this.nearby = units.filter((p) => p.side === this.side && isTroop(p.kind))
     const f = this.fog,
       s = this.seen
     f.fillStyle = '#15233482'
@@ -197,7 +206,8 @@ export class Field {
     f.filter = 'none'
     this.lastTick = b.tick
   }
-  piece(p: Piece, v: View, b: Battle, time: number) {
+  piece(p: Piece, v: View, b: Battle, tick: number) {
+    const time = tick * 100
     const g = this.g,
       st = stats[p.kind],
       isUnit = isTroop(p.kind),
@@ -257,31 +267,21 @@ export class Field {
       g.stroke()
       g.restore()
     }
-    const action = reload(b, p) - p.cooldown
-    const swing = p.working ? Math.sin(time / 93) * 0.09 : action < 0.3 ? Math.sin(action * 10) * 0.22 : 0
-    const bounce = p.moving ? Math.abs(Math.sin(time / (p.kind === 'knight' ? 57 : 74) + p.id)) * 4 : 0
     const z = p.kind === 'trebuchet' && p.deployed ? 146 : st.size
-    const f = b.factions[p.side]
     g.save()
-    g.translate(x, y + base(p) - bounce)
-    if (isUnit) {
-      g.scale((p.facing ?? (p.side ? 1 : -1)) > 0 ? -1 : 1, 1)
-      g.rotate(-swing)
-      const a = p.kind === 'worker' ? workerArt(p, f, b) : artFor(p.kind, f.age, f, !!p.deployed)
-      const pose = troops.findIndex((k) => k === p.kind)
-      const farming =
-        p.kind === 'worker' &&
-        p.working &&
-        p.order?.type === 'target' &&
-        b.pieces.some((q) => q.id === (p.order?.type === 'target' ? p.order.id : 0) && q.kind === 'farm')
-      if (farming || (p.fired && b.tick - p.fired < 4 && pose > 0 && pose < 6 && a.sheet === 'army'))
-        sprite(g, this.art.assault[p.side], pose, 0, 0, z)
-      else sprite(g, this.art[a.sheet][p.side], a.index, 0, 0, z)
-    } else {
-      const a = buildingArt(p, b)
-      if ('flip' in a && a.flip) g.scale(-1, 1)
-      sprite(g, this.art[a.sheet][p.side], a.index, 0, 0, z)
-    }
+    g.translate(x, y + base(p))
+    if (isUnit) actor(g, b, p, this.art, z, tick)
+    else if (p.kind === 'farm') structure(g, b, p, this.art, z, tick)
+    else
+      this.cutaway.draw(g, x, y + base(p), z, this.nearby, (ctx) => {
+        ctx.save()
+        structure(ctx, b, p, this.art, z, tick)
+        ctx.restore()
+      })
+    g.restore()
+    g.save()
+    g.translate(x, y)
+    impact(g, p, tick, z, hover || sel)
     g.restore()
     if (
       !isUnit &&
@@ -315,7 +315,6 @@ export class Field {
       g.fillRect(x - 2, top - 6, 4, 12)
       g.fillRect(x - 6, top - 2, 12, 4)
     }
-    if (p.hit && b.tick - p.hit < 3) oval(g, x, y - z * 0.45, 12, '#ffb54990', 1)
     if (p.setup || p.scout || p.caravan?.loaded) {
       g.fillStyle = '#142132ed'
       g.fillRect(x - 26, y - z - 32, 52, 17)
@@ -334,18 +333,25 @@ export class Field {
       g.fillRect(x - width / 2, top, width * (p.progress < 1 ? p.progress : p.hp / cap), 4)
     }
     if (sel && friendly && p.order?.type === 'bombard') crosshair(g, p.order.to, blast(p.kind))
-    if ((sel || hover) && p.cooldown > 0 && p.fired) {
+    if ((sel || hover || charging(p)) && (p.windup || p.cargo || charging(p) || (p.cooldown > 0 && p.fired))) {
       const w = 36 / this.zoom
-      g.fillStyle = '#ffd676'
-      g.fillRect(x - w / 2, y + base(p) - z + 1, (w * action) / reload(b, p), 2)
+      const part = p.cargo
+        ? p.cargo.amount / capacity(b.factions[p.side])
+        : p.windup
+          ? (tick - p.windup.start) / (p.windup.release - p.windup.start)
+          : charging(p)
+            ? 1
+            : 1 - p.cooldown / reload(b, p)
+      g.fillStyle = '#1c1a17'
+      g.fillRect(x - w / 2, y + base(p) - z, w, 3)
+      g.fillStyle = p.cargo ? '#ffe38a' : p.windup ? '#ff9052' : charging(p) ? '#fff396' : '#ffd676'
+      g.fillRect(x - w / 2, y + base(p) - z, w * part, 2.5)
     }
   }
-  draw(b: Battle, v: View, time: number) {
+  draw(b: Battle, v: View, time: number, fraction: number) {
     const H = this.height
-    if (this.lastTick !== b.tick) {
-      this.refresh(b)
-      this.changed = time
-    }
+    const tick = b.tick + fraction
+    if (this.lastTick !== b.tick || this.battle !== b) this.refresh(b)
     const g = this.g
     const start = this.point(0, 0),
       end = this.point(this.w, this.h)
@@ -381,7 +387,7 @@ export class Field {
     }
     for (const p of this.things) {
       if (p.x < start.x - 180 || p.x > end.x + 180 || p.y < start.y - 130 || p.y > end.y + 360) continue
-      if ('kind' in p) this.piece(p, v, b, time)
+      if ('kind' in p) this.piece(p, v, b, tick)
       else {
         const y = p.y * tilt
         const w = p.size * (p.sprite > 2 ? 1.22 : 0.93)
@@ -390,18 +396,20 @@ export class Field {
           g.lineWidth = 2.1
           oval(g, p.x, y, p.size * 0.4, '#ffedaf', 0.56, true)
         }
-        const animal = p.sprite >= 6
-        sprite(
-          g,
-          animal ? this.art.frontier : this.art.wilds,
-          p.sprite % 6,
-          p.x,
-          y + base(p) + (animal ? Math.sin(time / 570 + p.id) * 1.3 : 0),
-          p.size * (0.65 + (0.35 * remaining(b, p)) / p.amount),
-        )
+        if (p.key === 'wood' && !b.taken[p.id]) {
+          g.save()
+          g.translate(p.x, y)
+          this.cutaway.draw(g, p.x, y, p.size, this.nearby, (ctx) => {
+            ctx.save()
+            ctx.translate(-p.x, -y)
+            resource(ctx, b, p, this.art, tick)
+            ctx.restore()
+          })
+          g.restore()
+        } else resource(g, b, p, this.art, tick)
       }
     }
-    effects(g, b, this.side, Math.min(1, (time - this.changed) / 100))
+    effects(g, b, this.side, fraction)
     g.drawImage(this.fog.canvas, 0, 0, W, H * tilt)
     for (const e of b.reports ?? [])
       if (e.type === 'signal' && allied(b, this.side, e.side)) {

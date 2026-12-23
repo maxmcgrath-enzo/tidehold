@@ -4,6 +4,7 @@ import {
   report,
   type Battle,
   canExplore,
+  canGuard,
   type Good,
   type Order,
   houses,
@@ -23,7 +24,7 @@ import {
 import { W, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
 
 import { barrier } from './movement'
-import { accepts, depot, replant, salvage } from './economy'
+import { accepts, depot, replant, salvage, workSites } from './economy'
 import { artillery, inRange } from './combat'
 
 function changeStock(b: Battle, side: Side, cost: Cost, refund = false) {
@@ -41,10 +42,13 @@ export function price(b: Battle, side: Side, key: Good, buy: boolean) {
   return base + (buy ? margin : -margin)
 }
 function assign(p: Piece, order?: Order, append?: boolean) {
-  if (append && p.order && order && !(p.order.type === 'target' && p.order.id < 0)) {
+  if (append && p.order && order) {
     ;(p.next ??= []).push(order)
     return
   }
+  p.windup = undefined
+  p.labor = undefined
+  p.resume = undefined
   if (p.delivery) p.returning = false
   p.delivery = undefined
   p.holding = false
@@ -207,7 +211,10 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       for (const worker of b.pieces) {
         const references = (o?: Order) => o?.type === 'target' && o.id === p.id
         if (worker.next) worker.next = worker.next.filter((o) => !references(o))
-        if (references(worker.order)) worker.order = worker.next?.shift()
+        if (references(worker.order)) {
+          worker.order = worker.next?.shift()
+          worker.resume = undefined
+        }
       }
       return
     }
@@ -256,7 +263,11 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     if (shortage) return shortage
     for (const [i, to] of sites.entries()) {
       const site = spawn(b, side, c.kind, to, 0)
-      for (const p of builders) assign(p, { type: 'target', id: site.id }, i > 0 || c.append)
+      for (const p of builders) {
+        const resource = p.order?.type === 'target' && p.order.id < 0 ? p.order.id : undefined
+        assign(p, { type: 'target', id: site.id }, i > 0 || c.append)
+        if (!i && resource && !c.append && !['farm', 'depot', 'mill'].includes(c.kind)) p.resume = resource
+      }
     }
     return
   }
@@ -278,13 +289,14 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   }
   const target = order?.type === 'target' ? b.pieces.find((p) => p.id === order.id) : undefined
   if (order?.type === 'target') {
-    if (target && target.side !== side && allied(b, side, target.side)) {
-      const healers = selected.filter((p) => p.kind === 'medic' && isTroop(target.kind))
-      if (!healers.length) return 'Allied target · Select healers to assist'
-      for (const p of healers) assign(p, order, c.append)
+    if (target?.sheltered) return 'Target sheltered'
+    if (target && allied(b, side, target.side) && isTroop(target.kind)) {
+      const escorts = selected.filter((p) => p !== target && (canGuard(p.kind) || p.kind === 'medic'))
+      if (!escorts.length) return 'Select soldiers to guard or healers to assist'
+      for (const p of escorts) assign(p, order, c.append)
       return
     }
-    if (target?.sheltered) return 'Target sheltered'
+    if (target && target.side !== side && allied(b, side, target.side)) return 'Allied building'
     if (!target && !deposits(b)[-order.id - 1]) return 'Target lost'
     if (target && target.side !== side && !visible(b, side, target)) return 'Out of sight'
     if (
@@ -295,15 +307,13 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       return 'No defense in range'
     if (
       (!target || target.side === side) &&
-      !selected.some(
-        (p) =>
-          p.kind === 'worker' ||
-          (!target && (p.kind === 'hall' || p.kind === 'borough')) ||
-          (target && p.kind === 'medic' && isTroop(target.kind)),
-      )
+      !selected.some((p) => p.kind === 'worker' || (!target && (p.kind === 'hall' || p.kind === 'borough')))
     )
       return 'Select villagers to work'
   } else if (order && water(order.to, b)) return 'Cross the river at a bridge'
+  const workers = selected.filter((p) => p.kind === 'worker')
+  const patch = order?.type === 'target' && order.id < 0 ? deposits(b)[-order.id - 1] : undefined
+  const sites = patch && workers.length > 2 ? workSites(b, patch, workers.length) : undefined
   let count = 0
   const width = c.formation === 'Line' ? Math.min(selected.length, 12) : Math.ceil(Math.sqrt(selected.length))
   const spacing = c.formation === 'Spread' ? 72 : 39
@@ -328,6 +338,10 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       continue
     }
     if (order.type === 'target') {
+      if (sites && p.kind === 'worker') {
+        assign(p, { type: 'target', id: sites[count++].id }, c.append)
+        continue
+      }
       if (
         !c.append &&
         p.cargo &&
@@ -339,11 +353,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
         p.delivery = target.id
         continue
       }
-      if (
-        p.kind === 'medic'
-          ? target && target.side === side && isTroop(target.kind)
-          : p.kind === 'worker' || (p.kind !== 'cart' && target && target.side !== side)
-      )
+      if (p.kind === 'worker' || (p.kind !== 'medic' && p.kind !== 'cart' && target && target.side !== side))
         assign(p, order, c.append)
       continue
     }

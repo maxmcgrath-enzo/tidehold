@@ -4,7 +4,15 @@
 
 Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–8 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
 
-## Multiplayer in 5.0
+## What changed in 6.0
+
+- **Villagers and resources** · Select a resource to check its remaining yield, active crew and nearest drop-off. **Add worker** sends the closest idle villager. Right-click a forest or ore deposit with a group to work in pairs across nearby patches. Tools collect materials on contact. Trees fall into log piles, hunts leave provisions, and carried supplies count toward your stockpile on delivery.
+- **Construction** · Watch the structure rise behind scaffolding. Large sites use a crane. Villagers who leave a gathering job to build an ordinary building resume gathering afterward. Shift-click queues an order after the next delivery.
+- **Wheat** · An unstaffed field feeds your town slowly. Assign a farmer to reap the rows and carry baskets to a nearby mill or hall. The rate shown at the field is the harvesting rate. The round trip determines how quickly you actually receive food.
+- **Escorts and combat** · Right-click a friendly villager with soldiers to guard them. Escorts follow the worker and return after intercepting threats. A new order can cancel an attack before release. Move out of sword reach before contact to avoid the hit. Knights and Pathfinders gain 50% bonus damage against troops after a straight run of 100 map units. Braced pikemen stop the charge.
+- **Sound** · Tool strikes and weapons have distinct sounds that follow the camera. Adjust effects in Settings or mute the game.
+
+## Multiplayer
 
 1. Choose **Multiplayer**, enter a commander name and select a house. Join an open game, enter a room code or choose **Create game**.
 2. Hosts choose the map, starting settlement, capacity, **Teams** or **Free for all**, and **Public** or **Invite only**. Full rooms and matches in progress disappear from the public lobby. Hosts can remove guests before play starts.
@@ -16,8 +24,8 @@ The battlefield expands for five or more players. Click a training, research, co
 ## Building, gathering and fighting
 
 - **Construction** · Drag out up to 20 sections under Defense → Wall. The whole line must fit and be affordable. Select a site to see its crew and completion estimate, send an idle builder or cancel for the unused materials. Choose Add gate on a completed wall to open an allied passage for 40 wood and 45 stone. Repairing 24 HP uses one stone on masonry or one wood on other buildings.
-- **Gathering** · Workers share the time needed to fell a tree or hunt an animal. A finished storehouse or mill sends its crew to the nearest compatible resource within 340 units unless you queued other work. Select a worker to see the route. Use **R** to bank a partial load and resume work. Hover a stock total to see recent income in five-second intervals. Crosscut saws at the storehouse improve woodcutting.
-- **Farming** · Each field yields 420 food per planting. A farmer more than doubles the rate. Automatic replanting is on by default, costs 35 wood and takes six seconds. Select a farm to turn it off or replant a fallow field by hand.
+- **Gathering** · Workers share the time needed to fell a tree or hunt an animal. A finished storehouse or mill sends its crew to the nearest compatible resource within 340 units unless you queued other work. Select a worker to see the route. Use **R** to bank a partial load and resume work. Hover a stock total to see income over the last minute and loads still in transit. Crosscut saws at the storehouse improve woodcutting.
+- **Farming** · Each field yields 420 food per planting. A farmer can deliver several times the passive yield when storage is close. Automatic replanting is on by default, costs 35 wood and takes six seconds. Select a farm to turn it off or replant a fallow field by hand.
 - **Combat** · Select a catapult or trebuchet, press **G** and click to bombard an area. A projectile already in flight can still land after the crew moves or dies. Spread your units and dodge incoming shots. Ballistics at the Academy helps regular missile units anticipate movement. Select a tower, citadel or hall and right-click an enemy in range to focus fire. Hold braces pikes for an extra 50% against mounted units.
 
 ## The Salt Road
@@ -72,4 +80,4 @@ node scripts/check-duel.mjs
 node scripts/check-lobby.mjs
 ```
 
-The battle rules and canvas UI live in src/domains/battle. The rooms context owns seat claims, order sequencing and D1 persistence. The API route translates HTTP requests and returns the room result. Artwork and generation prompts are listed in [ART.md](ART.md). The score and effects were generated with Sound. Font licenses are included in public/fonts.
+The battle rules and canvas UI live in src/domains/battle. The rooms context owns seat claims, order sequencing and D1 persistence. The API route translates HTTP requests and returns the room result. Artwork and generation prompts are listed in [ART.md](ART.md). The soundtrack and original effects were generated with Sound. Additional tool and weapon sounds are synthesized in the browser. Font licenses are included in public/fonts.

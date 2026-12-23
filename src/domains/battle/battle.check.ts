@@ -104,6 +104,9 @@ test('pikemen counter knights and an assault can end a match', () => {
   enemy.y = pike.y
   b.pieces = b.pieces.filter((p) => p.kind === 'hall' || p === enemy || p === pike)
   step(b)
+  assert.equal(enemy.hp, stats.knight.hp)
+  assert.equal(pike.windup?.target, enemy.id)
+  step(b, 2)
   assert.equal(enemy.hp, stats.knight.hp - stats.pike.power * 3)
   const hall = find(b, 'hall', 1)
   Object.assign(hall, { hp: 1, x: pike.x - 90, y: pike.y + 70 })
@@ -260,6 +263,8 @@ test('healers restore allied health and siege engines hit groups without friendl
   command(b, 1, { type: 'hold', ids: [enemy.id, flank.id] })
   const ally = spawn(b, 0, 'worker', { x: 1175, y: 675 })
   spawn(b, 0, 'catapult', { x: 830, y: 725 })
+  step(b, 5)
+  assert.equal(b.shots?.length ?? 0, 0)
   step(b)
   assert.equal(enemy.hp, 100)
   assert.equal(b.shots?.length, 1)
@@ -367,6 +372,8 @@ test('trebuchets must deploy before firing, ignore near targets and pack to move
   step(b, 2)
   assert.equal(far.hp, stats.house.hp)
   step(b, 14)
+  assert.equal(far.hp, stats.house.hp)
+  step(b, 5)
   assert.equal(far.hp, 105)
   assert.equal(near.hp, stats.house.hp)
   command(b, 0, { type: 'order', ids, order: { type: 'move', to: { x: 450, y: 550 } } })
@@ -384,7 +391,7 @@ test('a staffed farm improves output and Guild Halls expand worker production', 
   const f = b.factions[0]
   b.pieces = [p, farm]
   f.age = 2
-  const borough = spawn(b, 0, 'borough', { x: 430, y: 1300 })
+  const borough = spawn(b, 0, 'borough', { x: farm.x + 135, y: farm.y })
   assert.equal(population(b, 0).limit, 16)
   assert.equal(command(b, 0, { type: 'train', id: borough.id, kind: 'worker' }), undefined)
   const before = f.stock.food
@@ -547,7 +554,7 @@ test('saws speed up shared felling, workers bank partial loads and return to the
   step(b)
   assert.ok(Math.abs(f.stock.wood - 320 - n) < 0.001)
   assert.deepEqual(w.order, order)
-  step(b, 5)
+  step(b, 7)
   assert.ok(Number(w.cargo?.amount) > 0)
 })
 
@@ -602,9 +609,10 @@ test('ground bombardment can be dodged and persists through a save until stopped
   )
   command(b, 1, { type: 'order', ids: [rider.id], order: { type: 'move', to: { x: 1270, y: 520 } } })
   step(b, 5)
+  assert.ok(p.windup)
   const copy: Battle = JSON.parse(JSON.stringify(b))
-  step(b, 10)
-  step(copy, 10)
+  step(b, 12)
+  step(copy, 12)
   assert.equal(rider.hp, stats.knight.hp)
   assert.ok(b.traces?.some((e) => e.type === 'impact'))
   assert.deepEqual(copy.traces, b.traces)
@@ -624,6 +632,8 @@ test('ballistics anticipates a moving rider, while an unaided archer misses', ()
     const shooter = spawn(b, 0, 'archer', { x: 600, y: 550 })
     command(b, 1, { type: 'order', ids: [rider.id], order: { type: 'move', to: { x: 845, y: 200 } } })
     step(b)
+    assert.equal(shooter.windup?.target, rider.id)
+    step(b, 3)
     assert.ok(shooter.fired)
     assert.equal(rider.hp, stats.knight.hp)
     step(b, 5)
@@ -759,4 +769,134 @@ test('surrender eliminates only one commander and solo players remain opponents'
   }
   command(b, 1, { type: 'resign' })
   assert.equal(b.winner, 3)
+})
+
+test('a woodcutting party spreads over trees and fells each tree only once', () => {
+  const b = start()
+  const crew = b.pieces.filter((p) => p.kind === 'worker' && p.side === 0)
+  const tree = deposits(b).find((d) => d.key === 'wood')!
+  b.pieces = crew
+  const ids = crew.map((p) => p.id)
+  command(b, 0, { type: 'order', ids, order: { type: 'target', id: tree.id } })
+  const jobs = crew.map((p) => (p.order?.type === 'target' ? p.order.id : 0))
+  assert.equal(jobs[0], tree.id)
+  assert.equal(new Set(jobs).size, 3)
+  for (const [i, w] of crew.entries()) {
+    const d = deposits(b)[-jobs[i] - 1]
+    w.x = d.x + (i % 2 ? 14 : -14)
+    w.y = d.y
+  }
+  step(b, 10)
+  assert.equal(b.traces?.filter((t) => t.type === 'timber' && t.node === tree.id).length, 1)
+  assert.equal(b.taken[tree.id], undefined)
+  step(b, 7)
+  assert.ok((b.taken[tree.id] ?? 0) > 0)
+  assert.equal(b.factions[0].stock.wood, 320)
+})
+
+test('builders return to the original gathering target and honor queued instructions instead', () => {
+  for (const queued of [true, false]) {
+    const b = start()
+    const p = find(b, 'worker')
+    const job = p.order
+    const to = { x: 975, y: 2180 }
+    const ids = [p.id]
+    assert.equal(command(b, 0, { type: 'build', kind: 'house', to, ids }), undefined)
+    if (queued)
+      command(b, 0, { type: 'order', ids, append: true, order: { type: 'move', to: { x: 1180, y: 2180 } } })
+    step(b, 100)
+    assert.ok(b.pieces.find((q) => q.x === to.x && q.y === to.y && q.progress === 1))
+    if (queued) assert.notDeepEqual(p.order, job)
+    else assert.deepEqual(p.order, job)
+    assert.equal(p.resume, undefined)
+  }
+})
+
+test('a farmer harvests measured loads, delivers the last partial basket and stops at a fallow field', () => {
+  const b = start()
+  const q = find(b, 'farm')
+  const p = find(b, 'worker')
+  b.pieces = [q, p]
+  spawn(b, 0, 'mill', { x: q.x - 152, y: q.y })
+  q.crop = 26
+  q.autoSeed = false
+  p.x = q.x + 24
+  p.y = q.y + 25
+  const before = b.factions[0].stock.food
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'target', id: q.id } })
+  step(b, 10)
+  assert.ok(p.cargo?.amount)
+  assert.equal(b.factions[0].stock.food, before)
+  step(b, 145)
+  assert.equal(q.crop, 0)
+  assert.equal(p.cargo, undefined)
+  assert.equal(b.factions[0].stock.food, before + 26)
+})
+
+test('moving cancels an archer draw, but after release an arrow flies independently', () => {
+  const b = start()
+  b.pieces = []
+  const p = spawn(b, 0, 'archer', { x: 680, y: 630 })
+  const q = spawn(b, 1, 'worker', { x: 880, y: 630 })
+  const ids = [p.id]
+  step(b, 2)
+  assert.ok(p.windup)
+  const move = { type: 'order', ids, order: { type: 'move', to: { x: 600, y: 630 } } } as const
+  command(b, 0, move)
+  step(b, 4)
+  assert.equal(p.windup, undefined)
+  assert.equal(b.shots?.length ?? 0, 0)
+  command(b, 0, { type: 'order', ids, order: { type: 'target', id: q.id } })
+  step(b, 4)
+  assert.equal(b.shots?.length, 1)
+  command(b, 0, move)
+  step(b, 5)
+  assert.equal(q.hp, stats.worker.hp - stats.archer.power)
+})
+
+test('a melee swing can miss when its target steps out of reach', () => {
+  const b = start()
+  b.pieces = []
+  const sword = spawn(b, 0, 'sword', { x: 700, y: 800 })
+  const runner = spawn(b, 1, 'scout', { x: 735, y: 800 })
+  command(b, 1, { type: 'order', ids: [runner.id], order: { type: 'move', to: { x: 1200, y: 800 } } })
+  step(b)
+  assert.ok(sword.windup)
+  step(b, 3)
+  assert.equal(runner.hp, stats.scout.hp)
+  assert.equal(sword.fired, undefined)
+})
+
+test('a straight charge hits harder once and braced pikes deny the bonus', () => {
+  for (const braced of [true, false]) {
+    const b = start()
+    b.pieces = []
+    const rider = spawn(b, 0, 'knight', { x: 680, y: 700 })
+    const target = spawn(b, 1, braced ? 'pike' : 'worker', { x: 860, y: 700 })
+    command(b, 1, { type: 'hold', ids: [target.id] })
+    step(b, 14)
+    assert.equal(target.hp, stats[target.kind].hp - (braced ? 20 : 30))
+    assert.equal(Boolean(rider.charged), !braced)
+    assert.equal(damage(b, rider, target), 20)
+  }
+})
+
+test('an escort follows an allied worker, intercepts a threat, and returns without switching targets', () => {
+  const b = multiplayer([1, 1, 2])
+  b.pieces = []
+  const guard = spawn(b, 0, 'sword', { x: 400, y: 500 })
+  const worker = spawn(b, 1, 'worker', { x: 700, y: 500 })
+  const order = { type: 'target', id: worker.id } as const
+  assert.equal(command(b, 0, { type: 'order', ids: [guard.id], order }), undefined)
+  step(b, 36)
+  assert.ok(dist(guard, worker) < 85)
+  const enemy = spawn(b, 2, 'worker', { x: 550, y: 500 })
+  enemy.hp = 1
+  step(b, 25)
+  assert.ok(!b.pieces.includes(enemy))
+  assert.ok(dist(guard, worker) < 85)
+  assert.deepEqual(guard.order, order)
+  assert.equal(worker.hp, stats.worker.hp)
+  command(b, 0, { type: 'order', ids: [guard.id] })
+  assert.equal(guard.order, undefined)
 })

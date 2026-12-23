@@ -38,12 +38,12 @@ import {
   isTroop,
   damage,
 } from '../catalog'
-import { deposits, remaining, dist } from '../world'
+import { deposits, remaining } from '../world'
 import { available, price, routeIncome } from '../orders'
 import { artillery } from '../combat'
-import { salvage, seedCost, gatherRate, preparation } from '../economy'
+import { salvage, seedCost, staffed } from '../economy'
 import { Portrait, Action, Sprite, icon } from './Commands'
-import { Status } from './Status'
+import { Status, Supplies } from './Status'
 import { buildingArt } from './effects'
 const groups = [
   { label: 'Economy', items: ['house', 'farm', 'mill', 'depot', 'market'] },
@@ -79,22 +79,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
     age = b.factions[side].age
   const node = deposits(b)[-v.selected[0] - 1]
   if (!p) {
-    if (node && remaining(b, node))
-      return (
-        <div className="portrait">
-          <Sprite sheet={node.sprite >= 6 ? 'frontier' : 'wilds'} index={node.sprite % 6} />
-          <div>
-            <h3>{['Stag', 'Sheep', 'Boar'][node.sprite - 6] ?? node.key}</h3>
-            {Math.ceil(remaining(b, node))} remaining
-            <small>{gatherRate(b.factions[side], node).toFixed(1)} / sec per worker</small>
-            {!!preparation(b, node) && (
-              <small>
-                {node.key === 'wood' ? 'Felling' : 'Hunt'} · {preparation(b, node).toFixed(1)}s
-              </small>
-            )}
-          </div>
-        </div>
-      )
+    if (node && remaining(b, node)) return <Supplies c={c} node={node} />
     return (
       <div className="objective">
         <Castle />
@@ -183,15 +168,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
             <progress value={p.progress} max={1} />
           </div>
           <div className="actionList">
-            <Action
-              age={age}
-              label="Add builder"
-              onClick={() => {
-                const worker = c.idle.sort((a, z) => dist(a, p) - dist(z, p))[0]
-                if (worker) c.send({ type: 'order', ids: [worker.id], order: { type: 'target', id: p.id } })
-                else c.notify('No idle villagers · Right-click this site with a worker selected')
-              }}
-            >
+            <Action age={age} label="Add builder" onClick={() => c.assignIdle(p)}>
               <Users />
             </Action>
             <Action age={age} label="Cancel site" onClick={() => c.send({ type: 'abandon', id: p.id })}>
@@ -280,6 +257,11 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 >
                   <Repeat />
                 </Action>
+                {!staffed(b, p) && (
+                  <Action age={age} label="Add farmer" onClick={() => c.assignIdle(p)}>
+                    <Users />
+                  </Action>
+                )}
                 {p.crop === 0 && !p.sowing && (
                   <Action age={age} label="Replant" onClick={() => c.send({ type: 'reseed', id: p.id })}>
                     <Sprout />

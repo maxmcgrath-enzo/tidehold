@@ -1,5 +1,6 @@
 import {
   allied,
+  charging,
   eliminate,
   report,
   type Battle,
@@ -25,7 +26,8 @@ export const reload = (b: Battle, p: Piece) =>
 const position = ({ x, y }: Point) => ({ x, y })
 
 function hit(b: Battle, side: Side, t: Piece, amount: number) {
-  t.hp -= Math.ceil(amount)
+  t.wound = Math.ceil(amount)
+  t.hp -= t.wound
   t.hit = b.tick
   report(b, t.side, t, 'Under attack' + (b.options.players ? ' by ' + b.options.players[side].name : ''), 'attack')
   if (t.hp > 0) return
@@ -36,14 +38,64 @@ function hit(b: Battle, side: Side, t: Piece, amount: number) {
   }
 }
 
+export function windup(kind: Kind) {
+  if (!isTroop(kind)) return 0
+  if (artillery(kind)) return 5
+  if (kind === 'ram' || kind === 'gunner') return 4
+  return stats[kind].range >= 100 ? 3 : 2
+}
+
+// Attacks commit to the target before contact. A new order can interrupt the windup.
 export function strike(b: Battle, p: Piece, target: Piece | Point) {
+  const q = 'kind' in target ? target : undefined
+  p.facing = Math.sign(target.x - p.x)
+  if (charging(p) && q && isTroop(q.kind) && !(q.kind === 'pike' && q.holding)) {
+    const v = p.velocity
+    if (v && v.x * (q.x - p.x) + v.y * (q.y - p.y) > 0) {
+      p.charged = b.tick
+      release(b, p, q, 0)
+      p.runUp = undefined
+      return
+    }
+  }
+  p.runUp = undefined
+  const ticks = windup(p.kind)
+  if (!ticks) return release(b, p, target, 0)
+  p.aim = position(target)
+  p.windup = { start: b.tick, release: b.tick + ticks, target: q?.id }
+}
+export function finishStrike(b: Battle, p: Piece) {
+  const ready = p.windup!
+  const q = ready.target ? b.pieces.find((t) => t.id === ready.target) : undefined
+  const distance = q ? dist(p, q) - stats[q.kind].radius : 0
+  if (
+    ready.target &&
+    (!q ||
+      q.sheltered ||
+      q.hp <= 0 ||
+      allied(b, q.side, p.side) ||
+      distance > reach(b, p) + 10 ||
+      (p.kind === 'trebuchet' && distance < 135))
+  ) {
+    p.windup = undefined
+    return
+  }
+  if (q) {
+    p.aim = position(q)
+    p.facing = Math.sign(q.x - p.x)
+  }
+  if (b.tick < ready.release) return
+  p.windup = undefined
+  if (p.aim) release(b, p, q ?? p.aim, ready.release - ready.start)
+}
+function release(b: Battle, p: Piece, target: Piece | Point, prepared: number) {
   const q = 'kind' in target ? target : undefined
   const { kind, side } = p
   const to = position(target)
   p.aim = to
   p.fired = b.tick
   p.facing = Math.sign(to.x - p.x)
-  p.cooldown = reload(b, p)
+  p.cooldown = Math.max(0, reload(b, p) - (prepared * stepMs) / 1000)
   if (stats[kind].range < 100) {
     if (!q) return
     hit(b, side, q, damage(b, p, q))

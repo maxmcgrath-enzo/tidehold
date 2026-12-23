@@ -119,7 +119,7 @@ export const stats: Record<Kind, Stats> = {
       { wood: 65 },
       8,
       0,
-      'Yields 420 food per crop. Assign one farmer to more than double output. Replant for 35 wood.',
+      'Yields 420 food per crop. A farmer carries sheaves to a mill or hall. Replant for 35 wood.',
     ),
     250,
     54,
@@ -352,7 +352,13 @@ export const stats: Record<Kind, Stats> = {
     1.45,
   ),
   knight: unit(
-    item('Knight', { food: 85, gold: 60 }, 13, 1, 'Fast cavalry. Hunts archers and siege engines.'),
+    item(
+      'Knight',
+      { food: 85, gold: 60 },
+      13,
+      1,
+      'Charges after a straight run for 50% extra damage against troops. Braced pikes stop the charge.',
+    ),
     175,
     20,
     150,
@@ -587,6 +593,8 @@ export function pieceName(b: Battle, p: Piece) {
 }
 export const monumentTicks = 1200
 export const isMilitary = (k: Kind) => isTroop(k) && k !== 'worker' && k !== 'cart'
+export const canGuard = (k: Kind) =>
+  isMilitary(k) && k !== 'catapult' && k !== 'trebuchet' && k !== 'ram' && k !== 'medic'
 export const canExplore = (k: Kind) => k === 'scout' || k === 'knight' || k === 'rider'
 export const formations = ['Block', 'Line', 'Spread'] as const
 export type Order =
@@ -626,6 +634,12 @@ export type Piece = Point & {
   facing?: number
   moving?: boolean
   working?: boolean
+  labor?: number
+  resume?: number
+  windup?: { start: number; release: number; target?: number }
+  runUp?: number
+  charged?: number
+  wound?: number
 }
 export type Faction = {
   defeated?: boolean
@@ -656,6 +670,8 @@ export type Shot = {
 }
 export type Trace = Point & { tick: number } & (
     | { type: 'ruin' | 'fallen' | 'impact'; size: number }
+    | { type: 'timber'; node: number; direction: number }
+    | { type: 'complete'; size: number }
     | { type: 'income'; side: Side; key: Material; amount: number }
   )
 export type Battle = {
@@ -754,7 +770,16 @@ export function speed(b: Battle, p: Piece) {
   if (house === 2 && p.kind === 'knight') n *= 1.2
   return n
 }
-export function damage(b: Battle, p: Pick<Piece, 'side' | 'kind' | 'holding'>, t?: Piece, power?: number) {
+export const chargeDistance = 100
+export function charging(p: Pick<Piece, 'kind' | 'runUp'>) {
+  return (p.kind === 'knight' || p.kind === 'scout') && (p.runUp ?? 0) >= chargeDistance
+}
+export function damage(
+  b: Battle,
+  p: Pick<Piece, 'side' | 'kind' | 'holding' | 'runUp'>,
+  t?: Piece,
+  power?: number,
+) {
   const f = b.factions[p.side]
   let n = stats[p.kind].power + (promotion(f, p.kind)?.power ?? 0)
   if (!n) return 0
@@ -768,6 +793,7 @@ export function damage(b: Battle, p: Pick<Piece, 'side' | 'kind' | 'holding'>, t
   if (f.age === 3) n *= 1.3
   n = power ?? n
   if (t) {
+    if (charging(p) && isTroop(t.kind) && !(t.kind === 'pike' && t.holding)) n *= 1.5
     if (p.kind === 'trebuchet' && !isTroop(t.kind)) n *= 5
     if (p.kind === 'gunner' && ['sword', 'pike', 'warden', 'breaker', 'skirmisher'].includes(t.kind)) n *= 2
     if (p.kind === 'skirmisher' && isBow(t.kind)) n *= 3

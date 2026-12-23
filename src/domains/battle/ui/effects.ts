@@ -21,7 +21,7 @@ export function buildingArt(p: Piece, b: Battle) {
   const f = b.factions[p.side]
   if (p.kind === 'farm') {
     const food = p.crop ?? cropSize
-    return { sheet: 'works', index: p.progress < 1 || !food ? 3 : food > cropSize * 0.63 ? 4 : 5 } as const
+    return { sheet: 'works', index: p.sowing ? 4 : p.progress < 1 || !food ? 3 : 5 } as const
   }
   if (p.progress < 1 && p.kind === 'wall')
     return p.progress < 0.25 ? ({ sheet: 'works', index: 0 } as const) : ({ sheet: 'masonry', index: 0 } as const)
@@ -43,11 +43,14 @@ export function buildingArt(p: Piece, b: Battle) {
 }
 export function supplyLine(g: Brush, b: Battle, p: Piece) {
   const d = p.order?.type === 'target' ? deposits(b)[-p.order.id - 1] : undefined
-  const key = p.cargo?.key ?? d?.key
+  const id = p.order?.type === 'target' ? p.order.id : undefined
+  const field =
+    id && id > 0 ? b.pieces.find((q) => q.id === id && q.kind === 'farm' && q.progress === 1) : undefined
+  const key = p.cargo?.key ?? d?.key ?? (field ? 'food' : undefined)
   if (!key) return
   const q = depot(b, p, key)
   if (!q) return
-  const origin = p.returning || p.delivery ? p : (d ?? p)
+  const origin = p.returning || p.delivery ? p : (d ?? field ?? p)
   g.save()
   g.beginPath()
   g.strokeStyle = '#a8ffce'
@@ -121,7 +124,7 @@ export function remains(g: Brush, b: Battle, side: Side, art: Art) {
     )
   }
   for (const t of b.traces ?? []) {
-    if (t.type === 'income' || !visible(b, side, t)) continue
+    if (t.type === 'income' || t.type === 'timber' || t.type === 'complete' || !visible(b, side, t)) continue
     const age = b.tick - t.tick
     g.globalAlpha = Math.min(1, ((t.type === 'ruin' ? 240 : 85) - age) / 22)
     const size = t.type === 'ruin' ? t.size * 0.89 : t.type === 'fallen' ? 38 : t.size
@@ -145,7 +148,7 @@ export function effects(g: Brush, b: Battle, side: Side, frac: number) {
     if (s.side !== side && !visible(b, side, { x, y })) continue
     const rock = blast(s.kind) > 0
     const rise = isTroop(s.kind) ? 34 : stats[s.kind].size * 0.58
-    const arc = Math.min(rock ? 150 : 48, dist(s.from, s.to) * (rock ? 0.38 : 0.15))
+    const arc = s.kind === 'gunner' ? 0 : Math.min(rock ? 150 : 48, dist(s.from, s.to) * (rock ? 0.38 : 0.15))
     const h = y * tilt - rise * (1 - t) - Math.sin(t * Math.PI) * arc - 12 * t
     if (rock) oval(g, x, y * tilt, 8, '#29211c71', 0.6)
     const angle = Math.atan2(
@@ -164,9 +167,27 @@ export function effects(g: Brush, b: Battle, side: Side, frac: number) {
       oval(g, 0, 0, s.kind === 'trebuchet' ? 10 : 7, '#3b322b', 1)
       oval(g, 0, -2, 4, '#d49860', 1)
     } else {
-      g.fillStyle = '#502510'
-      g.fillRect(-12, 1, 14, 1.5)
-      oval(g, 1, 0, 3, '#fff0cb', 0.83)
+      if (s.kind === 'breaker') {
+        g.rotate(t * Math.PI * 4)
+        g.fillStyle = '#5c310f'
+        g.fillRect(-11, -1.5, 19, 3)
+        g.fillStyle = '#bec6cf'
+        g.fillRect(3, -6, 6, 11)
+      } else if (s.kind === 'gunner') {
+        oval(g, 1, 0, 4, '#ffcf61', 0.55)
+      } else {
+        const len = s.kind === 'skirmisher' ? 32 : 18
+        g.fillStyle = '#512b15'
+        g.fillRect(-len, -1, len, 2)
+        g.fillStyle = '#f3d8ab'
+        g.fillRect(-len, -2, 5, 4)
+        g.fillStyle = '#fdf5da'
+        g.beginPath()
+        g.moveTo(6, 0)
+        g.lineTo(-2, -2.6)
+        g.lineTo(-2, 2.6)
+        g.fill()
+      }
     }
     g.restore()
   }
@@ -176,6 +197,28 @@ export function effects(g: Brush, b: Battle, side: Side, frac: number) {
       if (side !== e.side || e.amount < 1) continue
       g.globalAlpha = Math.min(1, (13 - age) / 4)
       tag(g, '+' + Math.round(e.amount) + ' ' + e.key, e.x, e.y * tilt - 47 - age * 3, '#ffe293')
+      g.globalAlpha = 1
+    } else if (
+      (e.type === 'complete' || e.type === 'ruin' || e.type === 'timber') &&
+      age < 12 &&
+      visible(b, side, e)
+    ) {
+      const falling = e.type === 'timber'
+      const rubble = e.type === 'ruin'
+      const t = falling ? (age - 6) / 6 : age / 12
+      if (t < 0) continue
+      g.globalAlpha = 1 - t
+      const size = falling ? 72 : e.size
+      for (let i = 0; i < (rubble ? 23 : 12); i++) {
+        const r = size * (0.28 + t * 0.26) * (0.7 + (i % 5) * 0.07)
+        const x = e.x + r * Math.cos(i * 17) + (falling ? e.direction * 29 : 0)
+        const y = e.y * tilt + r * 0.53 * Math.sin(i * 17) - t * size * (rubble ? 0.5 : 0.15)
+        oval(g, x, y, size * (0.03 + t * (rubble ? 0.15 : 0.07)), rubble ? '#938478a1' : '#efd2a282', 0.9)
+        if (rubble) {
+          g.fillStyle = i % 2 ? '#8a7666' : '#85431e'
+          g.fillRect(x, y - 35 * Math.sin(t * Math.PI), 7, 6)
+        }
+      }
       g.globalAlpha = 1
     } else if (e.type === 'impact' && age < 7 && visible(b, side, e)) {
       const t = age / 7
