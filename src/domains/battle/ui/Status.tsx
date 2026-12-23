@@ -1,5 +1,7 @@
+import { Bone, Flame, Footprints, Gem, Heart, HeartPulse, Hourglass, Shield } from 'lucide-react'
 import {
   type Battle,
+  items,
   type Piece,
   stats,
   reach,
@@ -18,6 +20,9 @@ import type { Control } from './control'
 import { deposits, type Deposit } from '../world'
 import { resourceDetail, construction, capacity, cropSize, farmRate, preparation, staffed } from '../economy'
 import { reload } from '../combat'
+
+// In the order of the items in the catalog.
+const itemIcons = [Bone, Footprints, HeartPulse, Shield, Heart, Hourglass, Flame, Gem]
 
 function occupation(b: Battle, p: Piece) {
   if (p.delivery || (p.returning && p.order?.type === 'target')) return 'Delivering'
@@ -98,9 +103,24 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
   if (p.kind === 'hero') {
     const next = nextRank(f)
     return (
-      <small>
-        Level {heroLevel(f)} · {next ? (f.valor ?? 0) + ' / ' + next + ' XP' : 'highest level'}
-      </small>
+      <>
+        <small>
+          Level {heroLevel(f)} · {next ? (f.valor ?? 0) + ' / ' + next + ' XP' : 'highest level'}
+        </small>
+        {!!f.items?.length && (
+          <div className="items">
+            {f.items.map((item, i) => {
+              const Icon = itemIcons[item]
+              const label = items[item].name + ' · ' + items[item].text
+              return (
+                <span key={i} role="img" aria-label={label} title={label}>
+                  <Icon size={17} />
+                </span>
+              )
+            })}
+          </div>
+        )}
+      </>
     )
   }
   if (p.windup)

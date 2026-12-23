@@ -13,6 +13,8 @@ import {
   type Research,
   type Faction,
   isTroop,
+  type Troop,
+  neutral,
 } from './catalog'
 
 export function trace(b: Battle, e: Trace) {
@@ -267,7 +269,94 @@ function shrineSites(map: Board) {
     { x: W - x, y: H - y, control: 0 },
   ]
 }
-export function createBattle(options: Options): Battle {
+function travel(b: Battle, from: Point, to: Point) {
+  if ((from.x - river(from.y)) * (to.x - river(to.y)) > 0) return dist(from, to)
+  return Math.min(...crossings(b).map((y) => dist(from, { x: river(y), y }) + dist({ x: river(y), y }, to)))
+}
+const roadGap = (p: Point, a: Point, z: Point) => {
+  const t = ((p.x - a.x) * (z.x - a.x) + (p.y - a.y) * (z.y - a.y)) / dist(a, z) ** 2
+  const s = clamp(t, 0, 1)
+  return dist(p, { x: a.x + (z.x - a.x) * s, y: a.y + (z.y - a.y) * s })
+}
+// The first creature of a pack is the strongest and carries the item.
+const packs: Record<'weak' | 'troll' | 'golem' | 'dragon', Troop[]> = {
+  weak: ['bandit', 'wolf', 'wolf'],
+  troll: ['troll', 'bandit', 'bandit'],
+  golem: ['golem', 'wolf', 'wolf'],
+  dragon: ['dragon'],
+}
+// Camps come in mirrored pairs with equal items. The dragon lies equally far from both banks' towns.
+function placeCamps(b: Battle) {
+  const H = worldHeight(b)
+  const rows = Math.ceil(b.factions.length / 2)
+  const mirror = (p: Point) => ({ x: W - p.x, y: H - p.y })
+  const west = rows > 1 ? Array.from({ length: rows }, (_, row) => camp(row, rows)) : [home(0)]
+  const east = west.map(mirror)
+  const homes = [...west, ...east]
+  const nodes = deposits(b)
+    .filter((d) => remaining(b, d))
+    .map((d) => ({ x: d.x, y: d.y, gap: homes.some((h) => dist(h, d) < 600) ? 215 : 85 }))
+  const roads = homes.flatMap((h) => crossings(b).map((y) => [h, { x: river(y), y }]))
+  const taken: Point[] = []
+  const open = (p: Point) =>
+    Math.abs(p.x - river(p.y)) > riverHalf + 100 &&
+    homes.every((h) => dist(h, p) > 560) &&
+    b.shrines!.every((s) => dist(s, p) > 320) &&
+    roads.every(([a, z]) => roadGap(p, a, z) > 150) &&
+    b.pieces.every((q) => dist(q, p) > (isTroop(q.kind) ? 250 : 380)) &&
+    nodes.every((d) => dist(d, p) > d.gap)
+  const spots: Point[] = []
+  for (let x = 120; x <= W - 120; x += 40)
+    for (let y = 120; y <= H - 120; y += 40) if (open({ x, y })) spots.push({ x, y })
+  const pick = (score: (p: Point) => number, paired: boolean) => {
+    let best: Point | undefined
+    let least = Infinity
+    for (const p of spots) {
+      if (taken.some((t) => dist(t, p) < 440)) continue
+      if (paired && (p.x > W / 2 || !open(mirror(p)))) continue
+      const n = score(p)
+      if (n < least) [best, least] = [p, n]
+    }
+    if (best) taken.push(best, ...(paired ? [mirror(best)] : []))
+    return best
+  }
+  const settle = (at: Point | undefined, pack: keyof typeof packs, item: number, paired = true) => {
+    if (!at) return
+    for (const site of paired ? [at, mirror(at)] : [at])
+      packs[pack].forEach((kind, i) => {
+        const p = spawn(b, neutral, kind, {
+          x: site.x + (i ? 48 * (i * 2 - 3) : 0),
+          y: site.y + (i ? 34 : 0),
+        })
+        p.stance = 'Defensive'
+        if (!i) p.item = item
+      })
+  }
+  const seed = b.factions.reduce((n, f) => n + f.house, b.options.map)
+  west.forEach((h, i) =>
+    settle(
+      pick((p) => Math.abs(dist(h, p) - 650), true),
+      'weak',
+      (seed + i) % 4,
+    ),
+  )
+  const nearest = (towns: Point[], p: Point) => Math.min(...towns.map((h) => travel(b, h, p)))
+  const lair = pick(
+    (p) => Math.abs(nearest(west, p) - nearest(east, p)) + dist(p, { x: W / 2, y: H / 2 }) / 4,
+    false,
+  )
+  settle(lair, 'dragon', 7, false)
+  const pairs = Math.max(2, rows - 1)
+  for (let i = 0; i < pairs; i++) {
+    const at = pick((p) => dist(p, { x: W / 2 - 450, y: (H * (i + 0.5)) / pairs }), true)
+    settle(at, i % 2 ? 'golem' : 'troll', 4 + ((seed + i) % 3))
+  }
+}
+// The old two-player duel and the campaign have no camps.
+export function createBattle(
+  options: Options,
+  camps = !!options.players || options.difficulty !== 'Duel',
+): Battle {
   const imperial = options.start === 'Imperial',
     advanced = imperial || options.start === 'Stronghold',
     frontier = options.start === 'Frontier'
@@ -355,6 +444,7 @@ export function createBattle(options: Options): Battle {
   }
   // Reserve a clear footprint at both river shrines without renumbering deposits.
   for (const d of deposits(b)) if (b.shrines?.some((s) => dist(s, d) < 112)) b.taken[d.id] = d.amount
+  if (camps) placeCamps(b)
   survey(b)
   return b
 }
@@ -364,7 +454,7 @@ export const sector = 120
 export function survey(b: Battle) {
   const rows = worldHeight(b) / sector
   for (const p of b.pieces) {
-    if (p.sheltered || p.progress < 1) continue
+    if (p.sheltered || p.progress < 1 || p.side === neutral) continue
     const known = (b.factions[p.side].known ??= Array(rows).fill(0))
     const r = sight(p)
     for (let y = Math.max(0, Math.floor((p.y - r) / sector)); y < rows && y * sector < p.y + r; y++) {

@@ -4,6 +4,7 @@ import {
   type Point,
   charging,
   canExplore,
+  factionOf,
   isHealer,
   isTroop,
   stats,
@@ -156,7 +157,7 @@ function attack(g: Brush, p: Piece, z: number, angle: number, progress: number, 
 }
 
 export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: number, pose: Pose) {
-  const f = b.factions[p.side]
+  const f = factionOf(b, p.side)
   const { turn, walk, pace, swing } = pose
   const side = Math.sign(turn) || 1
   // Keep some width in the middle of a turn, or the figure vanishes for a moment.
@@ -193,7 +194,7 @@ export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: 
   g.scale(-side * width, 1)
   if ((after < 2.4 || (!close && prep > 0.45)) && cell > 0 && cell < 6 && a.sheet === 'army')
     sprite(g, art.assault[p.side], cell, 0, 0, z)
-  else sprite(g, art[a.sheet][p.side], a.index, 0, 0, z)
+  else sprite(g, art[a.sheet][Math.max(0, p.side)], a.index, 0, 0, z)
   g.restore()
   if (p.windup || after < 7) {
     g.translate(0, -z * 0.48)

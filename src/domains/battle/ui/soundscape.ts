@@ -1,4 +1,4 @@
-import type { Battle, Piece } from '../catalog'
+import { creatures, type Battle, type Piece } from '../catalog'
 import { artillery } from '../combat'
 import { deposits, tilt } from '../world'
 import type { Field } from './field'
@@ -37,7 +37,8 @@ function soundOf(b: Battle, p: Piece): Hit | undefined {
   if (p.fired === b.tick) {
     if (artillery(p.kind) || p.kind === 'ram') return 'siege'
     if (p.kind === 'gunner') return 'gun'
-    return ['knight', 'lancer', 'sentinel', 'warden', 'sword', 'pike', 'scout', 'worker'].includes(p.kind)
+    return p.kind in creatures ||
+      ['knight', 'lancer', 'sentinel', 'warden', 'sword', 'pike', 'scout', 'worker'].includes(p.kind)
       ? 'blade'
       : 'bow'
   }

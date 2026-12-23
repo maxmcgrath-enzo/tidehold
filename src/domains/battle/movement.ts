@@ -1,4 +1,14 @@
-import { allied, type Battle, type Point, type Piece, speed as pace, isTroop, stats, stepMs } from './catalog'
+import {
+  allied,
+  neutral,
+  type Battle,
+  type Point,
+  type Piece,
+  speed as pace,
+  isTroop,
+  stats,
+  stepMs,
+} from './catalog'
 import { dist, waypoint, water, river } from './world'
 import { strike } from './combat'
 const dt = stepMs / 1000
@@ -65,6 +75,7 @@ export function walk(b: Battle, p: Piece, goal: Point, range: number) {
       if (
         barrier(q.kind) &&
         !allied(b, q.side, p.side) &&
+        p.side !== neutral &&
         p.kind !== 'trebuchet' &&
         p.order?.type !== 'move' &&
         stats[p.kind].power

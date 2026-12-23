@@ -1,6 +1,9 @@
 export type Side = number
 export type Commander = { name: string; team: number; house: number; computer?: Level }
 export const colors = ['#6bafff', '#ff6255', '#63db89', '#ffd558', '#cd92ff', '#60e4ee', '#ff984e', '#ff99bf']
+// Creatures of the wild belong to no commander.
+export const neutral: Side = -1
+export const banner = (side: Side) => colors[side] ?? '#d9c7a0'
 export type Point = { x: number; y: number }
 export const resources = ['food', 'wood', 'gold', 'stone'] as const
 export type Material = (typeof resources)[number]
@@ -125,8 +128,33 @@ export const heroes: Hero[] = [
 const ranks = [6, 16, 32, 55]
 export const heroLevel = (f: Pick<Faction, 'valor'>) => 1 + ranks.filter((n) => (f.valor ?? 0) >= n).length
 export const nextRank = (f: Pick<Faction, 'valor'>) => ranks.find((n) => (f.valor ?? 0) < n)
-export const powerScale = (f: Pick<Faction, 'valor'>) => 1 + 0.25 * (heroLevel(f) - 1)
-export const recharge = 400
+export const powerScale = (f: Pick<Faction, 'valor' | 'items'>) =>
+  1 + 0.25 * (heroLevel(f) - 1) + bonus(f, 'might')
+export const recharge = (f: Pick<Faction, 'items'>) => Math.round(400 / (1 + bonus(f, 'haste')))
+type Boon = {
+  power?: number
+  hp?: number
+  pace?: number
+  mend?: number
+  armor?: number
+  haste?: number
+  might?: number
+}
+export type Item = Boon & { name: string; text: string }
+// The first four lie in weak camps, the next three in strong camps and the last one with the dragon.
+export const items: Item[] = [
+  { name: 'Wolf Fang', text: '+6 attack', power: 6 },
+  { name: 'Swift Boots', text: '+15% speed', pace: 0.15 },
+  { name: 'Healing Charm', text: 'Recovers 2 health per second', mend: 2 },
+  { name: 'Iron Shield', text: 'Takes 3 less damage per hit', armor: 3 },
+  { name: 'Troll Heart', text: '+140 health', hp: 140 },
+  { name: 'Silver Hourglass', text: 'The power recharges 35% faster', haste: 0.35 },
+  { name: 'Ember Staff', text: 'The power is 35% stronger', might: 0.35 },
+  { name: 'Dragon Scale', text: '+12 attack and +160 health', power: 12, hp: 160 },
+]
+export const maxItems = 4
+export const bonus = (f: Pick<Faction, 'items'>, key: keyof Boon) =>
+  (f.items ?? []).reduce((n, i) => n + (items[i][key] ?? 0), 0)
 export const levels = ['Peaceful', 'Standard', 'Veteran'] as const
 export type Level = (typeof levels)[number]
 export type Options = {
@@ -159,6 +187,8 @@ export const buildings = [
   'beacon',
   'monument',
 ] as const
+// The number is the experience that a kill gives to a hero.
+export const creatures = { wolf: 1, bandit: 2, troll: 4, golem: 5, dragon: 12 }
 export const troops = [
   'worker',
   'sword',
@@ -182,6 +212,11 @@ export const troops = [
   'sentinel',
   'nurse',
   'hero',
+  'wolf',
+  'bandit',
+  'troll',
+  'golem',
+  'dragon',
 ] as const
 export type Building = (typeof buildings)[number]
 export type Troop = (typeof troops)[number]
@@ -622,6 +657,22 @@ export const stats: Record<Kind, Stats> = {
     1.1,
     76,
   ),
+  wolf: unit(item('Dire Wolf', {}, 0, 0, 'Wild. Hunts in packs near the towns.'), 70, 8, 128, 20, 1.1, 58),
+  bandit: unit(item('Bandit', {}, 0, 0, 'Wild. Guards a stolen item.'), 110, 11, 96, 20, 1.3, 58),
+  troll: unit(item('Forest Troll', {}, 0, 0, 'Wild. Slow and heavy blows.'), 460, 28, 88, 30, 1.7, 88),
+  golem: unit(item('Stone Golem', {}, 0, 0, 'Wild. Very tough and very slow.'), 700, 34, 66, 32, 2, 96),
+  dragon: {
+    ...unit(
+      item('Red Dragon', {}, 0, 0, 'Wild. Its fire burns everyone within 50 of the impact. Bring an army.'),
+      1500,
+      42,
+      92,
+      165,
+      1.9,
+      150,
+    ),
+    radius: 30,
+  },
 }
 export const tech = {
   saws: item(
@@ -750,8 +801,9 @@ export const advances = [
   ),
   item('Imperial Age', { food: 700, gold: 320, stone: 150 }, 36, 2, 'All forces and defenses gain 30% attack.'),
 ]
+const troopSet: ReadonlySet<string> = new Set(troops)
 export function isTroop(k: string): k is Troop {
-  return troops.some((t) => t === k)
+  return troopSet.has(k)
 }
 // Research that only one house can do.
 const exclusive: Partial<Record<Product, number>> = { scribe: 6, telehealth: 6 }
@@ -781,16 +833,30 @@ export function promotion(f: Pick<Faction, 'research'>, k: Kind) {
   const bonus = promotions[k as keyof typeof promotions]
   return bonus && f.research.includes(bonus.tech) ? bonus : undefined
 }
+const wild: Faction = {
+  house: 0,
+  age: 0,
+  stock: { food: 0, wood: 0, gold: 0, stone: 0 },
+  research: [],
+  kills: 0,
+  gathered: 0,
+}
+// Read only: every neutral creature of every battle shares the wild faction.
+export const factionOf = (b: Battle, side: Side): Readonly<Faction> => b.factions[side] ?? wild
 export function maxHp(b: Battle, p: Piece) {
-  const f = b.factions[p.side]
-  return stats[p.kind].hp + (promotion(f, p.kind)?.hp ?? 0) + (p.kind === 'hero' ? 70 * (heroLevel(f) - 1) : 0)
+  const f = factionOf(b, p.side)
+  const hero = p.kind === 'hero' ? 70 * (heroLevel(f) - 1) + bonus(f, 'hp') : 0
+  return stats[p.kind].hp + (promotion(f, p.kind)?.hp ?? 0) + hero
 }
 export function pieceName(b: Battle, p: Piece) {
-  const f = b.factions[p.side]
+  const f = factionOf(b, p.side)
   return localName(p.kind, f.house) ?? promotion(f, p.kind)?.name ?? stats[p.kind].name
 }
 export const monumentTicks = 1200
-export const isMilitary = (k: Kind) => isTroop(k) && k !== 'worker' && k !== 'cart'
+const soldiers: ReadonlySet<Kind> = new Set(
+  troops.filter((k) => k !== 'worker' && k !== 'cart' && !(k in creatures)),
+)
+export const isMilitary = (k: Kind) => soldiers.has(k)
 export const canGuard = (k: Kind) => isMilitary(k) && !['catapult', 'trebuchet', 'ram'].includes(k) && !isHealer(k)
 export const isHealer = (k: Kind) => k === 'medic' || k === 'nurse'
 export const canExplore = (k: Kind) => ['scout', 'knight', 'rider', 'lancer'].includes(k)
@@ -835,6 +901,7 @@ export type Piece = Point & {
   ready?: number
   stunned?: number
   inspired?: number
+  item?: number
   rally?: Point
   cargo?: { key: Material; amount: number }
   returning?: boolean
@@ -867,6 +934,7 @@ export type Faction = {
   alarm?: boolean
   kills: number
   valor?: number
+  items?: number[]
   gathered: number
   known?: number[]
   income?: { window: number; amounts: Cost }[]
@@ -900,6 +968,7 @@ export type Battle = {
   worked?: Record<number, number>
   mission?: { chapter: number; progress: number }
   shrines?: Shrine[]
+  items?: (Point & { item: number })[]
   options: Options
   tick: number
   nextId: number
@@ -976,20 +1045,23 @@ export function population(b: Battle, side: Side) {
 export const isBow = (k: Kind) => ['archer', 'bowman', 'rider', 'ranger'].includes(k)
 const mounted = (k: Kind) => canExplore(k)
 export function reach(b: Battle, p: Piece) {
-  const { research: r, house } = b.factions[p.side]
+  const f = factionOf(b, p.side)
+  const { research: r, house } = f
   return (
     stats[p.kind].range +
-    (promotion(b.factions[p.side], p.kind)?.range ?? 0) +
+    (promotion(f, p.kind)?.range ?? 0) +
     (isBow(p.kind) && r.includes('fletching') ? 40 : p.kind === 'catapult' && r.includes('engines') ? 75 : 0) +
     (house === 3 && isBow(p.kind) ? 30 : 0)
   )
 }
 export function speed(b: Battle, p: Piece) {
-  const { house, research } = b.factions[p.side]
+  const f = factionOf(b, p.side)
+  const { house, research } = f
   let n = stats[p.kind].speed
   if ((mounted(p.kind) && research.includes('stirrups')) || (p.kind === 'worker' && research.includes('carts')))
     n *= 1.2
   if (house === 2 && p.kind === 'knight') n *= 1.2
+  if (p.kind === 'hero') n *= 1 + bonus(f, 'pace')
   return n
 }
 export const chargeDistance = 100
@@ -1003,7 +1075,7 @@ export function damage(
   t?: Piece,
   power?: number,
 ) {
-  const f = b.factions[p.side]
+  const f = factionOf(b, p.side)
   let n = stats[p.kind].power + (promotion(f, p.kind)?.power ?? 0)
   if (!n) return 0
   if (p.id && lodging[p.kind]) for (const q of occupants(b, p)) n += isBow(q.kind) || q.kind === 'gunner' ? 5 : 2
@@ -1015,7 +1087,7 @@ export function damage(
   }
   if (f.house === 4 && mounted(p.kind)) n *= 1.2
   if (f.house === 5 && ['ram', 'catapult', 'trebuchet'].includes(p.kind)) n *= 1.25
-  if (p.kind === 'hero') n += 6 * (heroLevel(f) - 1)
+  if (p.kind === 'hero') n += 6 * (heroLevel(f) - 1) + bonus(f, 'power')
   if (f.age === 3) n *= 1.3
   if ((p.inspired ?? 0) > b.tick) n *= 1.3
   n = power ?? n
@@ -1040,7 +1112,9 @@ export function damage(
     if (p.kind === 'ram' && !isTroop(t.kind)) n *= 9
     if (p.kind === 'breaker' && !isTroop(t.kind)) n *= 2
     if (t.kind === 'ram' && (isBow(p.kind) || !isTroop(p.kind))) n *= 0.15
-    const r = b.factions[t.side].research
+    const foe = factionOf(b, t.side)
+    const r = foe.research
+    if (t.kind === 'hero') n -= bonus(foe, 'armor')
     if (r.includes('armor') && isTroop(t.kind) && p.kind !== 'bowman' && p.kind !== 'gunner') n -= 3
     if (
       p.kind !== 'gunner' &&

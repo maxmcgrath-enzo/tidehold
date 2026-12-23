@@ -29,6 +29,7 @@ import {
   isMilitary,
   heroes,
   localName,
+  neutral,
   recharge,
   lodging,
   occupants,
@@ -171,7 +172,9 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               </small>
               {!mine ? (
                 <small>
-                  {allied(b, p.side, side) ? 'Ally' : 'Enemy'} {b.options.players?.[p.side].name}
+                  {p.side === neutral
+                    ? 'Wild creature'
+                    : (allied(b, p.side, side) ? 'Ally ' : 'Enemy ') + (b.options.players?.[p.side].name ?? '')}
                 </small>
               ) : p.kind === 'cart' ? (
                 <small>{a && z ? routeIncome(a, z) + ' gold / trip' : 'Awaiting route'}</small>
@@ -392,7 +395,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                     s={{
                       name: heroes[house].power + ' (V)',
                       cost: {},
-                      seconds: recharge / 10,
+                      seconds: recharge(b.factions[side]) / 10,
                       age: 0,
                       description: heroes[house].text,
                     }}

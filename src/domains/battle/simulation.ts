@@ -1,5 +1,11 @@
 import {
   allied,
+  bonus,
+  factionOf,
+  items,
+  maxItems,
+  neutral,
+  pieceName,
   chargeDistance,
   canGuard,
   report,
@@ -54,14 +60,24 @@ function produce(b: Battle, p: Piece) {
     }
   }
 }
+// A creature that was hit a moment ago looks and runs farther, so archers cannot kill it for free.
+const provoked = (b: Battle, p: Piece) => p.side === neutral && b.tick - (p.hit ?? -99) < 30
+const widest = Math.max(...Object.values(stats).map((s) => s.radius))
 function opponent(b: Battle, p: Piece, ward?: Piece) {
   if (p.kind === 'worker' || p.stance === 'Passive' || !stats[p.kind].power) return
   const s = stats[p.kind]
-  const range = Math.max(reach(b, p), s.speed && p.stance !== 'Hold' && p.kind !== 'trebuchet' ? 191 : 0)
+  const range = Math.max(
+    reach(b, p),
+    s.speed && p.stance !== 'Hold' && p.kind !== 'trebuchet' ? (provoked(b, p) ? 420 : 191) : 0,
+  )
   let best: Piece | undefined,
     value = Infinity
+  // Most pieces are far away, so reject them before the slower checks.
+  const far = range + widest
   for (const q of b.pieces) {
+    if (Math.abs(p.x - q.x) > far || Math.abs(p.y - q.y) > far) continue
     if (allied(b, p.side, q.side) || q.sheltered || q.hp <= 0) continue
+    if (p.side === neutral && !isTroop(q.kind)) continue
     const radius = stats[q.kind].radius
     if (Math.abs(p.x - q.x) > range + radius || Math.abs(p.y - q.y) > range + radius) continue
     if (ward && (!isTroop(q.kind) || dist(ward, q) > 215 + radius)) continue
@@ -205,6 +221,8 @@ function lodge(b: Battle, p: Piece) {
   p.hp = Math.min(maxHp(b, p), p.hp + dt * 3)
 }
 function act(b: Battle, p: Piece) {
+  // Resting creatures look around twice each second. This keeps large matches fast.
+  if (p.side === neutral && !p.moving && !p.cooldown && !p.windup && (b.tick + p.id) % 5) return
   p.moving = false
   p.working = false
   p.cooldown = Math.max(0, p.cooldown - dt)
@@ -265,11 +283,12 @@ function act(b: Battle, p: Piece) {
   if (p.stance === 'Defensive' && !order) {
     // Chase only near the post, then go back to it.
     const post = (p.post ??= { x: p.x, y: p.y })
-    if (q && dist(post, q) > 240) q = undefined
+    if (q && dist(post, q) > (provoked(b, p) ? 420 : 240)) q = undefined
     if (!q && dist(post, p) > 30) {
       walk(b, p, post, 12)
       return
     }
+    if (!q && p.side === neutral) p.hp = Math.min(maxHp(b, p), p.hp + maxHp(b, p) * 0.025)
   }
   if (!q) return followRoute(b, p)
   if (walk(b, p, q, reach(b, p) + stats[q.kind].radius) && p.cooldown <= 0) strike(b, p, q)
@@ -307,7 +326,7 @@ function separate(b: Battle) {
 }
 function houseCalls(b: Battle) {
   for (const q of b.pieces) {
-    const f = b.factions[q.side]
+    const f = factionOf(b, q.side)
     if (q.kind !== 'house' || q.progress < 1 || f.house !== 6) continue
     const remote = f.research.includes('telehealth')
     for (const p of b.pieces) {
@@ -317,6 +336,20 @@ function houseCalls(b: Battle) {
       p.hp = Math.min(cap, p.hp + (remote ? 5 : 3))
       p.healed = b.tick
     }
+  }
+}
+function tendHeroes(b: Battle) {
+  for (const p of b.pieces) {
+    if (p.kind !== 'hero' || p.sheltered) continue
+    const f = b.factions[p.side]
+    p.hp = Math.min(maxHp(b, p), p.hp + dt * bonus(f, 'mend'))
+    const found = b.items?.find((i) => dist(i, p) < 60)
+    if (!found || (f.items?.length ?? 0) >= maxItems) continue
+    const { name, text, hp } = items[found.item]
+    b.items = b.items!.filter((i) => i !== found)
+    f.items = [...(f.items ?? []), found.item]
+    p.hp += hp ?? 0
+    report(b, p.side, p, pieceName(b, p) + ' found ' + name + '. ' + text)
   }
 }
 function controlShrines(b: Battle) {
@@ -395,6 +428,7 @@ export function step(b: Battle, count = 1) {
           break
         }
       }
+    tendHeroes(b)
     controlShrines(b)
     checkMission(b)
     separate(b)
