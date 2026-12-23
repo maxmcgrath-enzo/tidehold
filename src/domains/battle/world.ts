@@ -2,6 +2,7 @@ import {
   allied,
   type Battle,
   type Camp,
+  type Pack,
   type Trace,
   type Kind,
   type Side,
@@ -386,11 +387,24 @@ function travel(b: Battle, from: Point, to: Point) {
   return Math.min(...crossings(b).map((y) => dist(from, { x: river(y, b), y }) + dist({ x: river(y, b), y }, to)))
 }
 // The first creature of a pack is the strongest and carries the item.
-const packs: Record<Camp['pack'], Troop[]> = {
+const packs: Record<Pack, Troop[]> = {
   weak: ['bandit', 'wolf', 'wolf'],
   troll: ['troll', 'bandit', 'bandit'],
   golem: ['golem', 'wolf', 'wolf'],
   dragon: ['dragon'],
+  spider: ['spider', 'spider', 'spider'],
+  undead: ['skeleton', 'skeleton', 'skeleton'],
+  ogre: ['ogre', 'wolf', 'wolf'],
+  griffin: ['griffin', 'griffin'],
+  giant: ['giant', 'skeleton', 'skeleton'],
+  hydra: ['hydra'],
+}
+// Random land changes between creatures of the same strength.
+const kin: Partial<Record<Pack, Pack[]>> = {
+  weak: ['weak', 'spider', 'undead'],
+  troll: ['troll', 'ogre'],
+  golem: ['golem', 'griffin', 'giant'],
+  dragon: ['dragon', 'hydra'],
 }
 function populate(b: Battle, { x, y, pack, item }: Camp, camp?: number) {
   packs[pack].forEach((kind, i) => {
@@ -482,8 +496,10 @@ function placeCamps(b: Battle) {
     if (best) taken.push(best, ...(paired ? [mirror(best)] : []))
     return best
   }
-  const settle = (at: Point | undefined, pack: Camp['pack'], item: number, paired = true) => {
+  const settle = (at: Point | undefined, base: Pack, item: number, paired = true) => {
     if (!at) return
+    const choice = (land && kin[base]) || [base]
+    const pack = choice[Math.floor(rng() * choice.length)]
     for (const { x, y } of paired ? [at, mirror(at)] : [at]) {
       const camp: Camp = { x, y, pack, item }
       if (land) for (const d of deposits(b)) if (d.key === 'wood' && dist(camp, d) < 100) b.taken[d.id] = d.amount

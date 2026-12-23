@@ -243,8 +243,21 @@ i.fortArt {
     0 0 0 1px #d1ae736b,
     inset 0 0 5px black;
 }
+.tabs.maps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.maps button {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.maps button:last-child {
+  justify-content: center;
+}
 .maps button span {
-  text-align: left;
+  text-align: center;
   line-height: 1.15;
 }
 .maps small {
@@ -1041,5 +1054,10 @@ i.fortArt {
   }
   .battle .top .stock {
     font-size: 12px;
+  }
+}
+@media (max-width: 620px) {
+  .tabs.maps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

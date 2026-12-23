@@ -27,7 +27,71 @@ export const resources = ['food', 'wood', 'gold', 'stone'] as const
 export type Material = (typeof resources)[number]
 export type Cost = Partial<Record<Material, number>>
 export const ages = ['Founding', 'Guild', 'Crown', 'Imperial']
-export const maps = ['Kingsford', 'Amber Vale', 'Pinewatch'] as const
+// The kinds of land. `bridges` are parts of the northern half, and `middle` adds one in the center.
+// `trees` are the chances of the third and the second tree. `forest` and `mines` scale the wild supplies.
+export const regions = [
+  {
+    name: 'Kingsford',
+    text: 'Green fields, two crossings',
+    bridges: [0.2865],
+    middle: false,
+    trees: [0.16, 0.44],
+  },
+  {
+    name: 'Amber Vale',
+    text: 'Autumn woods, one crossing',
+    bridges: [],
+    middle: true,
+    trees: [0.61, 0.32],
+    forest: 0.8,
+  },
+  {
+    name: 'Pinewatch',
+    text: 'Deep forest, three crossings',
+    bridges: [0.182],
+    middle: true,
+    trees: [0.12, 0.86],
+    forest: 1.3,
+  },
+  { name: 'Frostfell', text: 'Snow, five crossings', bridges: [0.12, 0.31], middle: true, trees: [0.2, 0.6] },
+  {
+    name: 'Sunscar',
+    text: 'Desert, few trees, rich mines',
+    bridges: [0.2, 0.37],
+    middle: false,
+    trees: [0.2, 0.5],
+    forest: 0.3,
+    mines: 2,
+  },
+  {
+    name: 'Ashmoor',
+    text: 'Burnt land, a river of lava, one crossing',
+    bridges: [],
+    middle: true,
+    trees: [0.2, 0.3],
+    forest: 0.6,
+    mines: 1.5,
+  },
+  {
+    name: 'Mirewood',
+    text: 'Swamp, dense trees, a winding river',
+    bridges: [0.16, 0.34],
+    middle: true,
+    trees: [0.2, 0.3],
+    forest: 1.6,
+    sway: 1.3,
+  },
+] as {
+  name: string
+  text: string
+  bridges: number[]
+  middle: boolean
+  trees: number[]
+  forest?: number
+  mines?: number
+  sway?: number
+}[]
+export const maps = regions.map((r) => r.name)
 export const starts = ['Frontier', 'Town', 'Stronghold', 'Imperial'] as const
 export const houses: { name: string; elite: Troop; bonus: string; names?: Partial<Record<Kind, string>> }[] = [
   { name: 'Westmere', elite: 'warden', bonus: 'Farms yield 20% more food. Villagers gather 10% faster.' },
@@ -321,7 +385,19 @@ export const buildings = [
   'monument',
 ] as const
 // The number is the experience that a kill gives to a hero.
-export const creatures = { wolf: 1, bandit: 2, troll: 4, golem: 5, dragon: 12 }
+export const creatures = {
+  wolf: 1,
+  bandit: 2,
+  troll: 4,
+  golem: 5,
+  dragon: 12,
+  spider: 1,
+  skeleton: 2,
+  ogre: 4,
+  griffin: 4,
+  hydra: 12,
+  giant: 6,
+}
 export const troops = [
   'worker',
   'sword',
@@ -350,6 +426,12 @@ export const troops = [
   'troll',
   'golem',
   'dragon',
+  'spider',
+  'skeleton',
+  'ogre',
+  'griffin',
+  'hydra',
+  'giant',
 ] as const
 export type Building = (typeof buildings)[number]
 export type Troop = (typeof troops)[number]
@@ -794,6 +876,12 @@ export const stats: Record<Kind, Stats> = {
   bandit: unit(item('Bandit', {}, 0, 0, 'Wild. Guards a stolen item.'), 110, 11, 96, 20, 1.3, 58),
   troll: unit(item('Forest Troll', {}, 0, 0, 'Wild. Slow and heavy blows.'), 460, 28, 88, 30, 1.7, 88),
   golem: unit(item('Stone Golem', {}, 0, 0, 'Wild. Very tough and very slow.'), 700, 34, 66, 32, 2, 96),
+  spider: unit(item('Giant Spider', {}, 0, 0, 'Wild. Fast and fragile.'), 80, 9, 118, 22, 0.9, 60),
+  skeleton: unit(item('Skeleton', {}, 0, 0, 'Wild. Guards old graves.'), 120, 12, 86, 20, 1.3, 58),
+  ogre: unit(item('Ogre', {}, 0, 0, 'Wild. Hits hard with a club.'), 420, 32, 84, 30, 1.9, 88),
+  griffin: unit(item('Griffin', {}, 0, 0, 'Wild. Quick and dangerous.'), 330, 24, 132, 28, 1.2, 92),
+  hydra: unit(item('Hydra', {}, 0, 0, 'Wild. Three heads and much gold.'), 1500, 46, 70, 42, 1.3, 140),
+  giant: unit(item('Frost Giant', {}, 0, 0, 'Wild. Very strong and slow.'), 820, 40, 72, 34, 2.1, 112),
   dragon: {
     ...unit(
       item('Red Dragon', {}, 0, 0, 'Wild. Its fire burns everyone within 50 of the impact. Bring an army.'),
@@ -1088,7 +1176,9 @@ export const score = (f: Faction) => Math.floor(f.gathered / 10) + 25 * f.kills 
 // A shrine pays gold unless it has a key.
 export type Shrine = Point & { control: number; contested?: boolean; claimant?: Side; key?: Material }
 // Creatures come back to a camp some time after it falls. `due` is the tick of the return.
-export type Camp = Point & { pack: 'weak' | 'troll' | 'golem' | 'dragon'; item: number; due?: number }
+export type Pack =
+  'weak' | 'spider' | 'undead' | 'troll' | 'ogre' | 'golem' | 'griffin' | 'giant' | 'dragon' | 'hydra'
+export type Camp = Point & { pack: Pack; item: number; due?: number }
 export const captureTicks = 60
 export const shrineOwner = (s: Shrine) =>
   s.control === captureTicks ? (s.claimant ?? 0) : s.control === -captureTicks ? 1 : undefined

@@ -1,12 +1,14 @@
 import { useMemo } from 'react'
-import { type Commander, houses, maps, sizes, starts, stats, type Options } from '../catalog'
+import { looks } from './terrain'
+import { type Commander, houses, maps, regions, sizes, starts, stats, type Options } from '../catalog'
 import { crossings, river, worldWidth, worldHeight, deposits } from '../world'
 export function Crest({ house }: { house: number }) {
-  // Houses 3 to 5 reuse the painted crests in another color.
+  // The second sheet holds Enzo, Thornwood, Highmoor and Duskhaven.
+  const cell = [0, 1, 2, 1, 2, 3, 0][house]
   const style =
-    house === 6
-      ? { background: 'url(/art/enzo.svg) center/contain no-repeat' }
-      : { backgroundPosition: (house % 3) * 50 + '% center', filter: house > 2 ? 'hue-rotate(110deg)' : undefined }
+    house > 2
+      ? { background: `url(/art/blazons.webp) ${(cell % 2) * 100}% ${cell > 1 ? 100 : 0}% / 200% 200% no-repeat` }
+      : { backgroundPosition: cell * 50 + '% center' }
   return <i className="crest" style={style} />
 }
 type View = { map: number; size?: number; count?: number; players?: Commander[] }
@@ -39,18 +41,18 @@ export function MapView({ map, size = 0, count = 2, players }: View) {
   const water = Array.from({ length: H / 40 + 2 }, (_, i) => river(i * 40, board) + ',' + i * 40).join(' ')
   return (
     <svg className="preview" viewBox={'0 0 ' + W + ' ' + H} aria-hidden="true">
-      <rect width={W} height={H} fill={['#899452', '#b39554', '#63785e'][map]} />
+      <rect width={W} height={H} fill={looks[map].map} />
       {paths.map((d, i) => (
         <path
           key={i}
           d={d}
-          stroke={[['#37492b', '#813e19', '#1d3c36'][map], '#d5ceab', '#ffd568', '#b43621'][i]}
+          stroke={[looks[map].tree, '#d5ceab', '#ffd568', '#b43621'][i]}
           strokeLinecap="round"
           strokeWidth={i ? 55 : 112}
         />
       ))}
-      <polyline points={water} fill="none" stroke="#2a5968" strokeWidth={245} />
-      <polyline points={water} fill="none" stroke="#518b94" strokeWidth={161} />
+      <polyline points={water} fill="none" stroke={looks[map].river[6]} strokeWidth={245} />
+      <polyline points={water} fill="none" stroke={looks[map].river[4]} strokeWidth={161} />
       {crossings(board).map((y) => (
         <g key={y}>
           <rect
@@ -66,6 +68,9 @@ export function MapView({ map, size = 0, count = 2, players }: View) {
       ))}
     </svg>
   )
+}
+export function RandomMap({ setMap }: { setMap: (n: number) => void }) {
+  return <button onClick={() => setMap(Math.floor(Math.random() * maps.length))}>Surprise me</button>
 }
 export function SizeTabs({ size, setSize }: { size: number; setSize: (n: number) => void }) {
   return (
@@ -116,10 +121,11 @@ export function Setup({ solo, house, map, size, start, setMap, setSize, choose, 
             <MapView map={i} size={size} />
             <span>
               {name}
-              <small>{['Two bridges', 'One bridge', 'Three bridges'][i]}</small>
+              <small>{regions[i].text}</small>
             </span>
           </button>
         ))}
+        <RandomMap setMap={setMap} />
       </div>
       <SizeTabs size={size} setSize={setSize} />
       <h3>{solo ? 'Starting settlement' : 'Host settlement'}</h3>

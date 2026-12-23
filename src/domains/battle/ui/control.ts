@@ -309,7 +309,7 @@ export class Control {
   async start(main: HTMLCanvasElement, mini: HTMLCanvasElement) {
     this.quit = false
     const run = ++this.run
-    const art = await loadArt(this.b.factions.length)
+    const art = await loadArt(this.b.factions.length, this.b.options.map)
     if (this.quit || this.run !== run) return
     const f = (this.field = new Field(main, mini, this.b, this.side, art))
     f.memory = loadSightings(this.session)

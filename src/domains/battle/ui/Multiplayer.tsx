@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import type { Lobby, Listing } from '@/domains/rooms'
 import { colors, houses, levels, maxPlayers, maps, sizes, starts, type Level } from '../catalog'
-import { Crest, MapView, SizeTabs } from './Setup'
+import { Crest, MapView, SizeTabs, RandomMap } from './Setup'
 import { exchange, forgetSeat, online, RoomError, type Session, type Seat } from './session'
 import './lobby.css'
 
@@ -404,6 +404,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
                       {m}
                     </button>
                   ))}
+                  <RandomMap setMap={setMap} />
                 </div>
                 <SizeTabs size={size} setSize={setSize} />
                 <h3>Starting settlement</h3>

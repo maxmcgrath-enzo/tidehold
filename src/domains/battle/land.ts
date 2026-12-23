@@ -1,4 +1,4 @@
-import type { Material, Options, Point } from './catalog'
+import { regions, type Material, type Options, type Point } from './catalog'
 
 export function random(seed: number) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
@@ -29,7 +29,6 @@ export const rowHeight = 1296,
   maxCols = 4,
   maxRows = 10
 export const landWidth = (cols: number) => 2160 * (cols + 1)
-const pattern = [[0.2865], [], [0.182]]
 
 function survey({ map, seed = 0, size = 0, start, players }: Options): Land {
   const rng = random(seed ^ 0x2f6e2b1)
@@ -43,7 +42,7 @@ function survey({ map, seed = 0, size = 0, start, players }: Options): Land {
   const W = landWidth(cols),
     H = rowHeight * rows
   const bend = between(260, 520) * (rng() < 0.5 ? -1 : 1),
-    sway = bend * between(0.2, 0.45),
+    sway = bend * between(0.2, 0.45) * (regions[map].sway ?? 1),
     ripple = between(60, 110),
     drift = ripple * between(0.1, 0.25)
   // Only odd waves, or the two banks would differ.
@@ -53,7 +52,11 @@ function survey({ map, seed = 0, size = 0, start, players }: Options): Land {
   // Tall maps repeat the bridges. Each bridge has a twin at the same distance from the other end.
   const parts = Math.max(1, Math.round(H / 4800))
   const all = Array.from({ length: parts }, (_, i) =>
-    [...pattern[map], ...(map ? [0.5] : []), ...pattern[map].map((f) => 1 - f)].map((f) => (i + f) / parts),
+    [
+      ...regions[map].bridges,
+      ...(regions[map].middle ? [0.5] : []),
+      ...regions[map].bridges.map((f) => 1 - f).reverse(),
+    ].map((f) => (i + f) / parts),
   ).flat()
   const north = all
     .slice(0, Math.floor(all.length / 2))
@@ -121,7 +124,7 @@ export function nodesOf(land: Land) {
     for (let dy = -80; dy <= 80; dy += 80)
       for (let dx = -80; dx <= 80; dx += 80)
         if (squares.get(square(x + dx, y + dy))?.some((r) => dist(r, { x, y }) < gap)) return
-    const tree = rng() < [0.16, 0.61, 0.12][map] ? 2 : rng() < [0.44, 0.32, 0.86][map] ? 1 : 0
+    const tree = rng() < regions[map].trees[0] ? 2 : rng() < regions[map].trees[1] ? 1 : 0
     const sprite = key === 'stone' ? 4 : key === 'gold' ? 5 : key === 'food' ? 3 : tree
     put(x, y, key, sprite, (key === 'wood' ? 114 : key === 'food' ? 72 : 90) * (0.76 + rng() * 0.4))
   }
@@ -202,18 +205,19 @@ export function nodesOf(land: Land) {
     sites.every((s) => dist(s, p) > 640) &&
     roads.every(([a, z]) => roadGap(p, a, z) > 80)
   const count = Math.round((W * H) / 330000)
+  const { forest = 1, mines = 1 } = regions[map]
   for (let i = 0; i < count; i++) {
     const at = { x: 60 + rng() * (W / 2 - 330), y: 60 + rng() * (H - 120) }
     const kind = i % 6
-    if (kind === 0) cluster(at, 12, 90, 'gold', open)
-    else if (kind === 1) cluster(at, 10, 90, 'stone', open)
+    if (kind === 0) cluster(at, 12 * mines, 90 * Math.sqrt(mines), 'gold', open)
+    else if (kind === 1) cluster(at, 10 * mines, 90 * Math.sqrt(mines), 'stone', open)
     else if (kind === 2) {
       cluster(at, 6, 80, 'food', open)
       const deer = { x: at.x + 130, y: at.y }
       if (deer.x < river(deer.y) - 260 && open(deer)) put(deer.x, deer.y, 'food', 6, 62, 300)
     } else {
       const r = 110 + rng() * 170
-      cluster(at, Math.round((r * r * [1, 0.8, 1.3][map]) / 620), r, 'wood', open)
+      cluster(at, Math.round((r * r * forest) / 620), r, 'wood', open)
     }
   }
   return (land.nodes = list)

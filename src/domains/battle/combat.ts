@@ -60,7 +60,7 @@ function reward(b: Battle, side: Side, t: Piece) {
   const amount = 8 * worth(t.kind)
   collect(b, side, 'gold', amount)
   trace(b, { ...position(t), tick: b.tick, type: 'income', side, key: 'gold', amount })
-  if (t.kind !== 'dragon') return
+  if (t.kind !== 'dragon' && t.kind !== 'hydra') return
   b.factions.forEach((f, i) => {
     if (f.defeated) return
     const friend = allied(b, i, side)

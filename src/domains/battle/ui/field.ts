@@ -21,6 +21,8 @@ import {
   worldWidth,
   worldHeight,
   visible,
+  explored,
+  dist,
   tilt,
   river,
   home,
@@ -431,6 +433,15 @@ export class Field {
       g.fillStyle = 'rgba(199,249,255,' + (0.32 + 0.27 * Math.sin(y / 17)) + ')'
       g.fillRect(river(y, b) + s.x, y * tilt, 8, 1.5)
     }
+    // A lair stays on the ground while its creatures are away, until somebody builds there.
+    for (const c of b.camps ?? []) {
+      if (Math.abs(c.x - this.center.x) > this.w / this.zoom || Math.abs(c.y - this.center.y) > this.h / this.zoom)
+        continue
+      if (!explored(b, this.side, c) || b.shrines?.some((s) => dist(s, c) < 50)) continue
+      if (b.pieces.some((p) => !isTroop(p.kind) && dist(p, c) < 160)) continue
+      const nest = c.pack === 'dragon' || c.pack === 'hydra'
+      sprite(g, this.art.shrines, nest ? 4 : 5, c.x, (c.y - 45) * tilt, nest ? 150 : 104)
+    }
     for (const s of b.shrines ?? []) {
       const owner = shrineOwner(s)
       const x = s.x,
@@ -438,7 +449,8 @@ export class Field {
       g.lineWidth = 2
       oval(g, x, y, 109, '#ecc88926', tilt)
       oval(g, x, y, 109, owner === undefined ? '#f9ce7f99' : colors[owner], tilt, true)
-      sprite(g, this.art.frontier, 5, x, y + 17, 112)
+      if (s.key) sprite(g, this.art.shrines, ['wood', 'food', 'stone', 'gold'].indexOf(s.key), x, y + 24, 132)
+      else sprite(g, this.art.frontier, 5, x, y + 17, 112)
       g.fillStyle = '#171916'
       g.fillRect(x - 34, y - 112, 68, 8)
       g.fillStyle = colors[s.claimant ?? (s.control < 0 ? 1 : 0)]

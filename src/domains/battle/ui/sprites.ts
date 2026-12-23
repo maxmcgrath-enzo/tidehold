@@ -3,6 +3,8 @@ import { creatures, troops, buildings, promotion, isTroop, type Faction, type Ki
 const houseArt: Kind[] = ['nurse', 'sentinel', 'ranger', 'lancer', 'house', 'hall']
 export function artFor(kind: Kind, age = 0, f?: Pick<Faction, 'house' | 'research'>, deployed = true) {
   const wild = Object.keys(creatures).indexOf(kind)
+  // The last cell of the first sheet is the item chest.
+  if (wild >= 5) return { sheet: 'beasts', index: wild - 5 } as const
   if (wild >= 0) return { sheet: 'creatures', index: wild } as const
   if (kind === 'hero' && f?.house !== 4)
     return { sheet: 'heroes', index: [0, 1, 2, 3, 0, 4, 5][f?.house ?? 0] } as const

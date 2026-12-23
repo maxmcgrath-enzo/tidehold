@@ -6,7 +6,66 @@ export function canvas(w: number, h: number) {
   c.height = h
   return c.getContext('2d')!
 }
-export async function loadArt(count = 2) {
+// The colors of each region. The river goes from the outer bank to the middle.
+type Look = {
+  map: string
+  tree: string
+  base: string
+  grass: number
+  wash: string
+  river: string[]
+  spots: string[]
+  trees?: number[]
+}
+const water = ['#82b9a8', '#408a8d', '#327886', '#225973']
+const sand = ['#725b37', '#bd9d6b', '#efcf8d']
+const meadows = { base: '#71854a', grass: 0.58, river: [...sand, ...water], spots: ['#33452352', '#fce58545'] }
+export const looks: Look[] = [
+  { ...meadows, map: '#899452', tree: '#37492b', wash: '#19424136' },
+  { ...meadows, map: '#b39554', tree: '#813e19', wash: '#a865264f' },
+  { ...meadows, map: '#63785e', tree: '#1d3c36', wash: '#08374256' },
+  {
+    map: '#dfe8ee',
+    tree: '#5d7f8c',
+    base: '#dfe9f1',
+    grass: 0.1,
+    wash: '#dcebf666',
+    river: ['#8fa3b0', '#c3d3de', '#f4fbff', '#bfe3f0', '#8cc4dc', '#6cabc9', '#4f8fb3'],
+    spots: ['#8fb0c84a', '#ffffff70'],
+    trees: [1, 0, 0],
+  },
+  {
+    map: '#d9b578',
+    tree: '#6d7a35',
+    base: '#d8b070',
+    grass: 0.08,
+    wash: '#e3b56a55',
+    river: ['#8a6536', '#c79a58', '#f0d391', '#7fc4b4', '#3f9d9b', '#2f8791', '#246a7c'],
+    spots: ['#a8743a45', '#ffe9b060'],
+    trees: [2, 3, 3],
+  },
+  {
+    map: '#4d4442',
+    tree: '#1f1a19',
+    base: '#4a4240',
+    grass: 0.12,
+    wash: '#2a1c1c66',
+    river: ['#1d1514', '#33211c', '#5a2415', '#a5331a', '#e0561b', '#f58a24', '#ffc247'],
+    spots: ['#1c151566', '#8a5a4038'],
+    trees: [4, 4, 4],
+  },
+  {
+    map: '#55663f',
+    tree: '#26361f',
+    base: '#4f6038',
+    grass: 0.4,
+    wash: '#1f3a2566',
+    river: ['#3d3a22', '#5d5a33', '#7c7a48', '#7f9f6a', '#5f9a86', '#417568', '#1f3f3a'],
+    spots: ['#1e2f1c60', '#b9c46a35'],
+    trees: [5, 5, 5],
+  },
+]
+export async function loadArt(count = 2, map = 0) {
   const [
     army,
     labor,
@@ -30,6 +89,9 @@ export async function loadArt(count = 2) {
     remnants,
     assault,
     masonry,
+    beasts,
+    shrines,
+    trees,
   ] = await Promise.all(
     [
       'army',
@@ -54,6 +116,9 @@ export async function loadArt(count = 2) {
       'remnants',
       'assault',
       'masonry',
+      'beasts',
+      'shrines',
+      'trees',
     ].map(async (key) => {
       const image = new Image()
       image.src = '/art/' + key + '.webp'
@@ -82,6 +147,21 @@ export async function loadArt(count = 2) {
     ctx.putImageData(img, 0, 0)
     return ctx.canvas
   }
+  // The same sheet with the trees of this region in its first three cells.
+  function grove() {
+    const cells = looks[map].trees
+    if (!cells) return wilds
+    const g = canvas(wilds.width, wilds.height),
+      w = wilds.width / 3,
+      h = wilds.height / 2
+    g.drawImage(wilds, 0, 0)
+    g.clearRect(0, 0, wilds.width, h)
+    cells.forEach((cell, i) => {
+      const from = [(cell % 3) * (trees.width / 3), Math.floor(cell / 3) * (trees.height / 2)]
+      g.drawImage(trees, from[0], from[1], trees.width / 3, trees.height / 2, i * w, 0, w, h)
+    })
+    return g.canvas
+  }
   function banners(src: HTMLImageElement) {
     return Array.from({ length: count }, (_, side) => (!side && src !== strongholds ? src : tint(src, side)))
   }
@@ -100,12 +180,14 @@ export async function loadArt(count = 2) {
     heroes: banners(heroes),
     champion: banners(champion),
     creatures: [creatures],
+    beasts: [beasts],
+    shrines,
     works: banners(works),
     assault: banners(assault),
     masonry: banners(masonry),
     remnants,
     frontier,
-    wilds,
+    wilds: grove(),
     meadow,
     bridge,
   }
@@ -152,22 +234,22 @@ export function terrain(b: Battle, art: Art) {
     rng = random((b.options.seed ?? 0) ^ 991),
     // The amount of detail for the map that these counts were made for.
     more = Math.max(1, (W * H) / (4320 * 5184))
-  const map = b.options.map
+  const look = looks[b.options.map]
   g.scale(s, tilt * s)
-  g.fillStyle = '#71854a'
+  g.fillStyle = look.base
   g.fillRect(0, 0, W, H)
-  g.globalAlpha = 0.58
+  g.globalAlpha = look.grass
   g.fillStyle = g.createPattern(art.meadow, 'repeat')!
   g.fillRect(0, 0, W, H)
   g.globalAlpha = 1
-  g.fillStyle = ['#19424136', '#a865264f', '#08374256'][map]
+  g.fillStyle = look.wash
   g.fillRect(0, 0, W, H)
   for (let i = 0; i < 390 * more; i++) {
     const x = rng() * W,
       y = rng() * H,
       r = 65 + rng() * 270
     const grad = g.createRadialGradient(x, y, 0, x, y, r)
-    grad.addColorStop(0, rng() > 0.5 ? '#33452352' : '#fce58545')
+    grad.addColorStop(0, look.spots[rng() > 0.5 ? 0 : 1])
     grad.addColorStop(1, 'transparent')
     g.fillStyle = grad
     g.fillRect(x - r, y - r, 2 * r, 2 * r)
@@ -234,8 +316,7 @@ export function terrain(b: Battle, art: Art) {
     if (i % 12 === 0) oval(g, x, y, rng() * 2.8, '#ffefadbb', 1)
     if (i % 109 === 0) sprite(g, art.wilds, 4, x, y, 9 + rng() * 17)
   }
-  const colors = ['#725b37', '#bd9d6b', '#efcf8d', '#82b9a8', '#408a8d', '#327886', '#225973']
-  colors.forEach((color, i) => {
+  look.river.forEach((color, i) => {
     g.fillStyle = color
     g.filter = i > 1 ? 'blur(4px)' : 'none'
     g.beginPath()

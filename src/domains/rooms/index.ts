@@ -4,6 +4,7 @@ import {
   newMatch,
   starts,
   sizes,
+  maps,
   houses,
   levels,
   step,
@@ -38,7 +39,12 @@ const request = z.object({
     .max(houses.length - 1)
     .optional(),
   computer: z.enum(levels).optional(),
-  map: z.number().int().min(0).max(2).default(0),
+  map: z
+    .number()
+    .int()
+    .min(0)
+    .max(maps.length - 1)
+    .default(0),
   size: z
     .number()
     .int()
@@ -215,7 +221,7 @@ export async function playRoom(raw: unknown) {
           return { code, side: 0, lobby }
       } else {
         // Older clients create invite-only instant duels.
-        const battle = createBattle({ map, house, start: input.start, difficulty: 'Duel' })
+        const battle = createBattle({ map: map % 3, house, start: input.start, difficulty: 'Duel' })
         if (await storage.create(code, token, now, JSON.stringify({ battle, last: [0, 0] })))
           return { code, side: 0, waiting: true }
       }

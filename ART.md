@@ -138,3 +138,7 @@ BOTTOM RIGHT, chest, seed 26: An open wooden treasure chest with iron bands, ful
 Each prompt ends with: Full body, turned toward the bottom left of the picture. Highly detailed realistic oil-painted 3D render, AAA medieval fantasy strategy game monster, not cartoon, not flat. Golden sunlight from upper left, deep ambient occlusion. Seen from slightly above in three-quarter view. One single isolated subject, centered, entire subject visible with wide margins, on a plain pure white background, no ground, no shadow, no text.
 
 `heroes.webp`, `champion.webp` and the four troops in `houses.webp` were painted with Gemini image generation, with four soldiers of this game as the style reference. The cut-out step also raised brightness and saturation a little. `labor.webp` shows villagers at work and with their loads.
+
+## public/art/beasts.webp, shrines.webp, trees.webp and blazons.webp
+
+Made with the built-in imagegen tool, with creatures.webp, frontier.webp, wilds.webp and crests.webp as the style references. Sheets of 3 by 2 cells on a flat background that was cut out afterwards. Beasts: giant spider, skeleton warrior, ogre, griffin, three-headed hydra, frost giant. Shrines: wood, food, stone, gold, a dragon nest and a creature camp. Trees: snowy pine, bare winter oak, date palm, acacia, burnt tree, swamp willow. Blazons (2 by 2): a cottage in two hands for Enzo, a stag and oak for Thornwood, a horse for Highmoor and a raven for Duskhaven.

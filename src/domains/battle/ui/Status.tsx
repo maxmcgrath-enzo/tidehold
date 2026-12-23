@@ -175,7 +175,9 @@ export function Supplies({ c, node }: { c: Control; node: Deposit }) {
     ? 'Felled timber'
     : stock
       ? 'Provisions'
-      : ['Oak', 'Pine', 'Maple', 'Berries', 'Stone', 'Gold', 'Stag', 'Sheep', 'Boar'][node.sprite]
+      : node.sprite < 3 && b.options.map > 2
+        ? 'Tree'
+        : ['Oak', 'Pine', 'Maple', 'Berries', 'Stone', 'Gold', 'Stag', 'Sheep', 'Boar'][node.sprite]
   const age = b.factions[side].age
   return (
     <>

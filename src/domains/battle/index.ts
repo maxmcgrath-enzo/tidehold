@@ -8,6 +8,7 @@ export {
   maxPlayers,
   starts,
   sizes,
+  maps,
   stepMs,
   type Commander,
   type Options,
