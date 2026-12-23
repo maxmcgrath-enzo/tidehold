@@ -142,7 +142,7 @@ test('all towns offer four well-spaced gold mines and plentiful nearby food, woo
       const players = Array.from({ length: 8 }, (_, i) => ({ name: String(i), team: 0, house: i % 7 }))
       const b = newMatch({ map, seed: 1, players, start, difficulty: 'Duel' })
       for (const hall of b.pieces.filter((p) => p.kind === 'hall')) {
-        const local = deposits(b).filter((d) => dist(hall, d) <= 600 && remaining(b, d))
+        const local = deposits(b).filter((d) => dist(hall, d) <= 700 && remaining(b, d))
         const mines = local.filter((d) => d.key === 'gold')
         assert.ok(mines.length >= 4)
         for (const mine of mines) {

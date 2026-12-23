@@ -89,6 +89,8 @@ const quarter = [
   [418, 278],
   [514, 35],
   [257, -158],
+  [-234, 60],
+  [312, 462],
 ]
 const patch = [
   [-55, -10],
@@ -156,8 +158,8 @@ export function nodesOf(land: Land) {
         H - 55 - p.y,
         ...[-150, 0, 150].map((dy) => river(p.y + dy) - 246 - p.x),
         ...taken.map((q) => dist(p, q) - 150),
-        ...(built && p.key in { gold: 1, stone: 1, food: 1 }
-          ? quarter.map(([dx, dy]) => dist(p, { x: site.x + dx, y: site.y + dy }) - 15)
+        ...(built && p.key !== 'wood' && p.key !== 'grove'
+          ? quarter.map(([dx, dy]) => dist(p, { x: site.x + dx, y: site.y + dy }) + (p.key === 'deer' ? 45 : -15))
           : []),
       ]),
     )
