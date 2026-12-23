@@ -1435,3 +1435,20 @@ test('a click on a unit selects it, also in front of a building', () => {
   assert.equal(field.pick(at, (q) => q === p)?.id, p.id)
   assert.equal(field.pick({ x: hall.x - 40, y: hall.y - 60 }, (q) => q === p)?.id, hall.id)
 })
+
+test('unload during the town bell lets the villagers out and back to work', () => {
+  const b = start()
+  const hall = find(b, 'hall')
+  const workers = b.pieces.filter((p) => p.side === 0 && p.kind === 'worker')
+  const jobs = workers.map((p) => p.order && { ...p.order })
+  command(b, 0, { type: 'bell' })
+  step(b, 200)
+  assert.ok(workers.every((p) => p.inside === hall.id))
+  assert.equal(command(b, 0, { type: 'unload', id: hall.id }), undefined)
+  step(b, 20)
+  assert.ok(!b.factions[0].alarm && workers.every((p) => !p.sheltered && !p.inside))
+  assert.deepEqual(
+    workers.map((p) => p.order?.type),
+    jobs.map((o) => o?.type),
+  )
+})

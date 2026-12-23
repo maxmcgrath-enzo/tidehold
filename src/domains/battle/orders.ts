@@ -219,12 +219,13 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     const p = b.pieces.find((p) => p.id === c.id && p.side === side)
     if (!p) return 'Select your own building'
     if (c.type === 'unload') {
-      // Villagers stay inside until the town bell rings again.
-      const leaving = occupants(b, p).filter((q) => q.kind !== 'worker' || !f.alarm)
+      const leaving = occupants(b, p)
       if (!leaving.length) return 'Nobody to unload'
+      // Villagers would go back inside while the town bell rings, so stop it and let everyone out.
+      if (f.alarm && leaving.some((q) => q.kind === 'worker')) command(b, side, { type: 'bell' })
       for (const q of leaving) {
-        release(b, q, p)
-        if (p.rally) q.order = { type: 'move', to: p.rally }
+        if (q.sheltered) release(b, q, p)
+        if (p.rally && !q.order) q.order = { type: 'move', to: p.rally }
       }
       return
     }
