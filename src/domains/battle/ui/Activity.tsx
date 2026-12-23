@@ -1,4 +1,4 @@
-import { allied, heroes, heroLevel, local, maxHp, monumentTicks, product, stats } from '../catalog'
+import { allied, heroes, heroLevel, training, local, maxHp, monumentTicks, product, stats } from '../catalog'
 import { construction } from '../economy'
 import type { Control } from './control'
 import { MissionNote } from './Campaign'
@@ -10,12 +10,15 @@ function HeroIcon({ c }: { c: Control }) {
   const hall = c.mine.find((p) => p.kind === 'hall')
   if (!hero && (f.age < stats.hero.age || !hall || f.defeated)) return null
   const place = hall?.queue.indexOf('hero') ?? -1
-  const { name, power } = heroes[f.house]
-  const wait = Math.ceil(((hero?.ready ?? 0) - b.tick) / 10)
+  const { name, skills } = heroes[f.house]
+  // Show the shortest wait among the skills that the hero knows.
+  const known = skills.filter((_, i) => training[i].level <= heroLevel(f))
+  const waits = known.map((_, i) => Math.max(0, Math.ceil(((hero?.rest?.[i] ?? 0) - b.tick) / 10)))
+  const wait = Math.min(...waits)
   const { food, gold } = stats.hero.cost
   const life = hero ? hero.hp / maxHp(b, hero) : place ? 0 : hall!.training / stats.hero.seconds
   const label = hero
-    ? `${name} · Level ${heroLevel(f)} · ${Math.ceil(hero.hp)} HP · ${power} ${wait > 0 ? 'in ' + wait + 's' : 'ready (V)'}`
+    ? `${name} · Level ${heroLevel(f)} · ${Math.ceil(hero.hp)} HP · ${known.map((s, i) => `${s.name} (${training[i].key}) ${waits[i] ? 'in ' + waits[i] + 's' : 'ready'}`).join(' · ')}`
     : place >= 0
       ? name + ' is on the way'
       : `Call ${name} · ${food} food, ${gold} gold`

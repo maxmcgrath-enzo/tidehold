@@ -19,6 +19,7 @@ import {
   ages,
   formations,
   stepMs,
+  training,
 } from '../catalog'
 import { home, clamp, dist, tilt } from '../world'
 import { artillery } from '../combat'
@@ -600,9 +601,9 @@ export class Control {
     this.choose([host || hero])
     this.field?.pan(hero.x, hero.y)
   }
-  unleash() {
+  unleash(skill: number) {
     const hero = this.hero
-    if (hero && this.send({ type: 'power', id: hero.id })) this.sound.play('build')
+    if (hero && this.send({ type: 'power', id: hero.id, skill })) this.sound.play('build')
   }
   key(e: KeyboardEvent) {
     const k = e.key.toLowerCase()
@@ -625,7 +626,8 @@ export class Control {
     if (k === 'l' && this.b.options.players) this.aim('signal')
     if (k === 'b') this.send({ type: 'bell' })
     if (k === 'i') this.selectIdle()
-    if (k === 'v') this.unleash()
+    const skill = training.findIndex((t) => t.key.toLowerCase() === k)
+    if (skill >= 0) this.unleash(skill)
     if (k === 'j') this.selectHero()
     if (k === 'h') this.selectHome()
     if (k === 'f') this.army()

@@ -58,71 +58,175 @@ export const houses: { name: string; elite: Troop; bonus: string; names?: Partia
     },
   },
 ]
-// One hero leads each house. The power hits, heals, stuns or inspires everyone inside its radius.
-export type Hero = {
+// One hero leads each house. A skill hits, heals, stuns, inspires or wards everyone inside its radius.
+export type Skill = {
   name: string
-  power: string
   text: string
   radius: number
   harm?: number
   mend?: number
   stun?: number
   inspire?: number
+  ward?: number
 }
+export type Hero = { name: string; skills: [Skill, Skill, Skill] }
+// The level that unlocks each skill, its seconds of rest and its key.
+export const training = [
+  { level: 1, seconds: 40, key: 'V' },
+  { level: 3, seconds: 60, key: 'C' },
+  { level: 5, seconds: 120, key: 'X' },
+]
 export const heroes: Hero[] = [
   {
     name: 'Crown Marshal',
-    power: 'Royal Banner',
-    text: 'Nearby allies recover health and deal 30% more damage for 12 seconds.',
-    radius: 220,
-    mend: 40,
-    inspire: 120,
+    skills: [
+      {
+        name: 'Royal Banner',
+        text: 'Nearby allies recover health and deal 30% more damage for 12 seconds.',
+        radius: 220,
+        mend: 40,
+        inspire: 120,
+      },
+      { name: 'Shield Wall', text: 'Nearby allies take half damage for 8 seconds.', radius: 220, ward: 80 },
+      {
+        name: 'Crown Judgment',
+        text: 'Damages and stuns nearby enemies. Allies deal 30% more damage for 15 seconds.',
+        radius: 240,
+        harm: 80,
+        stun: 20,
+        inspire: 150,
+      },
+    ],
   },
   {
     name: 'Mountain Warlord',
-    power: 'Hammer Quake',
-    text: 'Damages nearby enemies and stuns troops for 3 seconds.',
-    radius: 150,
-    harm: 60,
-    stun: 30,
+    skills: [
+      {
+        name: 'Hammer Quake',
+        text: 'Damages nearby enemies and stuns troops for 3 seconds.',
+        radius: 150,
+        harm: 60,
+        stun: 30,
+      },
+      {
+        name: 'Stone Skin',
+        text: 'Nearby allies recover some health and take half damage for 7 seconds.',
+        radius: 160,
+        mend: 25,
+        ward: 70,
+      },
+      {
+        name: 'Avalanche',
+        text: 'Deals heavy damage in a wide area and stuns troops for 4 seconds.',
+        radius: 240,
+        harm: 110,
+        stun: 40,
+      },
+    ],
   },
   {
     name: 'Storm Admiral',
-    power: 'Lightning Storm',
-    text: 'Deals heavy damage to nearby enemies.',
-    radius: 190,
-    harm: 95,
+    skills: [
+      { name: 'Lightning Storm', text: 'Deals heavy damage to nearby enemies.', radius: 190, harm: 95 },
+      { name: 'Sea Mist', text: 'Nearby allies take half damage for 8 seconds.', radius: 220, ward: 80 },
+      {
+        name: 'Hurricane',
+        text: 'Deals very heavy damage in a wide area and stuns troops for 2 seconds.',
+        radius: 270,
+        harm: 125,
+        stun: 20,
+      },
+    ],
   },
   {
     name: 'Forest Queen',
-    power: 'Entangling Roots',
-    text: 'Holds nearby enemy troops in place for 5 seconds.',
-    radius: 210,
-    harm: 20,
-    stun: 50,
+    skills: [
+      {
+        name: 'Entangling Roots',
+        text: 'Holds nearby enemy troops in place for 5 seconds.',
+        radius: 210,
+        harm: 20,
+        stun: 50,
+      },
+      { name: 'Forest Blessing', text: 'Restores health to nearby allies.', radius: 240, mend: 80 },
+      {
+        name: 'Wrath of the Woods',
+        text: 'Damages enemies in a wide area and holds troops in place for 6 seconds.',
+        radius: 270,
+        harm: 80,
+        stun: 60,
+      },
+    ],
   },
   {
     name: 'Moor Champion',
-    power: 'War Horn',
-    text: 'Damages nearby enemies. Nearby allies deal 30% more damage for 8 seconds.',
-    radius: 180,
-    harm: 45,
-    inspire: 80,
+    skills: [
+      {
+        name: 'War Horn',
+        text: 'Damages nearby enemies. Nearby allies deal 30% more damage for 8 seconds.',
+        radius: 180,
+        harm: 45,
+        inspire: 80,
+      },
+      {
+        name: 'Thunder Charge',
+        text: 'Damages enemies close to the hero and stuns troops for 3 seconds.',
+        radius: 130,
+        harm: 70,
+        stun: 30,
+      },
+      {
+        name: 'Call of the Moor',
+        text: 'Allies in a wide area recover health and deal 30% more damage for 20 seconds.',
+        radius: 320,
+        mend: 80,
+        inspire: 200,
+      },
+    ],
   },
   {
     name: 'Night Reaper',
-    power: 'Soul Harvest',
-    text: 'Damages nearby enemies and heals nearby allies.',
-    radius: 160,
-    harm: 60,
-    mend: 45,
+    skills: [
+      {
+        name: 'Soul Harvest',
+        text: 'Damages nearby enemies and heals nearby allies.',
+        radius: 160,
+        harm: 60,
+        mend: 45,
+      },
+      { name: 'Dread', text: 'Nearby enemy troops cannot act for 4 seconds.', radius: 180, stun: 40 },
+      {
+        name: 'Night of Souls',
+        text: 'Deals heavy damage to enemies and heals allies in a wide area.',
+        radius: 250,
+        harm: 105,
+        mend: 90,
+      },
+    ],
   },
   {
     name: 'Chief of Nursing',
-    power: 'Visiting Hours',
-    text: 'Restores a large amount of health to allies in a wide area.',
-    radius: 300,
-    mend: 130,
+    skills: [
+      {
+        name: 'Visiting Hours',
+        text: 'Restores a large amount of health to allies in a wide area.',
+        radius: 300,
+        mend: 130,
+      },
+      {
+        name: 'Protective Care',
+        text: 'Allies in a wide area take half damage for 10 seconds.',
+        radius: 260,
+        ward: 100,
+      },
+      {
+        name: 'Full Recovery',
+        text: 'Restores almost all health to allies in a very wide area. They take half damage for 6 seconds.',
+        radius: 380,
+        mend: 300,
+        ward: 60,
+      },
+    ],
   },
 ]
 const ranks = [6, 16, 32, 55]
@@ -130,7 +234,8 @@ export const heroLevel = (f: Pick<Faction, 'valor'>) => 1 + ranks.filter((n) => 
 export const nextRank = (f: Pick<Faction, 'valor'>) => ranks.find((n) => (f.valor ?? 0) < n)
 export const powerScale = (f: Pick<Faction, 'valor' | 'items'>) =>
   1 + 0.25 * (heroLevel(f) - 1) + bonus(f, 'might')
-export const recharge = (f: Pick<Faction, 'items'>) => Math.round(400 / (1 + bonus(f, 'haste')))
+export const recharge = (f: Pick<Faction, 'items'>, skill: number) =>
+  Math.round((training[skill].seconds * 10) / (1 + bonus(f, 'haste')))
 type Boon = {
   power?: number
   hp?: number
@@ -148,8 +253,8 @@ export const items: Item[] = [
   { name: 'Healing Charm', text: 'Recovers 2 health per second', mend: 2 },
   { name: 'Iron Shield', text: 'Takes 3 less damage per hit', armor: 3 },
   { name: 'Troll Heart', text: '+140 health', hp: 140 },
-  { name: 'Silver Hourglass', text: 'The power recharges 35% faster', haste: 0.35 },
-  { name: 'Ember Staff', text: 'The power is 35% stronger', might: 0.35 },
+  { name: 'Silver Hourglass', text: 'Skills recharge 35% faster', haste: 0.35 },
+  { name: 'Ember Staff', text: 'Skills are 35% stronger', might: 0.35 },
   { name: 'Dragon Scale', text: '+12 attack and +160 health', power: 12, hp: 160 },
 ]
 export const maxItems = 4
@@ -904,7 +1009,9 @@ export type Piece = Point & {
   stance?: Stance
   post?: Point
   inside?: number
-  ready?: number
+  // The tick when each hero skill is ready again.
+  rest?: number[]
+  warded?: number
   stunned?: number
   inspired?: number
   item?: number
@@ -1033,7 +1140,7 @@ export type Command =
   | { type: 'stance'; ids: number[]; stance: Stance }
   | { type: 'garrison'; ids: number[]; id: number; append?: boolean }
   | { type: 'unload'; id: number }
-  | { type: 'power'; id: number }
+  | { type: 'power'; id: number; skill?: number }
   | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
   | { type: 'resign' }
 export const stepMs = 100
@@ -1130,6 +1237,7 @@ export function damage(
       ['warden', 'pike', 'sword', 'knight', 'rider', 'breaker', 'lancer', 'sentinel'].includes(t.kind)
     )
       n -= 5
+    if ((t.warded ?? 0) > b.tick) n /= 2
   }
   return Math.max(1, Math.round(n))
 }

@@ -341,6 +341,13 @@ export class Field {
       g.fillRect(x - 2, top - 6, 4, 12)
       g.fillRect(x - 6, top - 2, 12, 4)
     }
+    if ((p.warded ?? 0) > b.tick) {
+      g.strokeStyle = '#a9e4ffcc'
+      g.lineWidth = 2.5
+      g.beginPath()
+      g.ellipse(x, y - z / 2 + 6, 21, z / 2 + 8, 0, 0, Math.PI * 2)
+      g.stroke()
+    }
     const lodgers = this.lodgers.get(p.id)
     const stunned = (p.stunned ?? 0) > b.tick
     const hero = p.kind === 'hero'

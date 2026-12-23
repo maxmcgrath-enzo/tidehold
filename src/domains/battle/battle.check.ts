@@ -927,6 +927,35 @@ test('a house calls one hero, who gains levels, uses a power and returns with th
   assert.equal(find(b, 'hero').hp, hp + 70)
 })
 
+test('a hero learns new skills at levels 3 and 5, and each skill rests on its own', () => {
+  const b = start()
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  b.factions[0].house = 0
+  const hero = spawn(b, 0, 'hero', { x: 1000, y: 1300 })
+  const friend = spawn(b, 0, 'sword', { x: 1040, y: 1300 })
+  const foe = spawn(b, 1, 'knight', { x: 1100, y: 1300 })
+  const use = (skill: number) => command(b, 0, { type: 'power', id: hero.id, skill })
+  assert.match(use(1)!, /level 3/)
+  b.factions[0].valor = 15
+  const weak = spawn(b, 1, 'worker', { x: 1060, y: 1300 })
+  weak.hp = 1
+  assert.equal(use(0), undefined)
+  assert.match(use(1)!, /level 3/)
+  b.factions[0].valor = 16
+  const before = damage(b, foe, friend)
+  assert.equal(use(1), undefined)
+  assert.ok(damage(b, foe, friend) <= Math.ceil(before / 2))
+  assert.match(use(2)!, /level 5/)
+  b.factions[0].valor = 55
+  assert.equal(use(2), undefined)
+  assert.match(use(2)!, /Ready/)
+  assert.ok(foe.stunned && weak.hp <= 0)
+  assert.deepEqual(
+    hero.rest!.map((t) => t - b.tick),
+    [400, 600, 1200],
+  )
+})
+
 test('every map has mirrored camps on dry ground away from towns, and the campaign and duels have none', () => {
   assert.ok(![start(), campaign(0)].some((b) => b.pieces.some((p) => p.side === neutral)))
   for (const size of [2, 4, 8])

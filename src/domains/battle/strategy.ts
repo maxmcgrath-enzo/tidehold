@@ -135,8 +135,13 @@ function playComputer(b: Battle, side: Side, level: Level) {
     if (age) train('stable', 'knight')
   }
   const hero = army.find((p) => p.kind === 'hero' && !p.sheltered)
-  if (hero && foes.filter((p) => !p.sheltered && dist(p, hero) < heroes[f.house].radius).length > 2)
-    command(b, side, { type: 'power', id: hero.id })
+  // Use the strongest skill that is ready.
+  if (hero)
+    for (const skill of [2, 1, 0]) {
+      const { radius } = heroes[f.house].skills[skill]
+      if (foes.filter((p) => !p.sheltered && dist(p, hero) < radius).length < 3) continue
+      if (!command(b, side, { type: 'power', id: hero.id, skill })) break
+    }
   const threats = rival.filter((p) => !p.sheltered && dist(p, base) < 530)
   const targetShrine = b.mission?.chapter === 1 ? b.shrines?.[1] : undefined
   const interval =

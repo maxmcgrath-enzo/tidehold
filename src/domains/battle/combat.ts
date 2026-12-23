@@ -12,6 +12,7 @@ import {
   pieceName,
   powerScale,
   recharge,
+  training,
   report,
   type Battle,
   type Kind,
@@ -62,15 +63,27 @@ function learn(b: Battle, side: Side, fallen: Piece) {
   f.valor = (f.valor ?? 0) + worth(fallen.kind)
   if (heroLevel(f) === level) return
   hero.hp = maxHp(b, hero)
-  report(b, side, hero, pieceName(b, hero) + ' reached level ' + heroLevel(f))
+  const learned = heroes[f.house].skills.filter(
+    (_, i) => training[i].level > level && training[i].level <= heroLevel(f),
+  )
+  report(
+    b,
+    side,
+    hero,
+    [pieceName(b, hero) + ' reached level ' + heroLevel(f), ...learned.map((s) => 'learned ' + s.name)].join(
+      ' and ',
+    ),
+  )
 }
-export function unleash(b: Battle, p: Piece) {
-  if ((p.ready ?? 0) > b.tick) return 'Ready in ' + Math.ceil((p.ready! - b.tick) / 10) + 's'
+export function unleash(b: Battle, p: Piece, skill = 0) {
   const f = b.factions[p.side]
-  const { radius, harm, mend, stun, inspire } = heroes[f.house]
+  const { name, radius, harm, mend, stun, inspire, ward } = heroes[f.house].skills[skill]
+  if (heroLevel(f) < training[skill].level) return name + ' needs hero level ' + training[skill].level
+  const wait = (p.rest?.[skill] ?? 0) - b.tick
+  if (wait > 0) return name + ' · Ready in ' + Math.ceil(wait / 10) + 's'
   const scale = powerScale(f)
-  p.ready = b.tick + recharge(f)
-  trace(b, { ...position(p), tick: b.tick, type: 'power', size: radius, side: p.side, healing: !harm })
+  p.rest = training.map((_, i) => (i === skill ? b.tick + recharge(f, i) : (p.rest?.[i] ?? 0)))
+  trace(b, { ...position(p), tick: b.tick, type: 'power', size: radius, side: p.side, healing: !harm && !stun })
   for (const t of b.pieces) {
     if (t.hp <= 0 || t.sheltered || dist(p, t) > radius + stats[t.kind].radius) continue
     const troop = isTroop(t.kind)
@@ -81,10 +94,11 @@ export function unleash(b: Battle, p: Piece) {
         t.healed = b.tick
       }
       if (inspire) t.inspired = b.tick + inspire
+      if (ward) t.warded = b.tick + ward
       continue
     }
     if (stun && troop) t.stunned = b.tick + stun
-    if (harm) hit(b, p.side, t, harm * scale)
+    if (harm) hit(b, p.side, t, (harm * scale) / ((t.warded ?? 0) > b.tick ? 2 : 1))
     if (b.winner !== undefined) return
   }
 }

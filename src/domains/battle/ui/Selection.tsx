@@ -7,6 +7,10 @@ import {
   Package,
   DoorOpen,
   Sparkles,
+  Crown,
+  HeartPulse,
+  ShieldPlus,
+  Zap,
   Grid2X2,
   Grip,
   AlignJustify,
@@ -31,6 +35,8 @@ import {
   localName,
   neutral,
   recharge,
+  training,
+  heroLevel,
   lodging,
   occupants,
   stances,
@@ -120,7 +126,6 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
     units.find((q) => canExplore(q.kind)) ??
     units.find((q) => q.kind === 'cart')
   const hero = units.find((q) => q.kind === 'hero')
-  const waiting = (hero?.ready ?? 0) - b.tick
   const cap = maxHp(b, p)
   const a = p.caravan && b.pieces.find((q) => q.id === p.caravan!.home)
   const z = p.caravan && b.pieces.find((q) => q.id === p.caravan!.away)
@@ -388,22 +393,31 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
             )}
             {units.length > 0 && (
               <>
-                {hero && (
-                  <Action
-                    age={age}
-                    label={waiting > 0 ? 'Ready in ' + Math.ceil(waiting / 10) + 's' : heroes[house].power}
-                    s={{
-                      name: heroes[house].power + ' (V)',
-                      cost: {},
-                      seconds: recharge(b.factions[side]) / 10,
-                      age: 0,
-                      description: heroes[house].text,
-                    }}
-                    onClick={() => c.unleash()}
-                  >
-                    <Sparkles />
-                  </Action>
-                )}
+                {hero &&
+                  heroes[house].skills.map((skill, i) => {
+                    const { level, seconds, key } = training[i]
+                    const wait = Math.ceil(((hero.rest?.[i] ?? 0) - b.tick) / 10)
+                    const locked = heroLevel(b.factions[side]) < level
+                    const Icon = [Sparkles, skill.ward ? ShieldPlus : skill.mend ? HeartPulse : Zap, Crown][i]
+                    return (
+                      <Action
+                        key={key}
+                        age={age}
+                        locked={locked}
+                        label={locked ? 'Level ' + level : wait > 0 ? 'Ready in ' + wait + 's' : skill.name}
+                        s={{
+                          name: `${skill.name} (${key})`,
+                          cost: {},
+                          seconds: locked ? seconds : recharge(b.factions[side], i) / 10,
+                          age: 0,
+                          description: skill.text + (locked ? ` Your hero learns this at level ${level}.` : ''),
+                        }}
+                        onClick={() => c.unleash(i)}
+                      >
+                        <Icon />
+                      </Action>
+                    )
+                  })}
                 {builder && (
                   <Action age={age} label="Drop off" onClick={() => c.send({ type: 'deliver', ids: v.selected })}>
                     <PackageCheck />

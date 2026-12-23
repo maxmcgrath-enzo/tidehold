@@ -38,7 +38,7 @@ export const battleCommand: z.ZodType<Command> = z.discriminatedUnion('type', [
   z.object({ type: z.literal('stance'), ids, stance: z.enum(stances) }),
   z.object({ type: z.literal('garrison'), ids, id, append: z.boolean().optional() }),
   z.object({ type: z.literal('unload'), id }),
-  z.object({ type: z.literal('power'), id }),
+  z.object({ type: z.literal('power'), id, skill: z.number().int().min(0).max(2).optional() }),
   z.object({
     type: z.literal('order'),
     ids,

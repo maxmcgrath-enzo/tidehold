@@ -75,9 +75,10 @@ export function Guide() {
             </p>
             <p>
               <b>Heroes</b> · Call one hero at the Town Hall from the Guild Age. Kills near your hero give
-              experience. Each level adds health and damage, and makes the power stronger. Press V to use the power
-              and J to find your hero. Click the hero picture on the left to find your hero, or to call a fallen
-              hero back with the same level.
+              experience. Each level adds health and damage, and makes the skills stronger. Your hero starts with
+              one skill (V), learns a second at level 3 (C) and the strongest at level 5 (X). Press J to find your
+              hero. Click the hero picture on the left to find your hero, or to call a fallen hero back with the
+              same level.
             </p>
             <p>
               <b>Creature camps</b> · Wild creatures guard camps near the towns and in the middle of the map. They

@@ -228,7 +228,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       }
       return
     }
-    if (c.type === 'power') return p.kind === 'hero' && !p.sheltered ? unleash(b, p) : 'Select your hero'
+    if (c.type === 'power') return p.kind === 'hero' && !p.sheltered ? unleash(b, p, c.skill) : 'Select your hero'
     if (c.type === 'gatehouse') {
       if (p.kind !== 'wall' || p.progress < 1) return 'Select a completed wall'
       const error = changeStock(b, side, {

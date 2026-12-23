@@ -94,15 +94,17 @@ export function Action({
   label,
   s,
   age,
+  locked = !!s && age < s.age,
 }: {
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void
   children: ReactNode
   label: string
   s?: Entry
   age: number
+  locked?: boolean
 }) {
   return (
-    <button aria-label={label} onClick={onClick} className={'action ' + (s && age < s.age ? 'locked' : '')}>
+    <button aria-label={label} onClick={onClick} className={'action ' + (locked ? 'locked' : '')}>
       {children}
       <span>{label}</span>
       {s && <Info s={s} age={age} />}
