@@ -19,6 +19,9 @@ import {
   waypoint,
   water,
   river,
+  ground,
+  sameBank,
+  ashore,
   clamp,
   maxWidth,
   worldWidth,
@@ -271,7 +274,14 @@ export function walk(b: Battle, p: Piece, goal: Point, range: number) {
   const place = { x: p.x + dx * speed, y: p.y + dy * speed }
   if (blocked(b, p, place)) return false
   if (water(place, b)) {
-    p.x += Math.sign(p.x - river(p.y, b)) * speed
+    if (ground(b)) {
+      // Slide along the edge. A unit that somebody pushed into it steps out.
+      const slide = [
+        { x: place.x, y: p.y },
+        { x: p.x, y: place.y },
+      ].find((q) => !water(q, b) && dist(q, p) > speed / 4)
+      Object.assign(p, slide ?? (water(p, b) ? ashore(p, b) : p))
+    } else p.x += Math.sign(p.x - river(p.y, b)) * speed
   } else {
     p.x = place.x
     p.y = place.y
@@ -320,7 +330,7 @@ export function formUp(
         }
         if (
           !water(spot, b) &&
-          (spot.x - river(spot.y, b)) * (to.x - river(to.y, b)) > 0 &&
+          sameBank(spot, to, b) &&
           !taken.some((t) => dist(t, spot) < 30) &&
           !near.some((q) => dist(q, spot) < stats[q.kind].radius + 8) &&
           clear(b, units[0].side, barriers, to, spot)

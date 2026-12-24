@@ -25,6 +25,8 @@ import {
   speed,
   pieceName,
   maps,
+  layouts,
+  type Point,
   type Battle,
   buildings,
   items,
@@ -42,6 +44,8 @@ import {
   home,
   river,
   water,
+  ground,
+  random,
   visible,
   worldHeight,
   maxWidth,
@@ -1901,4 +1905,45 @@ test('house Enzo has its own picture and every unit has a voice', async () => {
   const effects = [{ harm: 1 }, { stun: 1 }, { heal: 1 }, { ward: 1 }, { inspire: 1 }].map(effectSound)
   for (const name of [...Object.values(placeSound), ...Object.keys(creatures), ...effects])
     assert.ok(existsSync(`public/sound/fx/${name}.mp3`), name)
+})
+
+test('every layout is equal for both banks, joins all towns and lets troops walk between them', () => {
+  for (let layout = 1; layout < layouts.length; layout++) {
+    const b = newMatch({
+      map: layout % maps.length,
+      layout,
+      seed: 40 + layout,
+      size: 0,
+      start: 'Frontier',
+      difficulty: 'Duel',
+    })
+    const tiles = ground(b)!
+    const W = worldWidth(b),
+      H = worldHeight(b),
+      rng = random(layout)
+    for (let i = 0; i < 400; i++) {
+      const p = { x: rng() * W, y: rng() * H }
+      assert.equal(water(p, b), water({ x: W - p.x, y: H - p.y }, b), layouts[layout].name)
+    }
+    assert.ok(deposits(b).every((d) => !water(d, b)))
+    const goal = home(1, b)
+    let at: Point = home(0, b),
+      length = 0
+    for (let i = 0; i < 400 && dist(at, goal) > 1; i++) {
+      const next = tiles.step(at, goal)
+      length += dist(at, next)
+      at = next
+    }
+    assert.ok(dist(at, goal) <= 1, layouts[layout].name + ' has no way')
+    assert.ok(length < 4 * dist(home(0, b), goal), layouts[layout].name + ' has a long way')
+    const p = b.pieces.find((q) => q.side === 0 && q.kind === 'worker')!
+    p.order = { type: 'move', to: { x: goal.x, y: goal.y + 200 } }
+    const before = dist(p, goal)
+    for (let i = 0; i < 500; i++) {
+      step(b)
+      assert.ok(!water(p, b), layouts[layout].name + ' lets a unit into closed ground')
+    }
+    assert.ok(p.hp <= 0 || dist(p, goal) < before - 250 || dist(p, goal) < 400, layouts[layout].name)
+    assert.deepEqual(JSON.parse(JSON.stringify(b)).options.layout, layout)
+  }
 })

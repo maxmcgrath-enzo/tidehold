@@ -253,7 +253,7 @@ i.fortArt {
   gap: 6px;
   min-width: 0;
 }
-.maps button:last-child {
+.maps:not(.layouts) button:last-child {
   justify-content: center;
 }
 .maps button span {

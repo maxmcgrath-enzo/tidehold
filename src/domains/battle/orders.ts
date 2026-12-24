@@ -44,7 +44,7 @@ import {
   water,
   ashore,
   spawn,
-  river,
+  shore,
   visible,
   clamp,
 } from './world'
@@ -174,13 +174,7 @@ function crowds(kind: Kind, to: Point, p: Piece) {
 }
 export function placement(b: Battle, side: Side, kind: Building, to: Point) {
   const r = stats[kind].radius
-  if (
-    to.x < r ||
-    to.y < r ||
-    to.x > worldWidth(b) - r ||
-    to.y > worldHeight(b) - r ||
-    Math.abs(to.x - river(to.y, b)) < r + 145
-  )
+  if (to.x < r || to.y < r || to.x > worldWidth(b) - r || to.y > worldHeight(b) - r || shore(to, b) < r + 51)
     return 'Build on open ground'
   if (!visible(b, side, to)) return 'Explore this area first'
   if (

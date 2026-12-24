@@ -42,7 +42,7 @@ import {
   houses,
   ages,
   isTroop,
-  maps,
+  placeName,
   neutral,
 } from '../catalog'
 import { remaining, worldWidth, worldHeight } from '../world'
@@ -190,7 +190,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           )
         }
       />
-      {!c.field && <div className="loading">Preparing {maps[b.options.map]}…</div>}
+      {!c.field && <div className="loading">Preparing {placeName(b.options)}…</div>}
       <div className="top">
         <button
           className="home"
@@ -416,7 +416,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                 <Castle className="iconLarge" />
                 <h2>{allied(b, b.winner!, side) ? 'Victory' : 'Defeat'}</h2>
                 <p>
-                  {maps[b.options.map]} · {time(b.tick / 10)} · {ages[f.age]} Age
+                  {placeName(b.options)} · {time(b.tick / 10)} · {ages[f.age]} Age
                 </p>
                 <p className="hint">
                   {b.victory === 'mission'
@@ -489,7 +489,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               <>
                 <h2>{online ? 'Match in progress' : 'Game paused'}</h2>
                 <p>
-                  {houses[f.house ?? 0].name} · {maps[b.options.map]} ·{' '}
+                  {houses[f.house ?? 0].name} · {placeName(b.options)} ·{' '}
                   {online ? 'Room ' + initial.seat?.code : b.options.difficulty}
                 </p>
                 <p className="hint">{houses[f.house ?? 0].bonus}</p>

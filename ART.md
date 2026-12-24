@@ -158,3 +158,7 @@ Made with the built-in imagegen tool, with icons.webp as the style reference. Ic
 ## public/voice/herald, public/sound/fx, public/sound/air and the music tracks
 
 Made with OpenAI Sound: the announcer, creatures, buildings, skills, falling troops, a background sound for each kind of land, a second calm track, the battle track and the two endings. `theme.mp3` and the three oldest effects are from the original game.
+
+## public/art/crags.webp
+
+Made with the built-in imagegen tool, with wilds.webp as the style reference. Cliffs of 4 by 4 cells: granite, snow, desert sandstone and volcanic rock, each with a ridge, a tall peak, a low outcrop and a double peak.

@@ -1,3 +1,4 @@
+import { makeGround, type Ground } from './tiles'
 import { regions, type Material, type Options, type Point } from './catalog'
 
 export function random(seed: number) {
@@ -24,13 +25,15 @@ export type Land = {
   sites: Point[]
   order: [Point[], Point[]]
   nodes?: Deposit[]
+  // Layouts without the one river in the middle have tiles instead.
+  ground?: Ground
 }
 export const rowHeight = 1296,
   maxCols = 4,
   maxRows = 10
 export const landWidth = (cols: number) => 2160 * (cols + 1)
 
-function survey({ map, seed = 0, size = 0, start, players }: Options): Land {
+function survey({ map, layout = 0, seed = 0, size = 0, start, players }: Options): Land {
   const rng = random(seed ^ 0x2f6e2b1)
   const between = (a: number, z: number) => a + (z - a) * rng()
   const towns = Math.max(3, Math.ceil((players?.length ?? 2) / 2)),
@@ -80,7 +83,9 @@ function survey({ map, seed = 0, size = 0, start, players }: Options): Land {
   }
   const order: Land['order'] = [settle(sites), settle(sites.map((p) => ({ x: W - p.x, y: H - p.y })))]
   const built = start === 'Stronghold' || start === 'Imperial'
-  return { seed, map, built, W, H, river, bridges, sites, order }
+  if (!layout) return { seed, map, built, W, H, river, bridges, sites, order }
+  const ground = makeGround(layout, { W, H, bands: rows, rowHeight, sites, rng: random(seed ^ 0x51ab3c9) })
+  return { seed, map, built, W, H, river: () => W / 2, bridges: [], sites, order, ground }
 }
 
 const amounts = { wood: 300, food: 400, stone: 810, gold: 1500 }
@@ -105,7 +110,10 @@ const patch = [
 ]
 export function nodesOf(land: Land) {
   if (land.nodes) return land.nodes
-  const { map, built, W, H, river, bridges, sites } = land
+  const { map, built, W, H, river, bridges, sites, ground } = land
+  // How much room a place has before the water. Nodes stay on the west half, and their twins fill the other.
+  const room = (x: number, y: number) =>
+    ground ? Math.min(W / 2 - 45 - x, ground.gap({ x, y }) - 60) : river(y) - 246 - x
   const rng = random(land.seed ^ 0x6a09e67)
   const list: Deposit[] = []
   // A map of squares, so that each new node only looks at its neighbors.
@@ -120,7 +128,7 @@ export function nodesOf(land: Land) {
   }
   function add(x: number, y: number, key: Material) {
     const gap = key === 'wood' ? 42 : 74
-    if (x < 35 || x > river(y) - 246 || y < 55 || y > H - 55) return
+    if (x < 35 || room(x, y) < 0 || y < 55 || y > H - 55) return
     for (let dy = -80; dy <= 80; dy += 80)
       for (let dx = -80; dx <= 80; dx += 80)
         if (squares.get(square(x + dx, y + dy))?.some((r) => dist(r, { x, y }) < gap)) return
@@ -156,19 +164,24 @@ export function nodesOf(land: Land) {
       return { key, x: site.x + Math.cos(angle) * r, y: site.y + Math.sin(angle) * r }
     })
     // The room between these supplies and the river, the map edge and the supplies of other towns.
-    const room = Math.min(
+    const space = Math.min(
       ...spots.flatMap((p) => [
         p.x - 35,
         p.y - 55,
         H - 55 - p.y,
-        ...[-150, 0, 150].map((dy) => river(p.y + dy) - 246 - p.x),
+        ...(ground
+          ? // Every mine of the patch needs dry ground. The wood can lie at the edge.
+            patch.map(
+              ([dx, dy]) => room(p.x + dx, p.y + dy) * 9 + (p.key === 'wood' || p.key === 'grove' ? 400 : 0),
+            )
+          : [-150, 0, 150].map((dy) => room(p.x, p.y + dy))),
         ...taken.map((q) => dist(p, q) - 150),
         ...(built && p.key !== 'wood' && p.key !== 'grove'
           ? quarter.map(([dx, dy]) => dist(p, { x: site.x + dx, y: site.y + dy }) + (p.key === 'deer' ? 45 : -15))
           : []),
       ]),
     )
-    return { spots, room }
+    return { spots, room: space }
   }
   for (const site of sites) {
     let best = supplies(site)
@@ -195,7 +208,7 @@ export function nodesOf(land: Land) {
   // Wild land between the towns. Roads stay open, so that no forest can close off a town.
   const ways = bridges.map((y) => ({ x: river(y), y }))
   const roads = sites.flatMap((a) =>
-    [...ways]
+    (ground ? sites.filter((p) => p !== a) : [...ways])
       .sort((p, q) => dist(a, p) - dist(a, q))
       .slice(0, 2)
       .map((z) => [a, z]),
@@ -214,7 +227,7 @@ export function nodesOf(land: Land) {
     else if (kind === 2) {
       cluster(at, 6, 80, 'food', open)
       const deer = { x: at.x + 130, y: at.y }
-      if (deer.x < river(deer.y) - 260 && open(deer)) put(deer.x, deer.y, 'food', 6, 62, 300)
+      if (room(deer.x, deer.y) > 14 && open(deer)) put(deer.x, deer.y, 'food', 6, 62, 300)
     } else {
       const r = 110 + rng() * 170
       cluster(at, Math.round((r * r * forest) / 620), r, 'wood', open)
@@ -230,7 +243,14 @@ export function landOf(options: Options) {
   if (options.size === undefined) return
   let land = known.get(options)
   if (land) return land
-  const key = [options.map, options.seed, options.size, options.start, options.players?.length].join()
+  const key = [
+    options.map,
+    options.seed,
+    options.size,
+    options.layout,
+    options.start,
+    options.players?.length,
+  ].join()
   land = lands.get(key) ?? survey(options)
   lands.delete(key)
   lands.set(key, land)

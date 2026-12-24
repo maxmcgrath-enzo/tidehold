@@ -32,14 +32,14 @@ export const ages = ['Founding', 'Guild', 'Crown', 'Imperial']
 export const regions = [
   {
     name: 'Kingsford',
-    text: 'Green fields, two crossings',
+    text: 'Green fields',
     bridges: [0.2865],
     middle: false,
     trees: [0.16, 0.44],
   },
   {
     name: 'Amber Vale',
-    text: 'Autumn woods, one crossing',
+    text: 'Autumn woods',
     bridges: [],
     middle: true,
     trees: [0.61, 0.32],
@@ -47,13 +47,13 @@ export const regions = [
   },
   {
     name: 'Pinewatch',
-    text: 'Deep forest, three crossings',
+    text: 'Deep forest',
     bridges: [0.182],
     middle: true,
     trees: [0.12, 0.86],
     forest: 1.3,
   },
-  { name: 'Frostfell', text: 'Snow, five crossings', bridges: [0.12, 0.31], middle: true, trees: [0.2, 0.6] },
+  { name: 'Frostfell', text: 'Snow and pines', bridges: [0.12, 0.31], middle: true, trees: [0.2, 0.6] },
   {
     name: 'Sunscar',
     text: 'Desert, few trees, rich mines',
@@ -65,7 +65,7 @@ export const regions = [
   },
   {
     name: 'Ashmoor',
-    text: 'Burnt land, a river of lava, one crossing',
+    text: 'Burnt land, lava, rich mines',
     bridges: [],
     middle: true,
     trees: [0.2, 0.3],
@@ -74,7 +74,7 @@ export const regions = [
   },
   {
     name: 'Mirewood',
-    text: 'Swamp, dense trees, a winding river',
+    text: 'Swamp, dense trees',
     bridges: [0.16, 0.34],
     middle: true,
     trees: [0.2, 0.3],
@@ -92,6 +92,19 @@ export const regions = [
   sway?: number
 }[]
 export const maps = regions.map((r) => r.name)
+// The shapes of the land. Each works in every region, and `recipes` in tiles.ts paints all of them but the first.
+export const layouts = [
+  { name: 'River', text: 'One river with bridges' },
+  { name: 'Open plains', text: 'Few ponds, fast attacks' },
+  { name: 'Lakes', text: 'Many lakes, many ways' },
+  { name: 'Great lake', text: 'One large lake in the center' },
+  { name: 'Crossroads', text: 'Two rivers with fords' },
+  { name: 'Islands', text: 'Narrow land between the towns' },
+  { name: 'Mountain passes', text: 'Ridges with narrow gaps' },
+  { name: 'Highlands', text: 'Scattered cliffs' },
+]
+export const placeName = ({ map, layout = 0 }: Pick<Options, 'map' | 'layout'>) =>
+  layouts[layout].name + ' · ' + maps[map]
 export const starts = ['Frontier', 'Town', 'Stronghold', 'Imperial'] as const
 export const houses: { name: string; elite: Troop; bonus: string; names?: Partial<Record<Kind, string>> }[] = [
   { name: 'Westmere', elite: 'warden', bonus: 'Farms yield 20% more food. Villagers gather 10% faster.' },
@@ -408,6 +421,8 @@ export type Options = {
   seed?: number
   // An index of `sizes`. Older matches have no size and keep the fixed land of their map.
   size?: number
+  // An index of `layouts`. Older matches have none and keep their river.
+  layout?: number
   players?: Commander[]
   map: number
   start?: (typeof starts)[number]

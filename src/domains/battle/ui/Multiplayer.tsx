@@ -15,8 +15,8 @@ import {
   X,
 } from 'lucide-react'
 import type { Lobby, Listing } from '@/domains/rooms'
-import { colors, houses, levels, maxPlayers, maps, sizes, starts, type Level } from '../catalog'
-import { Crest, MapView, SizeTabs, RandomMap } from './Setup'
+import { colors, houses, levels, maxPlayers, placeName, sizes, starts, type Level } from '../catalog'
+import { Crest, LandTabs, MapView } from './Setup'
 import { exchange, forgetSeat, online, RoomError, type Session, type Seat } from './session'
 import './lobby.css'
 
@@ -39,6 +39,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
   const [start, setStart] = useState<(typeof starts)[number]>('Frontier')
   const [map, setMap] = useState(0)
   const [size, setSize] = useState(0)
+  const [layout, setLayout] = useState(0)
   const [teams, setTeams] = useState(true)
   const [listed, setListed] = useState(true)
   const [creating, create] = useState(false)
@@ -195,8 +196,14 @@ export function Multiplayer({ invite, close, enter }: Props) {
           lobby && me ? (
             <div className="lobbyGrid">
               <aside>
-                <MapView map={lobby.map} size={lobby.size} count={lobby.capacity} players={lobby.members} />
-                <h3>{maps[lobby.map]}</h3>
+                <MapView
+                  map={lobby.map}
+                  layout={lobby.layout}
+                  size={lobby.size}
+                  count={lobby.capacity}
+                  players={lobby.members}
+                />
+                <h3>{placeName(lobby)}</h3>
                 <p>
                   {sizes[lobby.size ?? 0]} map · {lobby.start} · {rule(lobby)}
                 </p>
@@ -397,16 +404,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
                     </select>
                   </label>
                 </div>
-                <div className="tabs maps">
-                  {maps.map((m, i) => (
-                    <button key={m} aria-pressed={map === i} onClick={() => setMap(i)}>
-                      <MapView map={i} size={size} count={capacity} />
-                      {m}
-                    </button>
-                  ))}
-                  <RandomMap setMap={setMap} />
-                </div>
-                <SizeTabs size={size} setSize={setSize} />
+                <LandTabs {...{ map, setMap, layout, setLayout, size, setSize }} />
                 <h3>Starting settlement</h3>
                 <div className="tabs">
                   {starts.map((s) => (
@@ -438,7 +436,9 @@ export function Multiplayer({ invite, close, enter }: Props) {
                 <button
                   className="cta"
                   disabled={busy}
-                  onClick={() => send('create', { ...identity, listed, capacity, map, size, teams, start })}
+                  onClick={() =>
+                    send('create', { ...identity, listed, capacity, map, layout, size, teams, start })
+                  }
                 >
                   {listed ? 'Open public room' : 'Open private room'}
                 </button>
@@ -462,11 +462,11 @@ export function Multiplayer({ invite, close, enter }: Props) {
                   <div className="roomList">
                     {rooms.map((r) => (
                       <div key={r.code} className="listing">
-                        <MapView map={r.map} size={r.size} count={r.capacity} />
+                        <MapView map={r.map} layout={r.layout} size={0} count={r.capacity} />
                         <div>
                           <b>{r.host}</b>
                           <p>
-                            {maps[r.map]} · {r.start} · {rule(r)}
+                            {placeName(r)} · {r.start} · {rule(r)}
                           </p>
                         </div>
                         <span>

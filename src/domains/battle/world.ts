@@ -74,11 +74,31 @@ export function crossings(map: number | Board) {
 }
 export const onBridge = (p: Point, map: number | Board) => crossings(map).some((y) => Math.abs(p.y - y) < 48)
 export function water(p: Point, map: number | Board) {
-  return Math.abs(p.x - river(p.y, map)) < riverHalf && !onBridge(p, map)
+  const tiles = ground(map)
+  return tiles ? tiles.gap(p) <= 0 : Math.abs(p.x - river(p.y, map)) < riverHalf && !onBridge(p, map)
+}
+export const ground = (map: number | Board) => (typeof map === 'object' ? landOf(map.options)?.ground : undefined)
+// The distance to the water or the rock. A bridge counts as water here.
+export const shore = (p: Point, map: Board) => ground(map)?.gap(p) ?? Math.abs(p.x - river(p.y, map)) - riverHalf
+// The nearest place with this much dry ground around it.
+export function dryPlace(p: Point, map: Board, gap: number): Point {
+  for (let r = 0; r < 3000; r += 20)
+    for (let i = 0; i < (r ? 16 : 1); i++) {
+      const at = { x: p.x + Math.cos((i * Math.PI) / 8) * r, y: p.y + Math.sin((i * Math.PI) / 8) * r }
+      const inside = at.x > 20 && at.y > 20 && at.x < worldWidth(map) - 20 && at.y < worldHeight(map) - 20
+      if (inside && shore(at, map) > gap) return at
+    }
+  return p
+}
+// True if both places are on the same side of the water.
+export const sameBank = (a: Point, z: Point, map: Board) => {
+  const tiles = ground(map)
+  return tiles ? tiles.step(a, z) === z : (a.x - river(a.y, map)) * (z.x - river(z.y, map)) > 0
 }
 // The nearest dry ground for an order that points into the river.
 export function ashore(p: Point, map: number | Board): Point {
   if (!water(p, map)) return p
+  if (ground(map)) return dryPlace(p, map as Board, 12)
   const mid = river(p.y, map)
   return { x: mid + (p.x < mid ? -1 : 1) * (riverHalf + 14), y: p.y }
 }
@@ -375,6 +395,13 @@ export function spawn(b: Battle, side: Side, kind: Kind, at: Point, progress = 1
 }
 function shrineSites(map: Board) {
   const H = worldHeight(map)
+  if (ground(map)) {
+    const at = dryPlace({ x: worldWidth(map) / 2 - 260, y: H * 0.36 }, map, 130)
+    return [
+      { ...at, control: 0 },
+      { x: worldWidth(map) - at.x, y: H - at.y, control: 0 },
+    ]
+  }
   const bridges = crossings(map)
   const y = bridges[bridges.length - 1] - 135
   const x = river(y, map) - 220
@@ -384,7 +411,7 @@ function shrineSites(map: Board) {
   ]
 }
 function travel(b: Battle, from: Point, to: Point) {
-  if ((from.x - river(from.y, b)) * (to.x - river(to.y, b)) > 0) return dist(from, to)
+  if (ground(b) || sameBank(from, to, b)) return dist(from, to)
   return Math.min(...crossings(b).map((y) => dist(from, { x: river(y, b), y }) + dist({ x: river(y, b), y }, to)))
 }
 function populate(b: Battle, { x, y, pack, item }: Camp, camp?: number) {
@@ -431,7 +458,7 @@ function placeCamps(b: Battle) {
   const roads = homes.flatMap((h) => crossings(b).map((y) => [h, { x: river(y, b), y }]))
   const taken: Point[] = []
   const open = (p: Point) =>
-    Math.abs(p.x - river(p.y, b)) > riverHalf + 100 &&
+    shore(p, b) > 100 &&
     homes.every((h) => dist(h, p) > 560) &&
     b.shrines!.every((s) => dist(s, p) > 320) &&
     roads.every(([a, z]) => roadGap(p, a, z) > 150) &&
@@ -460,7 +487,8 @@ function placeCamps(b: Battle) {
       for (let y = 120; y <= H - 120; y += gap) {
         const p = { x, y }
         if (
-          x < river(y, b) - riverHalf - 100 &&
+          (ground(b) || x < river(y, b)) &&
+          shore(p, b) > 100 &&
           b.shrines!.every((s) => dist(s, p) > 320) &&
           quiet(p) &&
           quiet(mirror(p)) &&
@@ -719,7 +747,7 @@ export function scoutingGoal(b: Battle, p: Piece) {
       if ((known?.[row] ?? 0) & (1 << col)) continue
       const to = { x: (col + 0.5) * sector, y: (row + 0.5) * sector }
       if (water(to, b)) continue
-      const value = dist(p, to) + (Math.sign(p.x - river(p.y, b)) !== Math.sign(to.x - river(to.y, b)) ? 300 : 0)
+      const value = dist(p, to) + (ground(b) || sameBank(p, to, b) ? 0 : 300)
       if (value < score) {
         score = value
         best = to
@@ -730,6 +758,8 @@ export function scoutingGoal(b: Battle, p: Piece) {
 
 // Aim for the nearest viable bridge entrance, then cross along its centerline.
 export function waypoint(p: Point, to: Point, map: number | Board): Point {
+  const tiles = ground(map)
+  if (tiles) return tiles.step(p, to)
   const bank = p.x - river(p.y, map),
     dest = to.x - river(to.y, map)
   const mid = crossings(map).reduce((best, y) =>

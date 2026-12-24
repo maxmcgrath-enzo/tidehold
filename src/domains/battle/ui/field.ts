@@ -26,6 +26,7 @@ import {
   dist,
   tilt,
   river,
+  ground,
   home,
   clamp,
   random,
@@ -429,10 +430,13 @@ export class Field {
     g.translate(-start.x, -start.y * tilt)
     g.drawImage(this.ground, 0, 0, W, H * tilt)
     remains(g, b, this.side, this.art, tick)
+    const tiles = ground(b)
     for (const s of this.sparks) {
       const y = (s.y * H + time * 0.016) % H
       g.fillStyle = 'rgba(199,249,255,' + (0.32 + 0.27 * Math.sin(y / 17)) + ')'
-      g.fillRect(river(y, b) + s.x, y * tilt, 8, 1.5)
+      // The glints of a lake need more places, because many of them are on land.
+      const x = tiles ? ((s.x + 80) / 160) * W : river(y, b) + s.x
+      if (!tiles || (!tiles.rock && tiles.gap({ x, y }) < -25)) g.fillRect(x, y * tilt, 8, 1.5)
     }
     // A lair stays on the ground while its creatures are away, until somebody builds there.
     for (const c of b.camps ?? []) {
