@@ -68,7 +68,8 @@ export function bindInput(c: Control) {
   const move = (e: PointerEvent) => c.move(e)
   // Stop page zoom from a pinch and page history from a sideways swipe. React wheel listeners are passive.
   const wheel = (e: WheelEvent) => {
-    if (e.ctrlKey || !(e.target as Element).closest('.dialog, .standings, .shortcuts')) e.preventDefault()
+    if (e.ctrlKey || !(e.target as Element).closest('.dialog, .standings, .shortcuts, .trainItems'))
+      e.preventDefault()
   }
   // In fullscreen, let Esc cancel an order. A long press on Esc still leaves fullscreen.
   const { keyboard } = navigator as Navigator & {

@@ -4,6 +4,13 @@
 
 Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–8 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
 
+## What changed in 6.5
+
+- Buildings snap to a grid aligned with your Town Hall. A green preview shows where the building will go. Walls and gates still connect to neighboring sections.
+- **Shift-click** a unit button or press **Shift + Q** for the first unit type to add up to five at a time. Each production building holds 20 orders. You pay when ordering, so 180 starting food buys four villagers. Click a stack to cancel and refund one order.
+- Housing is checked when a unit finishes training. A full town holds the trained unit at the front of its queue until housing opens. Completed cottages add space up to the 80-unit cap.
+- Standard opponents now launch smaller raids, starting at 2:45 at the earliest. Veteran raids can begin at 1:30. Computers still defend their town and respond to a completed Sunspire.
+
 ## What changed in 6.4
 
 - New Frontier and Town matches begin with 180 food, 220 wood, 40 gold and 160 stone. The Guild Age still costs 220 food and 60 gold. An idle Town Hall shows how much more to gather.

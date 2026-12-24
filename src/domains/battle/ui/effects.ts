@@ -11,7 +11,8 @@ import {
 } from '../catalog'
 import { dist, tilt, deposits, remaining, visible } from '../world'
 import { blast } from '../combat'
-import { plan } from '../orders'
+import { plan, buildingSite, gridSpacing } from '../orders'
+import { barrier } from '../movement'
 import { buildQueue, cropSize, depot } from '../economy'
 import { artFor } from './sprites'
 import { type Art, oval, sprite } from './terrain'
@@ -109,8 +110,31 @@ function tag(g: Brush, text: string, x: number, y: number, color: string) {
   g.fillStyle = color
   g.fillText(text, x, y)
 }
+function buildingGrid(g: Brush, center: Point) {
+  const reach = 7 * gridSpacing
+  g.save()
+  g.translate(center.x, center.y * tilt)
+  g.scale(1, tilt)
+  const fade = g.createRadialGradient(0, 0, gridSpacing, 0, 0, reach)
+  fade.addColorStop(0, '#fff2c795')
+  fade.addColorStop(0.6, '#fff2c74a')
+  fade.addColorStop(1, '#fff2c700')
+  g.strokeStyle = fade
+  g.lineWidth = 2
+  g.beginPath()
+  for (let n = -reach; n <= reach; n += gridSpacing) {
+    g.moveTo(n, -reach)
+    g.lineTo(n, reach)
+    g.moveTo(-reach, n)
+    g.lineTo(reach, n)
+  }
+  g.stroke()
+  g.restore()
+}
 export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building, at: Point, start?: Point) {
-  const { sites, error, cost } = plan(b, side, k, start ?? at, start ? at : undefined)
+  const center = buildingSite(b, side, k, start ?? at)
+  const { sites, error, cost } = plan(b, side, k, center, start ? at : undefined)
+  if (!barrier(k)) buildingGrid(g, center)
   const bad = error || resources.some((r) => (cost[r] ?? 0) > b.factions[side].stock[r])
   const st = stats[k]
   const a = artFor(k, b.factions[side].age, b.factions[side])
@@ -118,14 +142,21 @@ export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building
   for (const pt of sites) {
     const y = pt.y * tilt
     const color = bad ? '#ff715e' : '#a8ffb2'
-    g.globalAlpha = 0.46
-    oval(g, pt.x, y, st.radius, color, tilt)
+    const r = st.radius
+    g.beginPath()
+    if (barrier(k)) g.ellipse(pt.x, y, r, r * tilt, 0, 0, Math.PI * 2)
+    else g.rect(pt.x - r, y - r * tilt, 2 * r, 2 * r * tilt)
+    g.globalAlpha = 0.38
+    g.fillStyle = color
+    g.fill()
     g.globalAlpha = 0.72
-    sprite(g, art[a.sheet][side], a.index, pt.x, y + st.radius * 0.6, st.size)
+    sprite(g, art[a.sheet][side], a.index, pt.x, y + r * 0.6, st.size)
     g.globalAlpha = 1
     g.lineWidth = 2.5
-    oval(g, pt.x, y, st.radius, color, tilt, true)
+    g.strokeStyle = color
+    g.stroke()
   }
+  const last = sites[sites.length - 1]
   const value = resources
     .filter((r) => cost[r])
     .map((r) => cost[r] + ' ' + r)
@@ -133,8 +164,8 @@ export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building
   tag(
     g,
     error || (sites.length > 1 ? sites.length + ' sections · ' : '') + value,
-    at.x,
-    at.y * tilt + st.radius + 28,
+    last.x,
+    last.y * tilt + st.radius + 28,
     bad ? '#ff998a' : '#ffdf90',
   )
   g.restore()

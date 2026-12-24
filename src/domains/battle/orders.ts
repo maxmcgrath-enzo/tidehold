@@ -18,12 +18,24 @@ import {
   resources,
   stats,
   isTroop,
-  population,
+  queueLimit,
   isHealer,
   allied,
   product,
 } from './catalog'
-import { worldWidth, worldHeight, deposits, dist, remaining, water, spawn, river, visible, clamp } from './world'
+import {
+  home,
+  worldWidth,
+  worldHeight,
+  deposits,
+  dist,
+  remaining,
+  water,
+  spawn,
+  river,
+  visible,
+  clamp,
+} from './world'
 
 import { barrier } from './movement'
 import { accepts, buildQueue, depot, replant, salvage, workSites } from './economy'
@@ -96,6 +108,25 @@ export function placement(b: Battle, side: Side, kind: Building, to: Point) {
     deposits(b).some((d) => dist(to, d) < r + 24 && remaining(b, d))
   )
     return 'Site is obstructed'
+}
+// Resolve pointer input before sending the order. The preview and all peers then
+// use the same site, even if something else is built while the order is in flight.
+export const gridSpacing = 48
+export function buildingSite(b: Battle, side: Side, kind: Building, at: Point) {
+  // Linked defenses have their own spacing and can be dragged at any angle.
+  if (barrier(kind)) return at
+  const origin = home(side, b)
+  const snap = (n: number, offset: number) => offset + Math.round((n - offset) / gridSpacing) * gridSpacing
+  const x = snap(at.x, origin.x),
+    y = snap(at.y, origin.y)
+  const center = { x, y }
+  if (placement(b, side, kind, center) !== 'Site is obstructed') return center
+  // Close to an occupied cell's edge, favor the clear side of that edge.
+  const neighbors = [
+    { x: x + Math.sign(at.x - x) * gridSpacing, y },
+    { x, y: y + Math.sign(at.y - y) * gridSpacing },
+  ].sort((a, c) => dist(a, at) - dist(c, at))
+  return neighbors.find((p) => dist(p, at) <= gridSpacing * 0.85 && !placement(b, side, kind, p)) ?? center
 }
 export function plan(b: Battle, side: Side, k: Building, start: Point, end?: Point) {
   const first = snapWall(b, side, k, start)
@@ -199,12 +230,9 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       return
     }
     if (!available(b, p).includes(c.kind)) return 'Unavailable here'
-    if (p.queue.length >= 6) return 'Training queue is full'
+    if (p.queue.length >= queueLimit) return 'Training queue is full'
     const entry = product(c.kind, age)
     if (entry.age > age) return 'Requires the ' + ages[entry.age] + ' Age'
-    const { used, queued, limit } = population(b, side)
-    if (isTroop(c.kind) && used + queued >= limit)
-      return limit < 80 ? 'Build another cottage' : 'Population limit reached'
     const error = changeStock(b, side, entry.cost)
     if (error) return error
     p.queue.push(c.kind)

@@ -1,7 +1,6 @@
 'use client'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import {
-  Users,
   Castle,
   VolumeX,
   Volume2,
@@ -35,7 +34,6 @@ import {
   shrineOwner,
   resources,
   stats,
-  population,
   houses,
   ages,
   isTroop,
@@ -45,6 +43,7 @@ import { remaining, worldWidth, worldHeight } from '../world'
 import { Dispatches } from './Dispatches'
 import { Activity } from './Activity'
 import { Portrait, Sprite } from './Commands'
+import { Population } from './Training'
 import { Selection } from './Selection'
 import { canRally, gathersAtRally } from '../orders'
 import { ledger } from '../economy'
@@ -67,8 +66,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   const [, update] = useReducer((n) => n + 1, 0)
   const [c] = useState(() => new Control(initial, sound, update, () => show((p) => (p ? undefined : 'menu'))))
   const { b, side, view: v } = c,
-    f = b.factions[side],
-    pop = population(b, side)
+    f = b.factions[side]
   const online = !!initial.seat
   const done = online ? c.ended : b.winner !== undefined
   useEffect(() => {
@@ -195,11 +193,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               </b>
             </span>
           ))}
-          <span title={pop.used + ' units · ' + pop.queued + ' in training · ' + pop.limit + ' capacity'}>
-            <Users />
-            {pop.used}
-            {pop.queued > 0 ? '+' + pop.queued : ''}/{pop.limit}
-          </span>
+          <Population c={c} />
         </div>
         <button className="age" title="Tech Tree" onClick={() => show('tree')}>
           <span>{['I', 'II', 'III', 'IV'][f.age]}</span>
@@ -351,7 +345,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <div className="advice">
           {unit && unit.side === side
             ? unit.kind === 'worker'
-              ? 'New sites queue automatically  ·  R to drop off'
+              ? 'Sites snap to the grid and queue in order  ·  R to drop off'
               : unit.progress < 1
                 ? 'Add an idle villager or right-click the site with workers selected'
                 : unit.kind === 'catapult'

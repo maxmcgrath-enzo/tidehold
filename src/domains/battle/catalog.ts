@@ -856,6 +856,9 @@ export type Command =
   | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
   | { type: 'resign' }
 export const stepMs = 100
+export const queueLimit = 20
+export const batchSize = 5
+export const populationCap = 80
 export function population(b: Battle, side: Side) {
   let used = 0,
     limit = 8,
@@ -865,9 +868,9 @@ export function population(b: Battle, side: Side) {
       if (isTroop(p.kind)) used++
       if (p.kind === 'house' && p.progress === 1) limit += b.factions[side].research.includes('estates') ? 9 : 6
       if (p.kind === 'borough' && p.progress === 1) limit += 8
-      queued += p.queue.filter(isTroop).length
+      for (const k of p.queue) if (isTroop(k)) queued++
     }
-  return { used, limit: Math.min(limit, 80), queued }
+  return { used, limit: Math.min(limit, populationCap), queued }
 }
 export const isBow = (k: Kind) => ['archer', 'bowman', 'rider', 'ranger'].includes(k)
 const mounted = (k: Kind) => canExplore(k)

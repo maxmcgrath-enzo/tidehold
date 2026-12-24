@@ -2,6 +2,7 @@ import {
   allied,
   type Building,
   type Product,
+  batchSize,
   stats,
   type Battle,
   type Side,
@@ -19,7 +20,7 @@ import {
 } from '../catalog'
 import { home, clamp, dist, tilt } from '../world'
 import { connect } from './sync'
-import { command, available, canRally, gathersAtRally } from '../orders'
+import { command, buildingSite, available, canRally, gathersAtRally } from '../orders'
 import { idleVillagers } from '../economy'
 import { step } from '../simulation'
 import { Field, type View } from './field'
@@ -256,10 +257,15 @@ export class Control {
       (p) => p.side === this.side && p.progress === 1 && available(this.b, p).includes(kind),
     )
     if (!producers.length) return
-    for (let i = 0; i < (batch && isTroop(kind) ? 5 : 1); i++) {
+    const count = batch && isTroop(kind) ? batchSize : 1
+    for (let i = 0; i < count; i++) {
       const first = producers.sort((a, b) => a.queue.length - b.queue.length || b.training - a.training)[0]
-      if (!this.send({ type: 'train', kind, id: first.id })) break
+      if (!this.send({ type: 'train', kind, id: first.id })) {
+        if (i) this.notify(i + ' queued · ' + this.message)
+        return
+      }
     }
+    if (count > 1) this.notify('+' + count + ' queued')
   }
   send(c: Command) {
     const error = command(this.b, this.side, c)
@@ -367,7 +373,7 @@ export class Control {
           append,
           ids,
           kind: v.placing,
-          to: v.wallStart ?? at,
+          to: buildingSite(this.b, this.side, v.placing, v.wallStart ?? at),
           end: v.wallStart ? at : undefined,
         })
       )

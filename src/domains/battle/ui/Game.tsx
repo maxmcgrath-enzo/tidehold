@@ -209,7 +209,7 @@ export function Game() {
             </div>
           </div>
           <footer>
-            <span>v6.4</span>
+            <span>v6.5</span>
             <button
               className="now"
               title={sound.track && !sound.track.paused ? 'Pause music' : 'Play music'}
@@ -321,7 +321,7 @@ export function Game() {
                       </div>
                       <p className="hint">
                         {difficulty === 'Standard'
-                          ? 'A rival lord who builds up and launches raids.'
+                          ? 'Time to build before small raids begin around 2:45.'
                           : difficulty === 'Peaceful'
                             ? 'Practice freely. The enemy only defends its town.'
                             : 'An aggressive rival with a larger army and earlier raids.'}

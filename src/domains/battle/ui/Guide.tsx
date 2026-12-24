@@ -33,7 +33,12 @@ export function Guide() {
             <p>
               <b>Select</b> with a click or drag around troops. Double-click a unit to select its kind nearby. Hold
               Shift to add units, or to remove one that is already selected. Double-click a production building to
-              select others of its kind. Shift-click a troop to queue up to five, spread across your selection.
+              select others of its kind.
+            </p>
+            <p>
+              <b>Shift-click a unit button</b> to queue up to five at once. Each building holds 20 orders. Supplies
+              are paid up front. Click a stack to cancel and refund one order. If housing is full, a trained unit
+              waits at the front until you finish a cottage or a space opens.
             </p>
             <p>
               <b>Right-click</b> to move, gather, build, repair or attack. On touch, select a unit and tap a
@@ -45,8 +50,9 @@ export function Guide() {
               send new villagers straight to work. Each building keeps its flag until you move it or choose Clear.
             </p>
             <p>
-              <b>Build in sequence.</b> Keep a villager selected and place buildings in order. Choose{' '}
-              <b>Place multiple</b> to repeat a building, then Done. Hold Shift to queue other orders.
+              <b>Build in sequence.</b> Buildings snap to a grid. Look for a green footprint. Keep a villager
+              selected and place buildings in order. Choose <b>Place multiple</b> to repeat a building, then Done.
+              Hold Shift to queue other orders.
             </p>
             <p>
               <b>Idle villagers (I).</b> Click to cycle through available workers. Shift-click or press Shift + I

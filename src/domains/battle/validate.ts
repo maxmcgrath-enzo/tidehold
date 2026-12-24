@@ -1,5 +1,15 @@
 import { z } from 'zod'
-import { resources, buildings, formations, troops, goods, tech, type Research, type Command } from './catalog'
+import {
+  queueLimit,
+  resources,
+  buildings,
+  formations,
+  troops,
+  goods,
+  tech,
+  type Research,
+  type Command,
+} from './catalog'
 import { maxWidth, maxHeight } from './world'
 const id = z.number().int().positive()
 const ids = z.array(id).min(1).max(80)
@@ -38,5 +48,13 @@ export const battleCommand: z.ZodType<Command> = z.discriminatedUnion('type', [
     id,
     kind: z.enum([...troops, 'advance', ...(Object.keys(tech) as Research[])]),
   }),
-  z.object({ type: z.literal('cancel'), id, index: z.number().int().min(0).max(5) }),
+  z.object({
+    type: z.literal('cancel'),
+    id,
+    index: z
+      .number()
+      .int()
+      .min(0)
+      .max(queueLimit - 1),
+  }),
 ])

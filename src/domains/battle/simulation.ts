@@ -17,6 +17,7 @@ import {
   reach,
   isTroop,
   product,
+  population,
   stepMs,
 } from './catalog'
 import { survey, scoutingGoal, dist, spawn, clamp, worldWidth, worldHeight, water } from './world'
@@ -32,8 +33,17 @@ function produce(b: Battle, p: Piece) {
   if (p.kind === 'farm') farm(b, p)
   const k = p.queue[0]
   if (!k) return
+  const { seconds } = product(k, f.age)
   p.training += dt
-  if (p.training + 1e-7 < product(k, f.age).seconds) return
+  if (p.training + 1e-7 < seconds) return
+  if (isTroop(k)) {
+    // Check at the actual exit so simultaneous completions cannot claim the same bed.
+    const { used, limit } = population(b, p.side)
+    if (used >= limit) {
+      p.training = seconds
+      return
+    }
+  }
   p.training = 0
   p.queue.shift()
   const name = product(k, f.age, f.house).name

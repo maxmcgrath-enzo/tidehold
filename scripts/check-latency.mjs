@@ -95,7 +95,20 @@ const clients = await Promise.all(
     return c
   }),
 )
+// Four Shift-clicks can exceed current housing. Check the last refund on both clients.
+const host = clients[0]
+const hall = host.selection[0]
+assert.equal(hall.kind, 'hall')
+for (let i = 1; i <= 4; i++) {
+  host.train('worker', true)
+  assert.equal(hall.queue.length, i * 5)
+}
+assert.ok(host.send({ type: 'cancel', id: hall.id, index: 19 }))
 await sleep(3000)
+for (const client of clients) {
+  const orders = client.b.pieces.find((p) => p.id === hall.id).queue
+  assert.deepEqual(orders, Array(19).fill('worker'))
+}
 jumps.own.length = jumps.others.length = ticks.length = 0
 for (const until = Date.now() + seconds * 1000; Date.now() < until; await sleep(300 + Math.random() * 400))
   for (const c of clients) {

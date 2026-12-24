@@ -48,6 +48,7 @@ import { available, shortfall, price, routeIncome, canRally } from '../orders'
 import { artillery } from '../combat'
 import { salvage, seedCost, staffed } from '../economy'
 import { Portrait, Action, Sprite, icon } from './Commands'
+import { Training } from './Training'
 import { Status, Supplies } from './Status'
 import { buildingArt } from './effects'
 const groups = [
@@ -108,7 +109,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
   const cap = maxHp(b, p)
   const a = p.caravan && b.pieces.find((q) => q.id === p.caravan!.home)
   const z = p.caravan && b.pieces.find((q) => q.id === p.caravan!.away)
-  const queue = mine && p.queue[0] ? product(p.queue[0], age, house) : undefined
+  const queue = mine && p.queue.length > 0
   const own = mine && p.progress === 1
   const guild =
     own && p.kind === 'hall' && age === 0 && !queue
@@ -208,26 +209,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               ))}
             </div>
           )}
-          {queue && (
-            <div className="queue">
-              <span>
-                {queue.name} · {Math.ceil(queue.seconds - p.training)}s
-              </span>
-              <progress value={p.training} max={queue.seconds} />
-              {p.queue.map((k, i) => (
-                <button
-                  key={i}
-                  className="cancelTraining"
-                  title={'Cancel ' + product(k, age, house).name + ' and refund'}
-                  aria-label={'Cancel ' + product(k, age, house).name}
-                  onClick={() => c.send({ type: 'cancel', id: p.id, index: i })}
-                >
-                  {icon(k, b.factions[side])}
-                  <X />
-                </button>
-              ))}
-            </div>
-          )}
+          {queue && <Training c={c} p={p} />}
           {builder && (
             <div className="categories">
               {groups.map((g, i) => (
@@ -309,6 +291,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 <Action
                   key={k}
                   s={item}
+                  batch={isTroop(k)}
                   age={age}
                   label={
                     k === 'advance'

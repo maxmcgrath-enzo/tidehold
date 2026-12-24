@@ -6,6 +6,8 @@ import {
   houses,
   shrineOwner,
   isMilitary,
+  isTroop,
+  populationCap,
   isHealer,
   isBow,
   allied,
@@ -34,8 +36,10 @@ function playComputer(b: Battle, side: Side, level: Level) {
   const { age, stock } = b.factions[side]
   const pop = population(b, side)
   const train = (building: Building, kind: Product) => {
+    if (isTroop(kind) && pop.used + pop.queued >= pop.limit) return
     const p = all.find((p) => p.kind === building && !p.queue.length)
-    if (p) return command(b, side, { type: 'train', id: p.id, kind })
+    if (!p || command(b, side, { type: 'train', id: p.id, kind })) return
+    if (isTroop(kind)) pop.queued++
   }
   if (age < 3 && (age === 0 || workers.length >= 10)) train('hall', 'advance')
   if (workers.length < (veteran ? 19 : 13)) train('hall', 'worker')
@@ -52,7 +56,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
   } else if (workers.length) {
     const has = (kind: Building) => all.some((p) => p.kind === kind)
     function priority(): Building | undefined {
-      if (pop.limit < 80 && pop.used + pop.queued >= pop.limit - 3) return 'house'
+      if (pop.limit < populationCap && pop.used + pop.queued >= pop.limit - 3) return 'house'
       if (!has('barracks')) return 'barracks'
       if (age && !has('stable')) return 'stable'
       if (all.filter((p) => p.kind === 'farm').length < (veteran ? 5 : 3)) return 'farm'
@@ -137,8 +141,8 @@ function playComputer(b: Battle, side: Side, level: Level) {
         : landmark
           ? 300
           : veteran
-            ? 780
-            : 1320
+            ? 900
+            : 1650
   // Rotate between enemy towns so one commander doesn't receive every raid.
   const halls = rival.filter((p) => p.kind === 'hall')
   const objective = landmark ?? targetShrine ?? halls[(side + Math.floor(b.tick / interval)) % halls.length]
@@ -169,7 +173,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
           ? 5
           : veteran || landmark
             ? army.length
-            : 1 + Math.floor(b.tick / 1320) * 3
+            : 1 + Math.floor(b.tick / interval) * 2
     const wave = army
       .slice(landmark ? 0 : 2)
       .filter((p) => dist(p, base) < 950)

@@ -178,8 +178,39 @@
   top: 2px;
   right: 2px;
 }
+.battle .housingAlert,
+.battle .housingAlert small {
+  color: #ffad82;
+}
+.activity button.housingAlert {
+  border-color: #e18861;
+  background: #452420;
+}
+.activity button.housingAlert span {
+  background: #e18861;
+}
+.training {
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+.trainItems {
+  display: flex;
+  gap: 5px;
+  max-width: min(100%, 360px);
+  overscroll-behavior-x: contain;
+  overflow-x: auto;
+  padding: 3px 4px;
+  scrollbar-width: thin;
+}
 .cancelTraining {
   position: relative;
+  flex-shrink: 0;
+  border: 1px solid #ad936259;
+  border-radius: 4px;
+  background: #0b151d;
+  color: var(--gold);
+  padding-right: 6px;
+  font-size: 13px;
 }
 .queue .cancelTraining svg:last-child {
   position: absolute;
