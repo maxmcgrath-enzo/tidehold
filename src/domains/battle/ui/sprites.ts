@@ -34,8 +34,17 @@ function enzoArt(kind: Kind, age: number, f: Pick<Faction, 'research'>, deployed
 const houseArt: Kind[] = ['nurse', 'sentinel', 'ranger', 'lancer', 'house', 'hall']
 // Units with painted frames for the walk and the blow. The other units have one picture, moved by code.
 export const motions = ['worker', 'sword', 'archer', 'knight', 'pike'] as const
-export const motionFor = ({ sheet, index }: { sheet: string; index: number }) =>
-  sheet === 'army' ? motions[index] : undefined
+export const enzoMotions = [
+  'enzoWorker',
+  'enzoSword',
+  'enzoArcher',
+  'enzoKnight',
+  'enzoPike',
+  'enzoMedic',
+] as const
+export type Motion = (typeof motions)[number] | (typeof enzoMotions)[number]
+export const motionFor = ({ sheet, index }: { sheet: string; index: number }): Motion | undefined =>
+  sheet === 'army' ? motions[index] : sheet === 'enzoCare' ? enzoMotions[index] : undefined
 // The row and frame of a motion sheet, or nothing while the unit stands. One stride is the ground that 8 frames cover.
 export function motionFrame(walk: number, pace: number, prep: number, after: number, stride = 48) {
   if (after < 4) return { row: 1, index: 4 + Math.floor(Math.max(0, after)) }

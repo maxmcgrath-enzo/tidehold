@@ -43,7 +43,7 @@ import { Cutaway, resource, structure } from './worksites'
 import { capacity, preparation } from '../economy'
 import { blast, reload } from '../combat'
 import { crosshair, blueprint, remains, effects, supplyLine, orderMarkers } from './effects'
-import { type Art, canvas, oval, shadow, sprite, terrain } from './terrain'
+import { burst, type Art, canvas, oval, shadow, sprite, terrain } from './terrain'
 
 export type Target = Piece | Deposit
 export type View = {
@@ -321,7 +321,7 @@ export class Field {
     g.restore()
     g.save()
     g.translate(x, y)
-    impact(g, p, tick, z, hover || sel)
+    impact(g, p, this.art, tick, z, hover || sel)
     g.restore()
     if (
       !isUnit &&
@@ -342,11 +342,11 @@ export class Field {
       }
     }
     if (!isUnit && p.progress === 1 && p.hp < st.hp * 0.4) {
-      for (let i = 0; i < 15; i++) {
-        const phase = (time / 580 + i / 15) % 1
-        const fx = x + Math.cos(i * 82) * z * 0.23 + phase * 6
-        const fy = y - z * 0.31 - phase * z * 0.26
-        oval(g, fx, fy, (1 - phase) * z * 0.046, i % 3 ? '#fe7614ac' : '#ffdf52c7', 2.2)
+      // More fires burn when the building is almost lost.
+      for (let i = 0; i < (p.hp < st.hp * 0.2 ? 3 : 2); i++) {
+        const spot = [-0.17, 0.16, 0][i] * z
+        const loop = (time / 800 + i * 0.37 + p.id * 0.61) % 1
+        burst(g, this.art, 'fire', loop, x + spot, y - z * (0.24 + i * 0.07), z * (0.34 + i * 0.05))
       }
     }
     if (p.healed && b.tick - p.healed < 9) {
@@ -521,7 +521,7 @@ export class Field {
       }
     }
     for (const q of fallen) falling(g, b, q, this.art, tick)
-    effects(g, b, this.side, fraction)
+    effects(g, b, this.side, fraction, this.art)
     g.drawImage(this.fog.canvas, 0, 0, W, H * tilt)
     orderMarkers(g, b, this.nearby, v.selected, this.zoom, tick)
     const flags = drawRallies(g, b, this.side, v, this.zoom, time)

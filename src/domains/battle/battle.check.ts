@@ -1950,7 +1950,7 @@ test('every layout is equal for both banks, joins all towns and lets troops walk
 
 test('no painted unit is cut off at the edge of its cell', async () => {
   const { default: sharp } = await import('sharp')
-  const { motions } = await import('./ui/sprites')
+  const { enzoMotions, motions } = await import('./ui/sprites')
   const sheets = [
     'army',
     'assault',
@@ -1968,12 +1968,12 @@ test('no painted unit is cut off at the edge of its cell', async () => {
     'enzoCrew',
     'enzoElite',
     'enzoLabor',
-    ...motions.map((k) => k + 'Motion'),
+    ...[...motions, ...enzoMotions].map((k) => k + 'Motion'),
   ]) {
     const image = sharp(`public/art/${sheet}.webp`).ensureAlpha()
     const { data, info } = await image.raw().toBuffer({ resolveWithObject: true })
     const w = info.width / (sheet.endsWith('Motion') ? 8 : 3),
-      h = info.height / 2
+      h = sheet.endsWith('Motion') ? w : info.height / 2
     for (let i = 0; i < info.width * info.height; i++) {
       const x = (i % info.width) % w,
         y = Math.floor(i / info.width) % h

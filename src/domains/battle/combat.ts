@@ -115,6 +115,7 @@ export function cast(b: Battle, p: Piece, { radius, harm, heal, stun, inspire, w
     size: Math.max(60, radius),
     side: p.side,
     healing: !harm && !stun,
+    look: harm ? 'harm' : stun ? 'stun' : heal ? 'heal' : 'ward',
   })
   // A short effect must not cut a longer one that still runs.
   const last = (until = 0, ticks: number) => Math.max(until, b.tick + ticks)

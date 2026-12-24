@@ -15,7 +15,7 @@ import { blast } from '../combat'
 import { plan, tile, tiles } from '../orders'
 import { buildQueue, cropSize, depot } from '../economy'
 import { artFor } from './sprites'
-import { type Art, oval, sprite } from './terrain'
+import { type Art, burst, oval, sprite } from './terrain'
 
 type Brush = CanvasRenderingContext2D
 
@@ -198,7 +198,7 @@ export function remains(g: Brush, b: Battle, side: Side, art: Art, tick: number)
     g.globalAlpha = 1
   }
 }
-export function effects(g: Brush, b: Battle, side: Side, frac: number) {
+export function effects(g: Brush, b: Battle, side: Side, frac: number, art: Art) {
   g.save()
   for (const s of b.shots ?? []) {
     const t = Math.min(1, (b.tick + frac - s.start) / (s.end - s.start))
@@ -266,54 +266,49 @@ export function effects(g: Brush, b: Battle, side: Side, frac: number) {
       const rubble = e.type === 'ruin'
       const t = falling ? (age - 6) / 6 : age / 12
       if (t < 0) continue
-      g.globalAlpha = 1 - t
       const size = falling ? 72 : e.size
-      for (let i = 0; i < (rubble ? 23 : 12); i++) {
+      burst(
+        g,
+        art,
+        'dust',
+        t,
+        e.x + (falling ? e.direction * 29 : 0),
+        e.y * tilt + size * 0.12,
+        size * (rubble ? 2.4 : 1.7),
+      )
+      if (!rubble) continue
+      g.globalAlpha = 1 - t
+      for (let i = 0; i < 23; i++) {
         const r = size * (0.28 + t * 0.26) * (0.7 + (i % 5) * 0.07)
-        const x = e.x + r * Math.cos(i * 17) + (falling ? e.direction * 29 : 0)
-        const y = e.y * tilt + r * 0.53 * Math.sin(i * 17) - t * size * (rubble ? 0.5 : 0.15)
-        oval(g, x, y, size * (0.03 + t * (rubble ? 0.15 : 0.07)), rubble ? '#938478a1' : '#efd2a282', 0.9)
-        if (rubble) {
-          g.fillStyle = i % 2 ? '#8a7666' : '#85431e'
-          g.fillRect(x, y - 35 * Math.sin(t * Math.PI), 7, 6)
-        }
+        const x = e.x + r * Math.cos(i * 17)
+        const y = e.y * tilt + r * 0.53 * Math.sin(i * 17) - t * size * 0.5
+        g.fillStyle = i % 2 ? '#8a7666' : '#85431e'
+        g.fillRect(x, y - 35 * Math.sin(t * Math.PI), 7, 6)
       }
       g.globalAlpha = 1
     } else if (e.type === 'power' && visible(b, side, e)) {
       const t = Math.min(1, age / 13)
-      const color = e.healing ? '#9dffb0' : colors[e.side]
-      g.globalAlpha = (1 - t) * 0.4
-      oval(g, e.x, e.y * tilt, e.size * Math.min(1, t * 2), color, tilt)
+      const y = e.y * tilt
+      const reach = e.size * Math.min(1, t * 2)
+      // The ring shows who is inside, in the color of the player.
+      g.globalAlpha = (1 - t) * 0.25
+      oval(g, e.x, y, reach, colors[e.side], tilt)
       g.globalAlpha = 1 - t
-      oval(g, e.x, e.y * tilt, e.size * Math.min(1, t * 2), '#fff3c4', tilt, true)
-      for (let i = 0; i < 26; i++) {
-        const r = e.size * (0.2 + (i % 5) * 0.18) * Math.min(1, t * 2)
-        oval(
-          g,
-          e.x + r * Math.cos(i * 17),
-          (e.y + r * Math.sin(i * 17)) * tilt - 60 * t,
-          4 * (1 - t) + 1,
-          color,
-          1,
-        )
-      }
+      oval(g, e.x, y, reach, '#fff3c4', tilt, true)
       g.globalAlpha = 1
-    } else if (e.type === 'impact' && age < 7 && visible(b, side, e)) {
-      const t = age / 7
-      g.globalAlpha = 1 - t
-      oval(g, e.x, e.y * tilt, e.size * t, '#ffce78', tilt, true)
-      for (let i = 0; i < 18; i++) {
-        const r = e.size * t * (0.48 + (i % 4) * 0.17)
-        oval(
-          g,
-          e.x + r * Math.cos(i * 17),
-          e.y * tilt + r * tilt * Math.sin(i * 17) - 50 * Math.sin(t * 2.5),
-          4 + t * 11,
-          i % 3 ? '#ecd2a890' : '#ffa542',
-          1.25,
-        )
+      const look = e.look ?? (e.healing ? 'heal' : 'harm')
+      // A larger burst would hide the fight.
+      burst(g, art, look, t, e.x, y, Math.min(260, e.size * 1.5))
+      // Small bursts around the hero fill the area one after the other.
+      const around = e.size > 100 ? 7 : 0
+      for (let n = 0; n < around; n++) {
+        const a = (n / around) * Math.PI * 2 + e.tick
+        const at = { x: e.x + Math.cos(a) * e.size * 0.68, y: y + Math.sin(a) * e.size * 0.68 * tilt }
+        burst(g, art, look, (t - 0.12 - (n % 3) * 0.08) / 0.7, at.x, at.y, e.size * 0.55)
+        if (look === 'harm') burst(g, art, 'blast', (t - 0.2 - (n % 3) * 0.08) / 0.7, at.x, at.y, e.size * 0.42)
       }
-      g.globalAlpha = 1
+    } else if (e.type === 'impact' && visible(b, side, e)) {
+      burst(g, art, 'blast', age / 10, e.x, e.y * tilt, e.size * 2.6)
     }
   }
   g.restore()

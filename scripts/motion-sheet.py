@@ -1,5 +1,5 @@
-# Two painted sheets (walk and blow, 4x2 cells on flat magenta) become one motion sheet of 8x2 cells for the game:
-# uv run --with pillow --with numpy python scripts/motion-sheet.py walk.png blow.png public/art/army.webp <cell> public/art/<kind>Motion.webp
+# Painted sheets (walk, blow and maybe wait, 4x2 cells on flat magenta) become one motion sheet for the game, 8 cells for each row:
+# uv run --with pillow --with numpy python scripts/motion-sheet.py walk.png,blow.png public/art/army.webp <cell> public/art/<kind>Motion.webp
 # The first frame of the blow is painted in the pose of the still picture, so it gives the size and the place.
 import sys
 import numpy as np
@@ -29,20 +29,21 @@ def box(image):
     return xs[0], ys[0], xs[-1] + 1, ys[-1] + 1
 
 
-walk, blow, sheet, cell, target = sys.argv[1:6]
-# Optional: the scale of the walk and of the blow, when a raised weapon in the still picture makes its height useless. 0 is automatic.
-given = [float(x) for x in sys.argv[6:]]
+painted, sheet, cell, target = sys.argv[1:5]
+painted = painted.split(',')
+# Optional: the scale of each row, when a raised weapon in the still picture makes its height useless. 0 is automatic.
+given = [float(x) for x in sys.argv[5:]]
 cell = int(cell)
 still = Image.open(sheet).convert('RGBA').crop((cell % 3 * 512, cell // 3 * 512, cell % 3 * 512 + 512, cell // 3 * 512 + 512))
 sx0, sy0, sx1, sy1 = box(still)
-out = Image.new('RGBA', (CELL * 8, CELL * 2))
-for row, pictures in enumerate((frames(walk), frames(blow))):
+out = Image.new('RGBA', (CELL * 8, CELL * len(painted)))
+for row, pictures in enumerate(map(frames, painted)):
     boxes = [box(p) for p in pictures]
     edge = [i + 1 for i, (x0, y0, x1, y1) in enumerate(boxes) if x0 < 2 or y0 < 2 or x1 > 382 or y1 > 510]
     if edge:
         print('row', row + 1, 'CUT at the cell edge, frames', edge)
     # The middle height of all steps is the height of a walker, and one frame is that of the still picture for the blow.
-    height = np.median([y1 - y0 for _, y0, _, y1 in boxes]) if row == 0 else boxes[0][3] - boxes[0][1]
+    height = np.median([y1 - y0 for _, y0, _, y1 in boxes]) if row != 1 else boxes[0][3] - boxes[0][1]
     x0, x1 = min(b[0] for b in boxes), max(b[2] for b in boxes)
     y0, foot = min(b[1] for b in boxes), int(np.median([b[3] for b in boxes]))
     scale = given[row] if given and given[row] else (sy1 - sy0) / 2 / height

@@ -12,7 +12,7 @@ import {
 } from '../catalog'
 import { clamp, dist, tilt } from '../world'
 import { artillery } from '../combat'
-import { type Art, frame, sprite, oval } from './terrain'
+import { type Art, burst, frame, sprite, oval } from './terrain'
 import { artFor, motionFor, motionFrame } from './sprites'
 import { villager } from './villagers'
 type Brush = CanvasRenderingContext2D
@@ -181,7 +181,12 @@ export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: 
   const cell = troops.findIndex((k) => k === p.kind)
   const a = artFor(p.kind, f.age, f, !!p.deployed)
   const strip = motionFor(a)
-  const moving = strip && motionFrame(walk, pace, prep, after, mounted ? 84 : 48)
+  // A healer works in a steady rhythm: the light reaches the ally on the fifth frame.
+  const moving = !strip
+    ? undefined
+    : isHealer(p.kind) && p.cooldown > 0
+      ? { row: 1, index: (4 + Math.floor((1 - p.cooldown) * 8)) % 8 }
+      : motionFrame(walk, pace, prep, after, mounted ? 84 : 48)
   g.save()
   if (heavy) g.translate(0, -Math.abs(Math.sin(step)) * pace)
   else if (strip && mounted) g.rotate(-side * flinch)
@@ -208,28 +213,15 @@ export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: 
   }
 }
 
-export function impact(g: Brush, p: Piece, tick: number, z: number, show: boolean) {
+export function impact(g: Brush, p: Piece, art: Art, tick: number, z: number, show: boolean) {
   const age = tick - (p.hit ?? -100)
   if (age > 8) return
   g.save()
   g.translate(0, -z * (isTroop(p.kind) ? 0.46 : 0.36))
-  if (age < 4) {
-    const t = age / 4
-    g.globalAlpha = 1 - t
-    oval(g, 0, 0, 10 * (1 - t), '#ffca64c4', 1)
-    for (let i = 0; i < 8; i++) {
-      const a = i * 2.4 + p.id
-      const r = (8 + ((i * 17) % 26)) * t
-      const x = Math.cos(a),
-        y = Math.sin(a)
-      g.beginPath()
-      g.moveTo(x * r, y * r + 9 * t * t)
-      g.lineTo(x * (r + 6), y * (r + 6) + 9 * t * t)
-      g.strokeStyle = i % 2 ? '#ffe88d' : '#fffce8'
-      g.lineWidth = i % 2 ? 2 : 0.9
-      g.stroke()
-    }
-  }
+  // Steel on steel gives sparks, and a blow on a building breaks off dust.
+  const spot = ((p.id * 37 + (p.hit ?? 0) * 13) % 17) - 8
+  if (isTroop(p.kind)) burst(g, art, 'spark', age / 5, spot, 12, 58)
+  else burst(g, art, 'dust', age / 8, spot * z * 0.03, 8, z * 0.55)
   if (show && p.wound) {
     g.globalAlpha = Math.min(1, (8 - age) / 2)
     g.font = 'bold 15px Source'

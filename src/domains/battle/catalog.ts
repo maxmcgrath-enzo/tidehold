@@ -162,6 +162,8 @@ export type Effect = {
   inspire?: number
   ward?: number
 }
+// How a skill looks on the screen.
+export type Look = 'heal' | 'ward' | 'stun' | 'harm'
 export type Skill = Effect & { name: string; text: string }
 export type Hero = { name: string; skills: [Skill, Skill, Skill] }
 // The level that unlocks each skill, its seconds of rest and its key.
@@ -1281,7 +1283,7 @@ export type Trace = Point & { tick: number } & (
     | { type: 'ruin' | 'fallen' | 'impact'; size: number }
     | { type: 'timber'; node: number; direction: number }
     | { type: 'complete'; size: number }
-    | { type: 'power'; size: number; side: Side; healing: boolean }
+    | { type: 'power'; size: number; side: Side; healing: boolean; look?: Look }
     | { type: 'income'; side: Side; key: Material; amount: number }
   )
 export type Battle = {

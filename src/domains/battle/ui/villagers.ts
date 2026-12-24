@@ -59,7 +59,8 @@ export function villager(
         ? { row: 1, index: (4 + Math.floor(Math.max(0, phase) * 8)) % 8 }
         : job || load
           ? undefined
-          : motionFrame(walk, pace, 0, 100)
+          : // The third row shows a villager who waits.
+            (motionFrame(walk, pace, 0, 100) ?? { row: 2, index: Math.floor(tick / 4 + p.id * 3) % 8 })
   g.save()
   if (moving) g.translate(0, job ? 0 : -Math.abs(Math.sin(step)) * pace * 2)
   else if (job === 'basket') {
@@ -78,7 +79,7 @@ export function villager(
   const care = f.house === 6
   const down = raise < 0.35
   if (strip && moving) frame(g, art.motion(strip, p.side), moving.row, moving.index, z)
-  else if (!pose || (job === 'axe' && down)) sprite(g, art[own.sheet][p.side], own.index, 0, 0, z)
+  else if (!pose) sprite(g, art[own.sheet][p.side], own.index, 0, 0, z)
   else if (job === 'pick' && down && !care) sprite(g, art.assault[p.side], 0, 0, 0, z)
   else sprite(g, art[care ? 'enzoLabor' : 'labor'][p.side], poses[pose].index, 0, 0, z * poses[pose].scale)
   g.restore()

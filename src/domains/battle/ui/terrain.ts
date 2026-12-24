@@ -1,5 +1,5 @@
 import { colors, type Battle, type Point } from '../catalog'
-import { enzoSheets, motions } from './sprites'
+import { enzoMotions, enzoSheets, motions, type Motion } from './sprites'
 import { type Ground } from '../tiles'
 import {
   ground,
@@ -133,6 +133,7 @@ export async function loadArt(factions: { house: number }[], map = 0) {
     shrines,
     trees,
     crags,
+    effects,
   ] = await Promise.all(
     [
       'army',
@@ -161,9 +162,11 @@ export async function loadArt(factions: { house: number }[], map = 0) {
       'shrines',
       'trees',
       'crags',
+      'effects',
     ].map(load),
   )
-  const strips = await Promise.all(motions.map((kind) => load(kind + 'Motion')))
+  const moving: Motion[] = [...motions, ...(factions.some((f) => f.house === 6) ? enzoMotions : [])]
+  const strips = await Promise.all(moving.map((kind) => load(kind + 'Motion')))
   // Recolor only the cloth, leaving metal, timber and faces intact.
   function tint(src: HTMLImageElement, side: number) {
     // The frames of a motion sheet are already small, so only a large match makes them smaller.
@@ -204,12 +207,27 @@ export async function loadArt(factions: { house: number }[], map = 0) {
   function banners(src: HTMLImageElement) {
     return Array.from({ length: count }, (_, side) => (!side && src !== strongholds ? src : tint(src, side)))
   }
+  // The magic burst is painted in white. Each kind of spell colors it.
+  function spells(src: HTMLImageElement) {
+    const h = src.height / effectRows.length
+    const dye = (color: string) => {
+      const g = canvas(src.width, h)
+      g.drawImage(src, 0, -h * effectRows.indexOf('magic'))
+      // Colored light with a white heart.
+      g.globalCompositeOperation = 'source-atop'
+      g.globalAlpha = 0.62
+      g.fillStyle = color
+      g.fillRect(0, 0, src.width, h)
+      return g.canvas
+    }
+    return { heal: dye('#5dff8a'), ward: dye('#58b4ff'), stun: dye('#ffd84a'), harm: dye('#ff6a35') }
+  }
   // A side gets the colors of a motion sheet when its first unit of that kind comes into view.
   const dyed = new Map<string, HTMLImageElement | HTMLCanvasElement>()
-  function motion(kind: (typeof motions)[number], side: number) {
+  function motion(kind: Motion, side: number) {
     const key = kind + side
     if (!dyed.has(key)) {
-      const src = strips[motions.indexOf(kind)]
+      const src = strips[moving.indexOf(kind)]
       dyed.set(key, side ? tint(src, side) : src)
     }
     return dyed.get(key)!
@@ -249,6 +267,8 @@ export async function loadArt(factions: { house: number }[], map = 0) {
     meadow,
     bridge,
     crags,
+    effects,
+    magic: spells(effects),
   }
 }
 export type Art = Awaited<ReturnType<typeof loadArt>>
@@ -264,7 +284,7 @@ export function sprite(
     h = sheet.height / 2
   g.drawImage(sheet, w * (index % 3), h * Math.floor(index / 3), w, h, x - size / 2, y - size, size, size)
 }
-// A motion sheet has 8 frames in each row: the walk, then the blow. Its cells of 320 hold a still picture of 256 and more room
+// A motion sheet has 8 frames in each row: the walk, the blow, and for villagers the wait. Its cells of 320 hold a still picture of 256 and more room
 // for weapons, 24 of it below. See scripts/motion-sheet.py.
 export function frame(
   g: CanvasRenderingContext2D,
@@ -273,10 +293,39 @@ export function frame(
   index: number,
   size: number,
 ) {
-  const w = sheet.width / 8,
-    h = sheet.height / 2
+  const w = sheet.width / 8
   const z = size * 1.25
-  g.drawImage(sheet, w * index, h * row, w, h, -z / 2, (size * 24) / 256 - z, z, z)
+  g.drawImage(sheet, w * index, w * row, w, w, -z / 2, (size * 24) / 256 - z, z, z)
+}
+// Each row of the effects sheet has 8 frames. The ground is at 75 percent of a cell.
+export const effectRows = ['spark', 'dust', 'fire', 'blast', 'magic'] as const
+export function burst(
+  g: CanvasRenderingContext2D,
+  art: Pick<Art, 'effects' | 'magic'>,
+  kind: Exclude<(typeof effectRows)[number], 'magic'> | keyof Art['magic'],
+  // From 0 for the start to 1 for the end.
+  t: number,
+  x: number,
+  y: number,
+  size: number,
+) {
+  if (t < 0 || t >= 1) return
+  const row = effectRows.findIndex((r) => r === kind)
+  const sheet = row < 0 ? art.magic[kind as keyof Art['magic']] : art.effects
+  const w = sheet.width / 8,
+    h = row < 0 ? sheet.height : sheet.height / effectRows.length
+  const height = (size * h) / w
+  g.drawImage(
+    sheet,
+    w * Math.floor(t * 8),
+    h * Math.max(0, row),
+    w,
+    h,
+    x - size / 2,
+    y - height * 0.75,
+    size,
+    height,
+  )
 }
 export function oval(
   g: CanvasRenderingContext2D,
