@@ -606,6 +606,22 @@ i.fortArt {
   box-shadow: var(--shadow);
   color: var(--pale);
 }
+.battle .heroIcon + .items {
+  position: absolute;
+  left: 15px;
+  top: 212px;
+  display: grid;
+  grid-template-columns: repeat(2, 34px);
+  gap: 4px;
+  margin: 0;
+}
+.heroIcon + .items .tip {
+  left: 0;
+  top: calc(100% + 6px);
+  bottom: auto;
+  transform: none;
+  z-index: 5;
+}
 .heroIcon .sprite {
   width: 66px;
   height: 66px;
@@ -654,7 +670,7 @@ i.fortArt {
   left: 95px;
 }
 .battle .heroIcon ~ .dispatches {
-  top: 215px;
+  top: 330px;
 }
 .activity,
 .countdown {

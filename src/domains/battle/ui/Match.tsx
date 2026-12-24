@@ -1,4 +1,5 @@
 'use client'
+import { worth } from '../combat'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import {
   Users,
@@ -42,6 +43,7 @@ import {
   ages,
   isTroop,
   maps,
+  neutral,
 } from '../catalog'
 import { remaining, worldWidth, worldHeight } from '../world'
 import { Dispatches } from './Dispatches'
@@ -356,6 +358,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           {'key' in hover
             ? (['Stag', 'Sheep', 'Boar'][hover.sprite - 6] ?? hover.key) + ' · ' + Math.ceil(remaining(b, hover))
             : pieceName(b, hover) +
+              (hover.side === neutral ? ' · Level ' + worth(hover.kind) : '') +
               (!allied(b, hover.side, side) && unit?.side === side && stats[unit.kind].power
                 ? ' · ' + damage(b, unit, hover) + ' damage / hit'
                 : '')}

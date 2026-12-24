@@ -1,4 +1,5 @@
 import { allied, heroes, heroLevel, training, local, maxHp, monumentTicks, product, stats } from '../catalog'
+import { Inventory } from './Inventory'
 import { construction } from '../economy'
 import type { Control } from './control'
 import { MissionNote } from './Campaign'
@@ -47,6 +48,7 @@ export function Activity({ c }: { c: Control }) {
   return (
     <>
       <HeroIcon c={c} />
+      {(c.hero || !!b.factions[side].items?.length) && <Inventory c={c} />}
       <div className="activity">
         {busy.slice(0, 7).map((p) => {
           const k = p.queue[0]

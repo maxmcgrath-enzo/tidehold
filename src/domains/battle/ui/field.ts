@@ -3,6 +3,7 @@ import {
   banner,
   colors,
   items,
+  packs,
   type Battle,
   type Building,
   type Point,
@@ -439,7 +440,7 @@ export class Field {
         continue
       if (!explored(b, this.side, c) || b.shrines?.some((s) => dist(s, c) < 50)) continue
       if (b.pieces.some((p) => !isTroop(p.kind) && dist(p, c) < 160)) continue
-      const nest = c.pack === 'dragon' || c.pack === 'hydra'
+      const nest = packs[c.pack].tier === 3
       sprite(g, this.art.shrines, nest ? 4 : 5, c.x, (c.y - 45) * tilt, nest ? 150 : 104)
     }
     for (const s of b.shrines ?? []) {
@@ -585,6 +586,15 @@ export class Field {
       m.fillRect(-5, -5, 10, 10)
       m.strokeRect(-5, -5, 10, 10)
       m.restore()
+    }
+    // Every camp shows its strength from the start. An empty camp goes away once somebody has seen it.
+    for (const c of b.camps ?? []) {
+      if (c.due !== undefined && explored(b, this.side, c)) continue
+      const { tier } = packs[c.pack],
+        r = (tier === 3 ? 8 : 4.5) * Math.max(1, W / 4320)
+      m.lineWidth = 2
+      oval(m, c.x / 10, c.y / 10, r, ['#5fd457', '#ffa12b', '#f2402c', '#f2402c'][tier], 1)
+      oval(m, c.x / 10, c.y / 10, r, tier === 3 ? '#ffe27a' : '#1a1208', 1, true)
     }
     for (const p of this.things)
       if ('kind' in p && p.kind === 'monument' && p.progress === 1) {

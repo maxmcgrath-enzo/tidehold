@@ -141,16 +141,15 @@ export const houses: { name: string; elite: Troop; bonus: string; names?: Partia
   },
 ]
 // One hero leads each house. A skill hits, heals, stuns, inspires or wards everyone inside its radius.
-export type Skill = {
-  name: string
-  text: string
+export type Effect = {
   radius: number
   harm?: number
-  mend?: number
+  heal?: number
   stun?: number
   inspire?: number
   ward?: number
 }
+export type Skill = Effect & { name: string; text: string }
 export type Hero = { name: string; skills: [Skill, Skill, Skill] }
 // The level that unlocks each skill, its seconds of rest and its key.
 export const training = [
@@ -166,7 +165,7 @@ export const heroes: Hero[] = [
         name: 'Royal Banner',
         text: 'Nearby allies recover health, take half damage for 2 seconds and deal 30% more for 15 seconds.',
         radius: 220,
-        mend: 90,
+        heal: 90,
         inspire: 150,
         ward: 20,
       },
@@ -229,7 +228,7 @@ export const heroes: Hero[] = [
         name: 'Forest Blessing',
         text: 'Nearby allies recover health and take half damage for 4 seconds.',
         radius: 240,
-        mend: 100,
+        heal: 100,
         ward: 40,
       },
       {
@@ -262,7 +261,7 @@ export const heroes: Hero[] = [
         name: 'Call of the Moor',
         text: 'Allies in a wide area recover health, take half damage for 6 seconds and deal 30% more for 20 seconds.',
         radius: 320,
-        mend: 120,
+        heal: 120,
         inspire: 200,
         ward: 60,
       },
@@ -276,7 +275,7 @@ export const heroes: Hero[] = [
         text: 'Damages nearby enemies and heals nearby allies.',
         radius: 160,
         harm: 45,
-        mend: 45,
+        heal: 45,
       },
       { name: 'Dread', text: 'Nearby enemy troops cannot act for 4 seconds.', radius: 180, stun: 40 },
       {
@@ -284,7 +283,7 @@ export const heroes: Hero[] = [
         text: 'Damages enemies and heals allies in a wide area.',
         radius: 250,
         harm: 65,
-        mend: 100,
+        heal: 100,
       },
     ],
   },
@@ -295,7 +294,7 @@ export const heroes: Hero[] = [
         name: 'Visiting Hours',
         text: 'Allies in a wide area recover a large amount of health and take half damage for 5 seconds.',
         radius: 300,
-        mend: 130,
+        heal: 130,
         ward: 50,
       },
       {
@@ -309,7 +308,7 @@ export const heroes: Hero[] = [
         name: 'Full Recovery',
         text: 'Restores almost all health to allies in a very wide area. They take half damage for 12 seconds and deal 30% more for 15 seconds.',
         radius: 380,
-        mend: 300,
+        heal: 300,
         ward: 120,
         inspire: 150,
       },
@@ -332,19 +331,73 @@ type Boon = {
   haste?: number
   might?: number
 }
-export type Item = Boon & { name: string; text: string }
-// The first four lie in weak camps, the next three in strong camps and the last one with the dragon.
+// An item with an effect or a way home works once. The others work as long as the hero carries them.
+export type Item = Boon &
+  Partial<Effect> & { name: string; text: string; tier: number; price?: number; home?: boolean }
+// Matches store the index, so new items go to the end.
 export const items: Item[] = [
-  { name: 'Wolf Fang', text: '+6 attack', power: 6 },
-  { name: 'Swift Boots', text: '+15% speed', pace: 0.15 },
-  { name: 'Healing Charm', text: 'Recovers 2 health per second', mend: 2 },
-  { name: 'Iron Shield', text: 'Takes 3 less damage per hit', armor: 3 },
-  { name: 'Troll Heart', text: '+140 health', hp: 140 },
-  { name: 'Silver Hourglass', text: 'Skills recharge 35% faster', haste: 0.35 },
-  { name: 'Ember Staff', text: 'Skills are 35% stronger', might: 0.35 },
-  { name: 'Dragon Scale', text: '+12 attack and +160 health', power: 12, hp: 160 },
+  { name: 'Wolf Fang', text: '+6 attack', tier: 0, price: 120, power: 6 },
+  { name: 'Swift Boots', text: '+15% speed', tier: 0, price: 150, pace: 0.15 },
+  { name: 'Healing Charm', text: 'Recovers 2 health per second', tier: 0, mend: 2 },
+  { name: 'Iron Shield', text: 'Takes 3 less damage per hit', tier: 0, price: 150, armor: 3 },
+  { name: 'Troll Heart', text: '+140 health', tier: 1, hp: 140 },
+  { name: 'Silver Hourglass', text: 'Skills recharge 35% faster', tier: 1, haste: 0.35 },
+  { name: 'Ember Staff', text: 'Skills are 35% stronger', tier: 1, might: 0.35 },
+  { name: 'Dragon Scale', text: '+12 attack and +160 health', tier: 3, power: 12, hp: 160 },
+  { name: 'Healing Potion', text: 'Restores 250 health to your hero', tier: 0, price: 60, radius: 0, heal: 250 },
+  {
+    name: 'Healing Salve',
+    text: 'Restores 90 health to nearby allies',
+    tier: 0,
+    price: 90,
+    radius: 220,
+    heal: 90,
+  },
+  {
+    name: 'War Scroll',
+    text: 'Nearby allies deal 30% more damage for 15 seconds',
+    tier: 1,
+    price: 110,
+    radius: 240,
+    inspire: 150,
+  },
+  {
+    name: 'Scroll of Protection',
+    text: 'Nearby allies take half damage for 12 seconds',
+    tier: 1,
+    price: 110,
+    radius: 240,
+    ward: 120,
+  },
+  {
+    name: 'Portal Stone',
+    text: 'Takes your hero and nearby troops to your town',
+    tier: 1,
+    price: 130,
+    radius: 260,
+    home: true,
+  },
+  {
+    name: 'Thunder Rune',
+    text: 'Deals 120 damage to nearby enemies and stops them for 2 seconds',
+    tier: 2,
+    radius: 210,
+    harm: 120,
+    stun: 20,
+  },
+  { name: 'Berserker Axe', text: '+10 attack', tier: 2, power: 10 },
+  { name: 'Royal Plate', text: 'Takes 5 less damage per hit and +80 health', tier: 2, armor: 5, hp: 80 },
+  { name: 'Phoenix Feather', text: 'Recovers 6 health per second and +100 health', tier: 3, mend: 6, hp: 100 },
+  {
+    name: 'Crown of Ages',
+    text: 'Skills are 50% stronger and recharge 30% faster',
+    tier: 3,
+    might: 0.5,
+    haste: 0.3,
+  },
 ]
-export const maxItems = 4
+export const maxItems = 6
+export const usable = (i: Item) => i.radius !== undefined
 export const bonus = (f: Pick<Faction, 'items'>, key: keyof Boon) =>
   (f.items ?? []).reduce((n, i) => n + (items[i][key] ?? 0), 0)
 export const levels = ['Peaceful', 'Standard', 'Veteran'] as const
@@ -1176,8 +1229,25 @@ export const score = (f: Faction) => Math.floor(f.gathered / 10) + 25 * f.kills 
 // A shrine pays gold unless it has a key.
 export type Shrine = Point & { control: number; contested?: boolean; claimant?: Side; key?: Material }
 // Creatures come back to a camp some time after it falls. `due` is the tick of the return.
-export type Pack =
-  'weak' | 'spider' | 'undead' | 'troll' | 'ogre' | 'golem' | 'griffin' | 'giant' | 'dragon' | 'hydra'
+export const tiers = ['Easy', 'Medium', 'Hard', 'Boss'] as const
+// The first creature of a pack is the strongest and carries the item.
+export const packs = {
+  weak: { tier: 0, troops: ['bandit', 'wolf', 'wolf'] },
+  spider: { tier: 0, troops: ['spider', 'spider', 'spider'] },
+  undead: { tier: 0, troops: ['skeleton', 'skeleton', 'skeleton'] },
+  den: { tier: 0, troops: ['wolf', 'wolf', 'wolf', 'wolf'] },
+  troll: { tier: 1, troops: ['troll', 'bandit', 'bandit'] },
+  ogre: { tier: 1, troops: ['ogre', 'wolf', 'wolf'] },
+  griffin: { tier: 1, troops: ['griffin', 'griffin'] },
+  outlaws: { tier: 1, troops: ['bandit', 'bandit', 'bandit', 'bandit', 'bandit'] },
+  golem: { tier: 2, troops: ['golem', 'wolf', 'wolf'] },
+  giant: { tier: 2, troops: ['giant', 'skeleton', 'skeleton'] },
+  warband: { tier: 2, troops: ['ogre', 'troll', 'bandit', 'bandit'] },
+  crypt: { tier: 2, troops: ['giant', 'skeleton', 'skeleton', 'skeleton', 'skeleton'] },
+  dragon: { tier: 3, troops: ['dragon'] },
+  hydra: { tier: 3, troops: ['hydra'] },
+} satisfies Record<string, { tier: number; troops: Troop[] }>
+export type Pack = keyof typeof packs
 export type Camp = Point & { pack: Pack; item: number; due?: number }
 export const captureTicks = 60
 export const shrineOwner = (s: Shrine) =>
@@ -1272,6 +1342,8 @@ export type Command =
   | { type: 'garrison'; ids: number[]; id: number; append?: boolean }
   | { type: 'unload'; id: number }
   | { type: 'power'; id: number; skill?: number }
+  | { type: 'item'; id: number; slot: number; action: 'use' | 'drop' }
+  | { type: 'buy'; id: number; item: number }
   | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
   | { type: 'resign' }
 export const stepMs = 100

@@ -90,13 +90,18 @@ export function Guide() {
               same level.
             </p>
             <p>
-              <b>Creature camps</b> · Wild creatures guard camps near the towns and in the middle of the map. They
-              attack troops who come close, but they do not go far. Kills near your hero give experience. The
-              strongest creature drops an item. Walk your hero over it to take it. A hero carries up to {maxItems}{' '}
-              items and keeps them after a fall. Creatures also guard every free town site and the wild shrines.
-              Each kill pays gold, and a dragon pays each ally 250 gold. New creatures come five minutes after a
-              camp falls, but never close to your pieces. The items are{' '}
-              {items.map((i) => i.name + ' (' + i.text + ')').join(', ')}.
+              <b>Creature camps</b> · The minimap shows every camp: green is easy, orange is medium, red is hard
+              and a large mark is a boss. Camps are stronger far from the towns. Creatures attack troops who come
+              close, but they do not go far. Each kill pays gold, and a boss pays each ally 250 gold. Kills near
+              your hero give experience. New creatures come five minutes after a camp falls, but never close to
+              your pieces.
+            </p>
+            <p>
+              <b>Items</b> · The strongest creature of a camp drops an item, and harder camps drop better ones.
+              Walk your hero over it to take it. Your hero carries {maxItems} items, shown next to the hero
+              picture, and keeps them after a fall. Click an item with a blue edge, or press Alt and its number, to
+              use it once. Right-click drops an item for an ally. A market sells simple items while your hero
+              stands near it. The items are {items.map((i) => i.name + ' (' + i.text + ')').join(', ')}.
             </p>
             <p>
               <b>Garrison</b> · Right-click your hall, citadel or tower with soldiers to send them inside. They

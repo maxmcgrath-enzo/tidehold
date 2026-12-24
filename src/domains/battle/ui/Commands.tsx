@@ -41,6 +41,14 @@ export function Sprite({ sheet, index }: { sheet: string; index: number }) {
 }
 // Painted icons: one column for each house with its three skills, then the items.
 export function Icon({ skill, house = 0, item }: { skill?: number; house?: number; item?: number }) {
+  // The first eight items are in the sheet of the skills, the others have their own.
+  if (item !== undefined && item > 7)
+    return (
+      <i
+        className="icon relic"
+        style={{ backgroundPosition: ((item - 8) % 5) * 25 + '% ' + Math.floor((item - 8) / 5) * 100 + '%' }}
+      />
+    )
   const [x, y] = item === undefined ? [house, skill ?? 0] : [item % 7, 3 + Math.floor(item / 7)]
   return <i className="icon" style={{ backgroundPosition: (x / 6) * 100 + '% ' + (y / 4) * 100 + '%' }} />
 }

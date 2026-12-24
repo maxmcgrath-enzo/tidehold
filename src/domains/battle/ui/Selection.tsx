@@ -51,10 +51,13 @@ import {
   advances,
   isTroop,
   damage,
+  tiers,
+  packs,
+  items,
 } from '../catalog'
 import { deposits, remaining } from '../world'
 import { available, shortfall, price, routeIncome, canRally } from '../orders'
-import { artillery } from '../combat'
+import { artillery, worth } from '../combat'
 import { salvage, seedCost, staffed } from '../economy'
 import { Portrait, Action, Icon, Sprite, icon } from './Commands'
 import { Status, Supplies } from './Status'
@@ -177,7 +180,9 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               {!mine ? (
                 <small>
                   {p.side === neutral
-                    ? 'Wild creature'
+                    ? 'Level ' +
+                      worth(p.kind) +
+                      (p.camp === undefined ? '' : ' · ' + tiers[packs[b.camps![p.camp].pack].tier] + ' camp')
                     : (allied(b, p.side, side) ? 'Ally ' : 'Enemy ') + (b.options.players?.[p.side].name ?? '')}
                 </small>
               ) : p.kind === 'cart' ? (
@@ -297,6 +302,23 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                   ))}
                 </div>
               ))}
+            </div>
+          )}
+          {p.kind === 'market' && (
+            <div className="shop" aria-label="Items for your hero">
+              {items.map(
+                (item, i) =>
+                  item.price && (
+                    <button key={item.name} onClick={() => c.buy(i)} aria-label={'Buy ' + item.name}>
+                      <Icon item={i} />
+                      <small>{item.price}</small>
+                      <span className="tip">
+                        <b>{item.name}</b>
+                        {item.text}. Your hero must stand near a market.
+                      </span>
+                    </button>
+                  ),
+              )}
             </div>
           )}
           <div className="actionList">

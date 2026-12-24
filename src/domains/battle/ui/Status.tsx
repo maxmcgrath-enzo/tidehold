@@ -1,7 +1,5 @@
 import {
   type Battle,
-  items,
-  maxItems,
   type Piece,
   stats,
   reach,
@@ -15,7 +13,7 @@ import {
   canGuard,
   allied,
 } from '../catalog'
-import { Sprite, Portrait, Action, Icon } from './Commands'
+import { Sprite, Portrait, Action } from './Commands'
 import type { Control } from './control'
 import { deposits, type Deposit } from '../world'
 import { resourceDetail, construction, capacity, cropSize, farmRate, preparation, staffed } from '../economy'
@@ -104,22 +102,6 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
         <small>
           Level {heroLevel(f)} · {next ? (f.valor ?? 0) + ' / ' + next + ' XP' : 'highest level'}
         </small>
-        <div className="items" aria-label="Inventory">
-          {Array.from({ length: maxItems }, (_, i) => {
-            const item = f.items?.[i]
-            if (item === undefined) return <span key={i} title="Empty slot. Creature camps drop items." />
-            const { name, text } = items[item]
-            return (
-              <span key={i} role="img" aria-label={name + ' · ' + text}>
-                <Icon item={item} />
-                <span className="tip">
-                  <b>{name}</b>
-                  {text}
-                </span>
-              </span>
-            )
-          })}
-        </div>
       </>
     )
   }

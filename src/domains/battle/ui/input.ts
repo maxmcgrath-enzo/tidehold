@@ -1,5 +1,5 @@
 import type { Control } from './control'
-import { canExplore, isTroop, training } from '../catalog'
+import { canExplore, isTroop, training, maxItems } from '../catalog'
 import { artillery } from '../combat'
 import { available, canRally } from '../orders'
 
@@ -21,6 +21,10 @@ function key(c: Control, e: KeyboardEvent) {
   if (c.paused || c.dialog || c.b.winner !== undefined || (modified && !group)) return
   c.keys.add(k)
   if (e.repeat) return
+  if (e.altKey && group && +group <= maxItems) {
+    e.preventDefault()
+    return c.item(+group - 1, 'use')
+  }
   if (k === 'l' && c.b.options.players) c.aim('signal')
   if (k === 'b') c.send({ type: 'bell' })
   if (k === 'i') c.selectIdle(e.shiftKey)

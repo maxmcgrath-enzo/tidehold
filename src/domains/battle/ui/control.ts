@@ -18,6 +18,9 @@ import {
   ages,
   formations,
   stepMs,
+  heroes,
+  items,
+  resources,
 } from '../catalog'
 import { home, clamp, dist, tilt } from '../world'
 import { connect } from './sync'
@@ -25,7 +28,8 @@ import { command, available, canRally, gathersAtRally } from '../orders'
 import { accepts, idleVillagers } from '../economy'
 import { step } from '../simulation'
 import { Field, type Target, type View } from './field'
-import { speaker, voiceOf, type Moment } from './voices'
+import { Herald } from './herald'
+import { effectSound, placeSound, speaker, voiceOf, type Moment } from './voices'
 import { loadArt } from './terrain'
 import { loadSightings, saveBattle, type AudioBus, type Session } from './session'
 
@@ -227,8 +231,11 @@ export class Control {
   }
   // The units of this player answer. An order with the same units is quiet while a line plays.
   speak(moment: Moment) {
-    const p = speaker(this.selection.filter((p) => p.side === this.side))
+    const own = this.selection.filter((p) => p.side === this.side)
+    const p = speaker(own)
     if (p) this.sound.speak(voiceOf(p.kind, this.b.factions[this.side].house), moment)
+    else if (own[0] && !isTroop(own[0].kind))
+      this.sound.effect(own[0].progress < 1 ? 'depot' : placeSound[own[0].kind], 0.4)
   }
   group(key: string) {
     const ids = this.groups.get(key)
@@ -299,6 +306,9 @@ export class Control {
     const error = command(this.b, this.side, c)
     if (error) {
       this.notify(error)
+      const missing = resources.find((key) => error.includes(' more ' + key))
+      if (missing) this.sound.announce(missing)
+      else if (error === 'Build another cottage') this.sound.announce('homes')
       return false
     }
     if (this.session.seat) {
@@ -322,6 +332,8 @@ export class Control {
     f.memory = loadSightings(this.session)
     if (this.session.seat) void connect(this)
     else this.save()
+    const herald = new Herald(this)
+    this.sound.enter(this.b.options.map)
     let last = performance.now(),
       acc = 0,
       refresh = 0,
@@ -369,8 +381,9 @@ export class Control {
       if (!this.paused || time - refresh > 100) f.draw(this.b, this.view, time, acc / stepMs)
       if (this.b.tick > audibleTick && !this.paused) {
         audibleTick = this.b.tick
-        if (!this.sound.muted) this.sound.scene.play(this.b, f, this.sound.effects / 100)
+        if (!this.sound.muted) this.sound.scene.play(this.b, f, this.sound.effects / 100, this.side)
       }
+      herald.update()
       if (time - refresh > 100) {
         this.render()
         refresh = time
@@ -381,6 +394,7 @@ export class Control {
   }
   stop() {
     this.quit = true
+    this.sound.leave()
     cancelAnimationFrame(this.frame)
     window.clearTimeout(this.timer)
     window.clearTimeout(this.hide)
@@ -578,8 +592,23 @@ export class Control {
     this.choose([host || hero])
     this.field?.pan(hero.x, hero.y)
   }
+  item(slot: number, action: 'use' | 'drop') {
+    const hero = this.hero
+    if (!hero) return this.notify('Your hero must be on the map')
+    // Read the item first, because the order takes it out of its slot.
+    const item = items[this.b.factions[this.side].items?.[slot] ?? -1]
+    if (!this.send({ type: 'item', id: hero.id, slot, action })) return
+    if (action === 'use') this.sound.effect(item.home ? 'stun' : effectSound(item))
+    else this.sound.play('click')
+  }
+  buy(item: number) {
+    const hero = this.hero
+    if (!hero) return this.notify('Bring your hero to a market')
+    if (this.send({ type: 'buy', id: hero.id, item })) this.sound.effect('item')
+  }
   unleash(skill: number) {
     const hero = this.hero
-    if (hero && this.send({ type: 'power', id: hero.id, skill })) this.sound.play('build')
+    if (hero && this.send({ type: 'power', id: hero.id, skill }))
+      this.sound.effect(effectSound(heroes[this.b.factions[this.side].house].skills[skill]))
   }
 }

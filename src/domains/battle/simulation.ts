@@ -46,7 +46,7 @@ import { startTrade, routeIncome, release } from './orders'
 import { checkMission } from './missions'
 import { playComputers } from './strategy'
 import { walk, blocked, trainingExit } from './movement'
-import { strike, resolveShots, inRange, finishStrike } from './combat'
+import { strike, resolveShots, inRange, finishStrike, carry } from './combat'
 import { collect, harvest, deliver, construct, farm } from './economy'
 const dt = stepMs / 1000
 function produce(b: Battle, p: Piece) {
@@ -401,10 +401,9 @@ function tendHeroes(b: Battle) {
     p.hp = Math.min(maxHp(b, p), p.hp + dt * bonus(f, 'mend'))
     const found = b.items?.find((i) => dist(i, p) < 60)
     if (!found || (f.items?.length ?? 0) >= maxItems) continue
-    const { name, text, hp } = items[found.item]
+    const { name, text } = items[found.item]
     b.items = b.items!.filter((i) => i !== found)
-    f.items = [...(f.items ?? []), found.item]
-    p.hp += hp ?? 0
+    carry(b, p, found.item)
     report(b, p.side, p, pieceName(b, p) + ' found ' + name + '. ' + text)
   }
 }

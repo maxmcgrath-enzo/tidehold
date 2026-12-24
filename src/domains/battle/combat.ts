@@ -15,6 +15,8 @@ import {
   training,
   report,
   type Battle,
+  type Effect,
+  items,
   type Kind,
   type Piece,
   type Point,
@@ -97,22 +99,33 @@ function learn(b: Battle, side: Side, fallen: Piece) {
 }
 export function unleash(b: Battle, p: Piece, skill = 0) {
   const f = b.factions[p.side]
-  const { name, radius, harm, mend, stun, inspire, ward } = heroes[f.house].skills[skill]
+  const { name, ...effect } = heroes[f.house].skills[skill]
   if (heroLevel(f) < training[skill].level) return name + ' needs hero level ' + training[skill].level
   const wait = (p.rest?.[skill] ?? 0) - b.tick
   if (wait > 0) return name + ' · Ready in ' + Math.ceil(wait / 10) + 's'
-  const scale = powerScale(f)
   p.rest = training.map((_, i) => (i === skill ? b.tick + recharge(f, i) : (p.rest?.[i] ?? 0)))
-  trace(b, { ...position(p), tick: b.tick, type: 'power', size: radius, side: p.side, healing: !harm && !stun })
+  cast(b, p, effect, powerScale(f))
+}
+// An effect of a skill or an item on everybody around the hero.
+export function cast(b: Battle, p: Piece, { radius, harm, heal, stun, inspire, ward }: Effect, scale = 1) {
+  trace(b, {
+    ...position(p),
+    tick: b.tick,
+    type: 'power',
+    size: Math.max(60, radius),
+    side: p.side,
+    healing: !harm && !stun,
+  })
   // A short effect must not cut a longer one that still runs.
   const last = (until = 0, ticks: number) => Math.max(until, b.tick + ticks)
   for (const t of b.pieces) {
-    if (t.hp <= 0 || t.sheltered || dist(p, t) > radius + stats[t.kind].radius) continue
+    // A radius of zero is for the hero alone.
+    if (t.hp <= 0 || t.sheltered || (t !== p && (!radius || dist(p, t) > radius + stats[t.kind].radius))) continue
     const troop = isTroop(t.kind)
     if (allied(b, p.side, t.side)) {
       if (!troop) continue
-      if (mend && t.hp < maxHp(b, t)) {
-        t.hp = Math.min(maxHp(b, t), t.hp + mend * scale)
+      if (heal && t.hp < maxHp(b, t)) {
+        t.hp = Math.min(maxHp(b, t), t.hp + heal * scale)
         t.healed = b.tick
       }
       if (inspire) t.inspired = last(t.inspired, inspire)
@@ -231,4 +244,10 @@ export function resolveShots(b: Battle) {
     if (b.winner === undefined) impact(b, s)
     return false
   })
+}
+
+export function carry(b: Battle, p: Piece, item: number) {
+  const f = b.factions[p.side]
+  f.items = [...(f.items ?? []), item]
+  p.hp += items[item].hp ?? 0
 }

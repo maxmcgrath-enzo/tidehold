@@ -26,6 +26,10 @@ import {
   type Kind,
   maxPopulation,
   population,
+  items,
+  maxItems,
+  usable,
+  maxHp,
   isHealer,
   allied,
   product,
@@ -44,7 +48,7 @@ import {
   visible,
   clamp,
 } from './world'
-import { unleash } from './combat'
+import { carry, cast, unleash } from './combat'
 
 import { barrier, formUp } from './movement'
 import { accepts, buildQueue, depot, replant, salvage, workSites } from './economy'
@@ -68,6 +72,47 @@ export function price(b: Battle, side: Side, key: Good, buy: boolean) {
   const base = b.prices?.[key] ?? (key === 'stone' ? 125 : 100)
   const margin = b.factions[side].research.includes('coinage') ? 15 : 25
   return base + (buy ? margin : -margin)
+}
+function buy(b: Battle, p: Piece, item: number) {
+  const { name, price } = items[item]
+  if (!price) return name + ' is not for sale'
+  if ((b.factions[p.side].items?.length ?? 0) >= maxItems) return 'The inventory is full'
+  const shop = (q: Piece) => q.kind === 'market' && q.progress === 1 && allied(b, q.side, p.side)
+  if (!b.pieces.some((q) => shop(q) && dist(q, p) < 320)) return 'Bring your hero to a market'
+  const error = changeStock(b, p.side, { gold: price })
+  if (!error) carry(b, p, item)
+  return error
+}
+function handle(b: Battle, p: Piece, slot: number, action: 'use' | 'drop') {
+  const f = b.factions[p.side],
+    id = f.items?.[slot]
+  if (id === undefined) return 'This slot is empty'
+  const { name, radius = 0, home, ...effect } = items[id]
+  if (action === 'use') {
+    if (!usable(items[id])) return name + ' always works. You do not need to use it'
+    if ((p.stunned ?? 0) > b.tick) return 'Your hero cannot act now'
+  }
+  if (home && action === 'use') {
+    const hall = b.pieces.find((q) => q.side === p.side && q.kind === 'hall' && q.progress === 1)
+    if (!hall) return 'You have no Town Hall'
+    const group = b.pieces.filter(
+      (q) => q.side === p.side && isTroop(q.kind) && !q.sheltered && q.hp > 0 && dist(p, q) <= radius,
+    )
+    const { places } = formUp(b, group, { x: hall.x, y: hall.y + 170 }, 'Block')
+    group.forEach((q, i) => {
+      Object.assign(q, places[i])
+      for (const key of ['order', 'next', 'path', 'post', 'windup', 'velocity'] as const) delete q[key]
+    })
+  } else if (action === 'use') cast(b, p, { radius, ...effect })
+  else {
+    const at = ashore(
+      { x: p.x, y: clamp(p.y + (p.y > worldHeight(b) - 150 ? -90 : 90), 20, worldHeight(b) - 20) },
+      b,
+    )
+    ;(b.items ??= []).push({ ...at, item: id })
+  }
+  f.items = f.items!.filter((_, i) => i !== slot)
+  p.hp = Math.min(p.hp, maxHp(b, p))
 }
 function assign(p: Piece, order?: Order, append?: boolean) {
   if (append && (p.order || p.next?.length) && order) {
@@ -270,6 +315,10 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       return
     }
     if (c.type === 'power') return p.kind === 'hero' && !p.sheltered ? unleash(b, p, c.skill) : 'Select your hero'
+    if (c.type === 'item' || c.type === 'buy') {
+      if (p.kind !== 'hero' || p.sheltered || p.hp <= 0) return 'Select your hero'
+      return c.type === 'buy' ? buy(b, p, c.item) : handle(b, p, c.slot, c.action)
+    }
     if (c.type === 'gatehouse') {
       if (p.kind !== 'wall' || p.progress < 1) return 'Select a completed wall'
       const error = changeStock(b, side, {

@@ -1,6 +1,48 @@
-import { type Kind, type Piece, isTroop } from '../catalog'
+import { type Building, type Effect, type Kind, type Piece, isTroop } from '../catalog'
 
 export type Moment = 'select' | 'move' | 'attack'
+export const announcements = [
+  'attack',
+  'ally',
+  'food',
+  'wood',
+  'gold',
+  'stone',
+  'homes',
+  'built',
+  'research',
+  'age',
+  'fallen',
+  'hero',
+  'victory',
+  'defeat',
+] as const
+export type Line = (typeof announcements)[number]
+// The sound of a building when you select it.
+export const placeSound: Record<Building, string> = {
+  hall: 'hall',
+  house: 'house',
+  barracks: 'barracks',
+  farm: 'farm',
+  tower: 'tower',
+  stable: 'stable',
+  mill: 'mill',
+  depot: 'depot',
+  market: 'market',
+  forge: 'forge',
+  range: 'range',
+  workshop: 'workshop',
+  keep: 'keep',
+  abbey: 'abbey',
+  wall: 'keep',
+  gate: 'keep',
+  borough: 'hall',
+  academy: 'abbey',
+  beacon: 'tower',
+  monument: 'hall',
+}
+export const effectSound = ({ harm, stun, heal, ward }: Partial<Effect>) =>
+  harm ? 'harm' : stun ? 'stun' : heal ? 'mend' : ward ? 'ward' : 'inspire'
 const crews: [string, Kind[]][] = [
   ['siege', ['catapult', 'ram', 'trebuchet', 'cart']],
   ['archer', ['archer', 'bowman', 'skirmisher', 'ranger', 'gunner']],

@@ -150,3 +150,11 @@ Made with the built-in imagegen tool, with the shared unit and building sheets a
 ## public/voice
 
 Unit voices made with OpenAI Sound. Each folder is one original voice with lines for select, move and attack.
+
+## public/art/relics.webp
+
+Made with the built-in imagegen tool, with icons.webp as the style reference. Icons of 5 by 2 cells: healing potion, healing salve, war scroll, protection scroll, portal stone, thunder rune, berserker axe, royal plate, phoenix feather and crown.
+
+## public/voice/herald, public/sound/fx, public/sound/air and the music tracks
+
+Made with OpenAI Sound: the announcer, creatures, buildings, skills, falling troops, a background sound for each kind of land, a second calm track, the battle track and the two endings. `theme.mp3` and the three oldest effects are from the original game.

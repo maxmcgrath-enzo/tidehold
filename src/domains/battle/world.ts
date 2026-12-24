@@ -15,8 +15,9 @@ import {
   type Research,
   type Faction,
   isTroop,
-  type Troop,
   neutral,
+  packs,
+  items,
 } from './catalog'
 import {
   type Deposit,
@@ -386,29 +387,12 @@ function travel(b: Battle, from: Point, to: Point) {
   if ((from.x - river(from.y, b)) * (to.x - river(to.y, b)) > 0) return dist(from, to)
   return Math.min(...crossings(b).map((y) => dist(from, { x: river(y, b), y }) + dist({ x: river(y, b), y }, to)))
 }
-// The first creature of a pack is the strongest and carries the item.
-const packs: Record<Pack, Troop[]> = {
-  weak: ['bandit', 'wolf', 'wolf'],
-  troll: ['troll', 'bandit', 'bandit'],
-  golem: ['golem', 'wolf', 'wolf'],
-  dragon: ['dragon'],
-  spider: ['spider', 'spider', 'spider'],
-  undead: ['skeleton', 'skeleton', 'skeleton'],
-  ogre: ['ogre', 'wolf', 'wolf'],
-  griffin: ['griffin', 'griffin'],
-  giant: ['giant', 'skeleton', 'skeleton'],
-  hydra: ['hydra'],
-}
-// Random land changes between creatures of the same strength.
-const kin: Partial<Record<Pack, Pack[]>> = {
-  weak: ['weak', 'spider', 'undead'],
-  troll: ['troll', 'ogre'],
-  golem: ['golem', 'griffin', 'giant'],
-  dragon: ['dragon', 'hydra'],
-}
 function populate(b: Battle, { x, y, pack, item }: Camp, camp?: number) {
-  packs[pack].forEach((kind, i) => {
-    const p = spawn(b, neutral, kind, { x: x + (i ? 48 * (i * 2 - 3) : 0), y: y + (i ? 34 : 0) })
+  packs[pack].troops.forEach((kind, i) => {
+    const p = spawn(b, neutral, kind, {
+      x: x + (i ? (i % 2 ? -48 : 48) : 0),
+      y: y + (i ? 34 + 44 * Math.floor((i - 1) / 2) : 0),
+    })
     p.stance = 'Defensive'
     if (camp !== undefined) p.camp = camp
     if (!i) p.item = item
@@ -496,11 +480,26 @@ function placeCamps(b: Battle) {
     if (best) taken.push(best, ...(paired ? [mirror(best)] : []))
     return best
   }
+  // On random land the camps become stronger with the distance from the nearest commander.
+  const strength = (p: Point): Pack => {
+    const gap = Math.min(...towns.map((h) => dist(h, p)))
+    return gap < 1200 ? 'weak' : gap < 2200 ? 'troll' : 'golem'
+  }
   const settle = (at: Point | undefined, base: Pack, item: number, paired = true) => {
     if (!at) return
-    const choice = (land && kin[base]) || [base]
-    const pack = choice[Math.floor(rng() * choice.length)]
+    const any = <T>(list: T[]) => list[Math.floor(rng() * list.length)]
+    let pack = base,
+      last: number | undefined
     for (const { x, y } of paired ? [at, mirror(at)] : [at]) {
+      if (land) {
+        // Random land takes any pack and any item of the right strength. Twins of equal strength are the same.
+        const { tier } = packs[base === 'dragon' ? base : strength({ x, y })]
+        if (tier !== last) {
+          pack = any((Object.keys(packs) as Pack[]).filter((k) => packs[k].tier === tier))
+          item = any([...items.keys()].filter((i) => items[i].tier === tier))
+          last = tier
+        }
+      }
       const camp: Camp = { x, y, pack, item }
       if (land) for (const d of deposits(b)) if (d.key === 'wood' && dist(camp, d) < 100) b.taken[d.id] = d.amount
       if (land) (b.camps ??= []).push(camp)
@@ -510,13 +509,10 @@ function placeCamps(b: Battle) {
   const seed = land ? Math.floor(rng() * 12) : b.factions.reduce((n, f) => n + f.house, b.options.map)
   // Random land also moves the camps a little.
   const stray = () => (land ? rng() * 260 : 0)
-  west.forEach((h, i) =>
-    settle(
-      pick((p) => Math.abs(dist(h, p) - 650) + stray(), true),
-      'weak',
-      (seed + i) % 4,
-    ),
-  )
+  west.forEach((h, i) => {
+    const at = pick((p) => Math.abs(dist(h, p) - 650) + stray(), true)
+    settle(at, 'weak', (seed + i) % 4)
+  })
   const nearest = (towns: Point[], p: Point) => Math.min(...towns.map((h) => travel(b, h, p)))
   const lair = pick(
     (p) => Math.abs(nearest(west, p) - nearest(east, p)) + dist(p, { x: W / 2, y: H / 2 }) / 4,
@@ -538,7 +534,7 @@ function placeCamps(b: Battle) {
   west.forEach((h, i) => {
     for (const site of [h, mirror(h)]) {
       if (towns.some((t) => dist(t, site) < 300)) continue
-      settle(site, i % 7 === 6 ? 'dragon' : i % 2 ? 'golem' : 'troll', i % 7 === 6 ? 7 : (seed + i) % 7, false)
+      settle(site, i % 7 === 6 ? 'dragon' : 'troll', 0, false)
       taken.push(site)
     }
   })
@@ -558,13 +554,12 @@ function placeCamps(b: Battle) {
       b.shrines!.push({ ...site, control: 0, key })
       for (const d of deposits(b)) if (dist(site, d) < 112) b.taken[d.id] = d.amount
     }
-    settle(at, i % 2 ? 'golem' : 'troll', (seed + i) % 7)
+    settle(at, 'troll', 0)
   }
   for (let i = 0; i < Math.round(area / 4e6); i++) {
     const at = pick(() => rng(), true, wild)
     if (!at) break
-    const far = nearest(west, at) > 1300
-    settle(at, far ? (i % 2 ? 'golem' : 'troll') : 'weak', (seed + i) % (far ? 7 : 4))
+    settle(at, 'troll', 0)
   }
 }
 export function newMatch(options: Options) {

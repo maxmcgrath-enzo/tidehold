@@ -27,6 +27,8 @@ import {
   maps,
   type Battle,
   buildings,
+  items,
+  packs,
 } from './catalog'
 import {
   createBattle,
@@ -51,7 +53,7 @@ import {
 } from './world'
 import { buildQueue, idleVillagers } from './economy'
 import { artFor } from './ui/sprites'
-import { lines, voiceOf } from './ui/voices'
+import { announcements, effectSound, lines, placeSound, voiceOf } from './ui/voices'
 import { command, price, available } from './orders'
 import { step } from './simulation'
 import { battleCommand } from './validate'
@@ -1304,7 +1306,7 @@ test('creatures fight intruders near their camp, return, recover and never count
   assert.equal(b.winner, undefined)
 })
 
-test('a hero gains experience and up to four lasting items from camps, the same after a JSON copy', () => {
+test('a hero gains experience and up to six items from camps, the same after a JSON copy', () => {
   const b = multiplayer([0, 0])
   b.pieces = b.pieces.filter((p) => p.kind === 'hall')
   const hero = spawn(b, 0, 'hero', { x: 900, y: 900 })
@@ -1320,14 +1322,61 @@ test('a hero gains experience and up to four lasting items from camps, the same 
   assert.equal(b.factions[0].valor, 16)
   assert.deepEqual(b.factions[0].items, [4])
   assert.equal(maxHp(b, hero), hp + 2 * 70 + 140)
-  b.items = [0, 1, 7, 2].map((item) => ({ x: hero.x, y: hero.y, item }))
+  b.items = [0, 1, 7, 2, 3, 5].map((item) => ({ x: hero.x, y: hero.y, item }))
   step(b, 5)
-  assert.deepEqual(b.factions[0].items, [4, 0, 1, 7])
+  assert.deepEqual(b.factions[0].items, [4, 0, 1, 7, 2, 3])
   assert.equal(b.items.length, 1)
   assert.ok(damage(b, hero) >= power + 18 && speed(b, hero) > pace)
   hero.hp = 0
   step(b)
-  assert.equal(b.factions[0].items!.length, 4)
+  assert.equal(b.factions[0].items!.length, 6)
+})
+
+test('a hero buys, uses and drops items, and a portal takes the group home', () => {
+  const b = multiplayer([0, 0])
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  const f = b.factions[0]
+  f.stock.gold = 1000
+  const at = { x: 900, y: 900 }
+  const hero = spawn(b, 0, 'hero', at)
+  const act = (slot: number, action: 'use' | 'drop') => command(b, 0, { type: 'item', id: hero.id, slot, action })
+  const buy = (name: string) =>
+    command(b, 0, { type: 'buy', id: hero.id, item: items.findIndex((i) => i.name === name) })
+  assert.match(buy('Healing Potion')!, /market/)
+  spawn(b, 0, 'market', { x: 900, y: 700 })
+  assert.match(buy('Crown of Ages')!, /not for sale/)
+  for (const name of ['Healing Potion', 'Portal Stone', 'Wolf Fang']) assert.equal(buy(name), undefined)
+  assert.equal(f.stock.gold, 1000 - 60 - 130 - 120)
+  hero.hp = 50
+  assert.equal(act(0, 'use'), undefined)
+  assert.equal(hero.hp, 300)
+  assert.match(act(1, 'use')!, /always works/)
+  assert.equal(act(1, 'drop'), undefined)
+  assert.equal(b.items!.length, 1)
+  step(b, 5)
+  assert.equal(f.items!.length, 1)
+  const [near, far] = [spawn(b, 0, 'sword', { x: 960, y: 900 }), spawn(b, 0, 'sword', { x: 1400, y: 900 })]
+  assert.equal(act(0, 'use'), undefined)
+  const hall = b.pieces.find((p) => p.kind === 'hall' && p.side === 0)!
+  assert.ok([hero, near].every((p) => dist(p, hall) < 300) && dist(far, hall) > 300)
+  assert.match(act(0, 'use')!, /empty/)
+  assert.match(command(b, 1, { type: 'item', id: hero.id, slot: 0, action: 'drop' })!, /Select/)
+})
+
+test('random land has camps of every strength, and weak camps lie closer to the towns', () => {
+  for (let seed = 0; seed < 4; seed++) {
+    const players = [1, 2].map((team) => ({ name: 'Player', team, house: 0 }))
+    const b = newMatch({ map: seed, seed, size: 1, difficulty: 'Duel', players })
+    const gap = (tier: number) => {
+      const list = b.camps!.filter((c) => packs[c.pack].tier === tier)
+      assert.ok(list.length, 'tier ' + tier)
+      for (const c of list) assert.equal(items[c.item].tier, tier)
+      return list.reduce((n, c) => n + Math.min(dist(c, home(0, b)), dist(c, home(1, b))), 0) / list.length
+    }
+    const [easy, medium, hard] = [gap(0), gap(1), gap(2)]
+    gap(3)
+    assert.ok(easy < medium && easy < hard)
+  }
 })
 
 test('computers clear camps near their town, take the item and still attack', () => {
@@ -1848,4 +1897,8 @@ test('house Enzo has its own picture and every unit has a voice', async () => {
           const file = `public/voice/${voiceOf(kind, house)}/${moment}${i}.mp3`
           assert.ok(existsSync(file), file)
         }
+  for (const line of announcements) assert.ok(existsSync(`public/voice/herald/${line}.mp3`), line)
+  const effects = [{ harm: 1 }, { stun: 1 }, { heal: 1 }, { ward: 1 }, { inspire: 1 }].map(effectSound)
+  for (const name of [...Object.values(placeSound), ...Object.keys(creatures), ...effects])
+    assert.ok(existsSync(`public/sound/fx/${name}.mp3`), name)
 })

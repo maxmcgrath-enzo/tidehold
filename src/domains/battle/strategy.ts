@@ -9,6 +9,7 @@ import {
   heroes,
   heroLevel,
   maxItems,
+  items,
   neutral,
   houses,
   shrineOwner,
@@ -150,13 +151,22 @@ function playComputer(b: Battle, side: Side, level: Level) {
   // Use the strongest skill that is ready.
   if (hero)
     for (const skill of [2, 1, 0]) {
-      const { radius, mend, harm, ward, inspire } = heroes[f.house].skills[skill]
+      const { radius, heal, harm, ward, inspire } = heroes[f.house].skills[skill]
       if (foes.filter((p) => !p.sheltered && dist(p, hero) < radius).length < 3) continue
       // Do not waste a skill that heals before the army is hurt.
       const hurt = army.filter((p) => dist(p, hero) < radius && p.hp < maxHp(b, p) * 0.8)
-      if (mend && !harm && !ward && !inspire && hurt.length < 3) continue
+      if (heal && !harm && !ward && !inspire && hurt.length < 3) continue
       if (!command(b, side, { type: 'power', id: hero.id, skill })) break
     }
+  // Drink a potion before the hero falls. Use the other items when a fight starts.
+  if (hero && b.tick % 10 === 0) {
+    const crowd = foes.filter((p) => !p.sheltered && dist(p, hero) < 200).length
+    const slot = (f.items ?? []).findIndex((i) => {
+      const { heal, home, radius } = items[i]
+      return heal ? hero.hp < maxHp(b, hero) * 0.4 : radius !== undefined && !home && crowd > 3
+    })
+    if (slot >= 0) command(b, side, { type: 'item', id: hero.id, slot, action: 'use' })
+  }
   const threats = rival.filter((p) => !p.sheltered && dist(p, base) < 530)
   const targetShrine = b.mission?.chapter === 1 ? b.shrines?.[1] : undefined
   const interval =
