@@ -32,6 +32,9 @@ function enzoArt(kind: Kind, age: number, f: Pick<Faction, 'research'>, deployed
 }
 // Cells of the houses sheet. The hall belongs to house Enzo only.
 const houseArt: Kind[] = ['nurse', 'sentinel', 'ranger', 'lancer', 'house', 'hall']
+// Units with painted frames for the walk and the blow. The other units have one picture, moved by code.
+export const motionFor = ({ sheet, index }: { sheet: string; index: number }) =>
+  sheet === 'army' && index === 1 ? ('swordMotion' as const) : undefined
 export function artFor(kind: Kind, age = 0, f?: Pick<Faction, 'house' | 'research'>, deployed = true) {
   const wild = Object.keys(creatures).indexOf(kind)
   // The last cell of the first sheet is the item chest.

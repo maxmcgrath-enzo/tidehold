@@ -133,6 +133,7 @@ export async function loadArt(factions: { house: number }[], map = 0) {
     shrines,
     trees,
     crags,
+    swordMotion,
   ] = await Promise.all(
     [
       'army',
@@ -161,11 +162,13 @@ export async function loadArt(factions: { house: number }[], map = 0) {
       'shrines',
       'trees',
       'crags',
+      'swordMotion',
     ].map(load),
   )
   // Recolor only the cloth, leaving metal, timber and faces intact.
   function tint(src: HTMLImageElement, side: number) {
-    const scale = side > 1 ? 0.5 : 1
+    // The frames of a motion sheet are already small.
+    const scale = side > 1 && src !== swordMotion ? 0.5 : 1
     const rgb = colors[side]
       .slice(1)
       .match(/../g)!
@@ -229,6 +232,7 @@ export async function loadArt(factions: { house: number }[], map = 0) {
     shrines,
     works: banners(works),
     assault: banners(assault),
+    swordMotion: banners(swordMotion),
     masonry: banners(masonry),
     remnants,
     frontier,
@@ -250,6 +254,18 @@ export function sprite(
   const w = sheet.width / 3,
     h = sheet.height / 2
   g.drawImage(sheet, w * (index % 3), h * Math.floor(index / 3), w, h, x - size / 2, y - size, size, size)
+}
+// A motion sheet has 8 frames in each row: the walk, then the blow.
+export function frame(
+  g: CanvasRenderingContext2D,
+  sheet: HTMLImageElement | HTMLCanvasElement,
+  row: number,
+  index: number,
+  size: number,
+) {
+  const w = sheet.width / 8,
+    h = sheet.height / 2
+  g.drawImage(sheet, w * index, h * row, w, h, -size / 2, -size, size, size)
 }
 export function oval(
   g: CanvasRenderingContext2D,

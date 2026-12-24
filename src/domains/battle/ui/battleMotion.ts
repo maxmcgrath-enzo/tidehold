@@ -12,8 +12,8 @@ import {
 } from '../catalog'
 import { clamp, dist, tilt } from '../world'
 import { artillery } from '../combat'
-import { type Art, sprite, oval } from './terrain'
-import { artFor } from './sprites'
+import { type Art, frame, sprite, oval } from './terrain'
+import { artFor, motionFor } from './sprites'
 import { villager } from './villagers'
 type Brush = CanvasRenderingContext2D
 
@@ -155,6 +155,13 @@ function attack(g: Brush, p: Piece, z: number, angle: number, progress: number, 
   }
 }
 
+// The row and frame of a motion sheet, or nothing while the unit stands. Two steps of 24 are one walk of 8 frames.
+export function motionFrame(walk: number, pace: number, prep: number, after: number) {
+  if (after < 4) return { row: 1, index: 4 + Math.floor(Math.max(0, after)) }
+  if (prep > 0) return { row: 1, index: Math.min(3, Math.floor(prep * 4)) }
+  if (pace > 0.15) return { row: 0, index: Math.floor(walk / 6) % 8 }
+}
+
 export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: number, pose: Pose) {
   const f = factionOf(b, p.side)
   const { turn, walk, pace, swing } = pose
@@ -180,18 +187,23 @@ export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: 
   }
   const cell = troops.findIndex((k) => k === p.kind)
   const a = artFor(p.kind, f.age, f, !!p.deployed)
+  const strip = motionFor(a)
+  const moving = strip && motionFrame(walk, pace, prep, after)
   g.save()
   if (heavy) g.translate(0, -Math.abs(Math.sin(step)) * pace)
   else {
     // A horse rocks from front to back. A soldier sways from foot to foot and leans into the walk.
-    const gait = mounted ? Math.cos(step * 2) * 0.05 : Math.sin(step) * 0.055 + side * 0.05
-    const effort = swing * (close ? (mounted ? 0.1 : 0.2) : -0.07)
+    const gait = mounted
+      ? Math.cos(step * 2) * 0.05
+      : Math.sin(step) * (strip ? 0.02 : 0.055) + side * (strip ? 0 : 0.05)
+    const effort = swing * (close ? (mounted ? 0.1 : strip ? 0.06 : 0.2) : -0.07)
     g.translate(0, -Math.abs(Math.sin(step)) * pace * (mounted ? 5 : 3.5))
     g.rotate(gait * pace + side * (effort - flinch))
     g.scale(1, 1 + Math.sin(tick * 0.22 + p.id * 2.1) * 0.012 * (1 - pace))
   }
   g.scale(-side * width, 1)
-  if ((after < 2.4 || (!close && prep > 0.45)) && cell > 0 && cell < 6 && a.sheet === 'army')
+  if (strip && moving) frame(g, art[strip][Math.max(0, p.side)], moving.row, moving.index, z)
+  else if ((after < 2.4 || (!close && prep > 0.45)) && cell > 0 && cell < 6 && a.sheet === 'army')
     sprite(g, art.assault[p.side], cell, 0, 0, z)
   else sprite(g, art[a.sheet][Math.max(0, p.side)], a.index, 0, 0, z)
   g.restore()

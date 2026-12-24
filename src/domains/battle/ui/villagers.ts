@@ -63,12 +63,6 @@ export function villager(
   // Each tool that swings has one picture with the tool up and one with the tool down.
   const care = factionOf(b, p.side).house === 6
   const down = raise < 0.35
-  // The tools-down pictures have marks along the edge of their cells.
-  if (!pose || (down && job !== 'hammer' && job !== 'basket')) {
-    g.beginPath()
-    g.rect(-0.46 * z, -z, 0.92 * z, 0.965 * z)
-    g.clip()
-  }
   if (!pose || (job === 'axe' && down)) {
     const f = factionOf(b, p.side)
     const a = artFor('worker', f.age, f)
