@@ -1,8 +1,8 @@
 import { type Battle, type Piece, factionOf } from '../catalog'
 import { deposits } from '../world'
 import { preparation, rhythm } from '../economy'
-import { type Art, oval, sprite } from './terrain'
-import { artFor } from './sprites'
+import { type Art, frame, oval, sprite } from './terrain'
+import { artFor, motionFor, motionFrame } from './sprites'
 
 type Brush = CanvasRenderingContext2D
 // Cells of the labor sheet, and the scale that gives each figure the same body height.
@@ -47,8 +47,22 @@ export function villager(
   const lift = job ? Math.sin(Math.PI * Math.min(1, Math.max(0, (phase - 0.12) / 0.88))) ** 1.5 : 0
   const raise = p.windup ? (tick - p.windup.start) / (p.windup.release - p.windup.start) : fighting ? 0 : lift
   const step = (walk / 24) * Math.PI
+  const f = factionOf(b, p.side)
+  const own = artFor('worker', f.age, f)
+  const strip = motionFor(own)
+  // A stroke of the axe lands when the work of a phase is complete, and that is the fifth frame.
+  const moving = !strip
+    ? undefined
+    : fighting
+      ? motionFrame(walk, pace, raise, tick - (p.fired ?? -100))
+      : job === 'axe'
+        ? { row: 1, index: (4 + Math.floor(Math.max(0, phase) * 8)) % 8 }
+        : job || load
+          ? undefined
+          : motionFrame(walk, pace, 0, 100)
   g.save()
-  if (job === 'basket') {
+  if (moving) g.translate(0, job ? 0 : -Math.abs(Math.sin(step)) * pace * 2)
+  else if (job === 'basket') {
     g.translate(0, 2 * (1 - raise))
     g.rotate(-0.16 * (1 - raise))
   } else if (job) g.rotate(job === 'hammer' ? 0.1 - 0.42 * (1 - raise) : 0.12 * raise)
@@ -61,13 +75,11 @@ export function villager(
   }
   const pose = job ?? load
   // Each tool that swings has one picture with the tool up and one with the tool down.
-  const care = factionOf(b, p.side).house === 6
+  const care = f.house === 6
   const down = raise < 0.35
-  if (!pose || (job === 'axe' && down)) {
-    const f = factionOf(b, p.side)
-    const a = artFor('worker', f.age, f)
-    sprite(g, art[a.sheet][p.side], a.index, 0, 0, z)
-  } else if (job === 'pick' && down && !care) sprite(g, art.assault[p.side], 0, 0, 0, z)
+  if (strip && moving) frame(g, art.motion(strip, p.side), moving.row, moving.index, z)
+  else if (!pose || (job === 'axe' && down)) sprite(g, art[own.sheet][p.side], own.index, 0, 0, z)
+  else if (job === 'pick' && down && !care) sprite(g, art.assault[p.side], 0, 0, 0, z)
   else sprite(g, art[care ? 'enzoLabor' : 'labor'][p.side], poses[pose].index, 0, 0, z * poses[pose].scale)
   g.restore()
   if (job && !fighting && phase < 0.38) {

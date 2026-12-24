@@ -1,5 +1,5 @@
 import { colors, type Battle, type Point } from '../catalog'
-import { enzoSheets } from './sprites'
+import { enzoSheets, motions } from './sprites'
 import { type Ground } from '../tiles'
 import {
   ground,
@@ -133,7 +133,6 @@ export async function loadArt(factions: { house: number }[], map = 0) {
     shrines,
     trees,
     crags,
-    swordMotion,
   ] = await Promise.all(
     [
       'army',
@@ -162,13 +161,13 @@ export async function loadArt(factions: { house: number }[], map = 0) {
       'shrines',
       'trees',
       'crags',
-      'swordMotion',
     ].map(load),
   )
+  const strips = await Promise.all(motions.map((kind) => load(kind + 'Motion')))
   // Recolor only the cloth, leaving metal, timber and faces intact.
   function tint(src: HTMLImageElement, side: number) {
-    // The frames of a motion sheet are already small.
-    const scale = side > 1 && src !== swordMotion ? 0.5 : 1
+    // The frames of a motion sheet are already small, so only a large match makes them smaller.
+    const scale = side > 1 && (count > 4 || !strips.includes(src)) ? 0.5 : 1
     const rgb = colors[side]
       .slice(1)
       .match(/../g)!
@@ -205,6 +204,16 @@ export async function loadArt(factions: { house: number }[], map = 0) {
   function banners(src: HTMLImageElement) {
     return Array.from({ length: count }, (_, side) => (!side && src !== strongholds ? src : tint(src, side)))
   }
+  // A side gets the colors of a motion sheet when its first unit of that kind comes into view.
+  const dyed = new Map<string, HTMLImageElement | HTMLCanvasElement>()
+  function motion(kind: (typeof motions)[number], side: number) {
+    const key = kind + side
+    if (!dyed.has(key)) {
+      const src = strips[motions.indexOf(kind)]
+      dyed.set(key, side ? tint(src, side) : src)
+    }
+    return dyed.get(key)!
+  }
   // Only the commanders of house Enzo need these colors.
   const care = Object.fromEntries(
     enzoSheets.map((key, i) => [
@@ -232,7 +241,7 @@ export async function loadArt(factions: { house: number }[], map = 0) {
     shrines,
     works: banners(works),
     assault: banners(assault),
-    swordMotion: banners(swordMotion),
+    motion,
     masonry: banners(masonry),
     remnants,
     frontier,
@@ -255,7 +264,8 @@ export function sprite(
     h = sheet.height / 2
   g.drawImage(sheet, w * (index % 3), h * Math.floor(index / 3), w, h, x - size / 2, y - size, size, size)
 }
-// A motion sheet has 8 frames in each row: the walk, then the blow.
+// A motion sheet has 8 frames in each row: the walk, then the blow. Its cells of 320 hold a still picture of 256 and more room
+// for weapons, 24 of it below. See scripts/motion-sheet.py.
 export function frame(
   g: CanvasRenderingContext2D,
   sheet: HTMLImageElement | HTMLCanvasElement,
@@ -265,7 +275,8 @@ export function frame(
 ) {
   const w = sheet.width / 8,
     h = sheet.height / 2
-  g.drawImage(sheet, w * index, h * row, w, h, -size / 2, -size, size, size)
+  const z = size * 1.25
+  g.drawImage(sheet, w * index, h * row, w, h, -z / 2, (size * 24) / 256 - z, z, z)
 }
 export function oval(
   g: CanvasRenderingContext2D,

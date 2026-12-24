@@ -1950,6 +1950,7 @@ test('every layout is equal for both banks, joins all towns and lets troops walk
 
 test('no painted unit is cut off at the edge of its cell', async () => {
   const { default: sharp } = await import('sharp')
+  const { motions } = await import('./ui/sprites')
   const sheets = [
     'army',
     'assault',
@@ -1961,10 +1962,17 @@ test('no painted unit is cut off at the edge of its cell', async () => {
     'creatures',
     'beasts',
   ]
-  for (const sheet of [...sheets, 'enzoCare', 'enzoCrew', 'enzoElite', 'enzoLabor', 'swordMotion']) {
+  for (const sheet of [
+    ...sheets,
+    'enzoCare',
+    'enzoCrew',
+    'enzoElite',
+    'enzoLabor',
+    ...motions.map((k) => k + 'Motion'),
+  ]) {
     const image = sharp(`public/art/${sheet}.webp`).ensureAlpha()
     const { data, info } = await image.raw().toBuffer({ resolveWithObject: true })
-    const w = info.width / (sheet === 'swordMotion' ? 8 : 3),
+    const w = info.width / (sheet.endsWith('Motion') ? 8 : 3),
       h = info.height / 2
     for (let i = 0; i < info.width * info.height; i++) {
       const x = (i % info.width) % w,
@@ -1979,7 +1987,7 @@ test('no painted unit is cut off at the edge of its cell', async () => {
 })
 
 test('painted frames follow the steps and the blow', async () => {
-  const { motionFrame } = await import('./ui/battleMotion')
+  const { motionFrame } = await import('./ui/sprites')
   assert.equal(motionFrame(100, 0, 0, 100), undefined)
   assert.deepEqual(
     [0, 6, 42, 48].map((walk) => motionFrame(walk, 1, 0, 100)?.index),

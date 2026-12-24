@@ -13,7 +13,7 @@ import {
 import { clamp, dist, tilt } from '../world'
 import { artillery } from '../combat'
 import { type Art, frame, sprite, oval } from './terrain'
-import { artFor, motionFor } from './sprites'
+import { artFor, motionFor, motionFrame } from './sprites'
 import { villager } from './villagers'
 type Brush = CanvasRenderingContext2D
 
@@ -155,13 +155,6 @@ function attack(g: Brush, p: Piece, z: number, angle: number, progress: number, 
   }
 }
 
-// The row and frame of a motion sheet, or nothing while the unit stands. Two steps of 24 are one walk of 8 frames.
-export function motionFrame(walk: number, pace: number, prep: number, after: number) {
-  if (after < 4) return { row: 1, index: 4 + Math.floor(Math.max(0, after)) }
-  if (prep > 0) return { row: 1, index: Math.min(3, Math.floor(prep * 4)) }
-  if (pace > 0.15) return { row: 0, index: Math.floor(walk / 6) % 8 }
-}
-
 export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: number, pose: Pose) {
   const f = factionOf(b, p.side)
   const { turn, walk, pace, swing } = pose
@@ -188,9 +181,10 @@ export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: 
   const cell = troops.findIndex((k) => k === p.kind)
   const a = artFor(p.kind, f.age, f, !!p.deployed)
   const strip = motionFor(a)
-  const moving = strip && motionFrame(walk, pace, prep, after)
+  const moving = strip && motionFrame(walk, pace, prep, after, mounted ? 84 : 48)
   g.save()
   if (heavy) g.translate(0, -Math.abs(Math.sin(step)) * pace)
+  else if (strip && mounted) g.rotate(-side * flinch)
   else {
     // A horse rocks from front to back. A soldier sways from foot to foot and leans into the walk.
     const gait = mounted
@@ -202,12 +196,13 @@ export function actor(g: Brush, b: Battle, p: Piece, art: Art, z: number, tick: 
     g.scale(1, 1 + Math.sin(tick * 0.22 + p.id * 2.1) * 0.012 * (1 - pace))
   }
   g.scale(-side * width, 1)
-  if (strip && moving) frame(g, art[strip][Math.max(0, p.side)], moving.row, moving.index, z)
+  if (strip && moving) frame(g, art.motion(strip, Math.max(0, p.side)), moving.row, moving.index, z)
   else if ((after < 2.4 || (!close && prep > 0.45)) && cell > 0 && cell < 6 && a.sheet === 'army')
     sprite(g, art.assault[p.side], cell, 0, 0, z)
   else sprite(g, art[a.sheet][Math.max(0, p.side)], a.index, 0, 0, z)
   g.restore()
-  if (p.windup || after < 7) {
+  // The painted thrust of a spear or a lance needs no trail.
+  if ((p.windup || after < 7) && !(strip && (mounted || p.kind === 'pike'))) {
     g.translate(0, -z * 0.48)
     attack(g, p, z, angle, prep, after, chargingHit)
   }
