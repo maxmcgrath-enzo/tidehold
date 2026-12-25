@@ -1,4 +1,14 @@
-import { type Battle, type Piece, stats, reach, pieceName, charging, canGuard, allied } from '../catalog'
+import {
+  shelteredCount,
+  type Battle,
+  type Piece,
+  stats,
+  reach,
+  pieceName,
+  charging,
+  canGuard,
+  allied,
+} from '../catalog'
 import { Sprite, Portrait, Action } from './Commands'
 import type { Control } from './control'
 import { deposits, type Deposit } from '../world'
@@ -74,8 +84,14 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
         {!!p.next?.length && <> · {p.next.length} queued</>}
       </small>
     )
-  if (p.kind === 'hall' && f.alarm)
-    return <small>{b.pieces.filter((q) => q.side === p.side && q.sheltered).length} sheltered</small>
+  if (p.kind === 'hall' && f.alarm) {
+    const count = shelteredCount(b, p)
+    return (
+      <small>
+        {count} inside · {count > 1 ? count + ' arrows' : '1 arrow'}
+      </small>
+    )
+  }
   if (p.windup)
     return (
       <small>

@@ -14,11 +14,11 @@ import {
   isMilitary,
   canGuard,
   isHealer,
-  ages,
   formations,
   stepMs,
 } from '../catalog'
 import { home, clamp, dist, tilt } from '../world'
+import { inBox, pickGroup } from './picking'
 import { connect } from './sync'
 import { command, buildingSite, available, canRally, gathersAtRally } from '../orders'
 import { idleVillagers } from '../economy'
@@ -31,7 +31,6 @@ export class Control {
   b: Battle
   side: Side
   view: View
-  formation = 0
   category = 0
   speed = 1
   paused = false
@@ -76,7 +75,7 @@ export class Control {
   ) {
     this.b = session.battle
     this.side = session.side
-    this.view = { selected: [], cursor: home(this.side, this.b) }
+    this.view = { formation: 0, selected: [], cursor: home(this.side, this.b) }
     this.selectHome()
   }
   pause(value: boolean, dialog: boolean) {
@@ -95,14 +94,14 @@ export class Control {
     this.view.placing = k
     this.render()
   }
-  route(mode: 'march' | 'patrol' | 'bombard') {
+  route(mode: NonNullable<View['march']>) {
     this.cancelMode()
     this.view.march = mode
     this.render()
   }
   changeFormation() {
-    this.formation = (this.formation + 1) % formations.length
-    this.notify(formations[this.formation] + ' formation · Choose a destination')
+    this.view.formation = (this.view.formation + 1) % formations.length
+    this.notify(formations[this.view.formation] + ' formation · Choose a destination')
   }
   changeSpeed() {
     this.speed = this.speed === 1 ? 1.5 : this.speed === 1.5 ? 2 : 1
@@ -182,10 +181,12 @@ export class Control {
     return idleVillagers(this.b, this.side)
   }
   selectHome() {
-    const p = this.mine.find((p) => p.kind === 'hall')
-    if (p) this.choose([p])
-    const c = home(this.side, this.b)
-    this.field?.pan(c.x, c.y)
+    const halls = this.mine.filter((p) => p.kind === 'hall' && p.progress === 1)
+    if (!halls.length) return
+    const current = halls.findIndex((p) => p.id === this.view.selected[0])
+    const p = halls[(current + 1) % halls.length]
+    this.choose([p])
+    this.field?.pan(p.x, p.y)
   }
   assignIdle(site: Point & { id: number }) {
     const worker = this.idle.sort((a, z) => dist(a, site) - dist(z, site))[0]
@@ -238,10 +239,17 @@ export class Control {
     this.view.march = undefined
     this.view.box = undefined
   }
-  army() {
-    const a = this.mine.filter((p) => isMilitary(p.kind))
+  army(onScreen = false) {
+    const f = this.field
+    const a = this.mine.filter(
+      (p) => isMilitary(p.kind) && (!onScreen || !f || inBox(f, p, f.point(0, 0), f.point(f.w, f.h))),
+    )
     if (a.length) this.choose(a)
-    else this.notify('Train soldiers at the Barracks')
+    else this.notify(onScreen ? 'No soldiers in view' : 'Train soldiers at the Barracks')
+  }
+  halt() {
+    this.cancelMode()
+    this.send({ type: 'order', ids: this.view.selected })
   }
   notify(text: string) {
     this.message = text
@@ -301,6 +309,8 @@ export class Control {
       age = this.b.factions[this.side].age
     const animate = (time: number) => {
       if (this.quit) return
+      if (this.view.advancedAt !== undefined && time - this.view.advancedAt > 6000)
+        this.view.advancedAt = undefined
       const elapsed = Math.max(0, Math.min(300, time - last))
       last = time
       if (!this.paused && this.b.winner === undefined) {
@@ -317,7 +327,8 @@ export class Control {
         if (!this.session.seat && (this.b.tick - this.savedTick >= 50 || this.b.winner !== undefined)) this.save()
         if (this.b.factions[this.side].age > age) {
           age = this.b.factions[this.side].age
-          this.notify('Advanced to the ' + ages[age] + ' Age')
+          this.view.advancedAt = time
+          this.render()
         }
         if (this.b.tick - this.lastClash > 14) {
           const hit = this.mine.find((p) => p.hit && this.b.tick - p.hit < 7)
@@ -365,7 +376,7 @@ export class Control {
     }
     const v = this.view,
       ids = v.selected
-    const hit = ground ? undefined : this.field?.pick(at)
+    const hit = ground || v.march === 'move' ? undefined : this.field?.pick(at)
     if (v.placing) {
       if (
         !this.send({
@@ -400,13 +411,16 @@ export class Control {
         hit &&
         (('key' in hit && selected.some((p) => p.kind === 'worker')) ||
           ('side' in hit && hit.side !== this.side) ||
-          ('kind' in hit && isTroop(hit.kind) && selected.some((p) => isHealer(p.kind) || canGuard(p.kind))) ||
+          ('kind' in hit &&
+            !ids.includes(hit.id) &&
+            isTroop(hit.kind) &&
+            selected.some((p) => isHealer(p.kind) || canGuard(p.kind))) ||
           (selected.some((p) => p.kind === 'worker') && 'kind' in hit && !isTroop(hit.kind)))
       if (
         !this.send({
           type: 'order',
           append,
-          formation: formations[this.formation],
+          formation: formations[v.formation],
           ids,
           order: recalled
             ? { type: v.march ?? 'march', to: { x: hit.x, y: hit.y } }
@@ -421,7 +435,10 @@ export class Control {
     v.ping = {
       ...at,
       start: performance.now(),
-      hostile: !!v.march || (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
+      hostile:
+        v.march === 'march' ||
+        v.march === 'bombard' ||
+        (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
     }
     if (!append && !v.repeatBuild) this.cancelMode()
   }
@@ -432,7 +449,7 @@ export class Control {
     this.over = true
     if (e.button === 2) {
       if (this.view.placing || this.view.march || this.view.mapAction) this.cancelMode()
-      else this.act(at, false, false, e.shiftKey)
+      else this.act(at, false, e.altKey, e.shiftKey)
       return
     }
     this.drag = {
@@ -461,26 +478,7 @@ export class Control {
       v.wallStart = undefined
       return
     }
-    let items: { id: number }[] = []
-    if (v.box) {
-      const a = v.box
-      items = this.mine.filter(
-        (p) => isTroop(p.kind) && (p.x - at.x) * (p.x - a.x) <= 0 && (p.y - at.y) * (p.y - a.y) <= 0,
-      )
-    } else if (hit) items = [hit]
-    if (d.shift && !items.length) {
-      v.box = undefined
-      return
-    }
-    if (d.shift && !v.box && v.selected.length > 1 && v.selected.includes(items[0].id))
-      items = v.selected.filter((id) => id !== items[0].id).map((id) => ({ id }))
-    else if (
-      d.shift &&
-      items.length &&
-      items.every((a) => this.mine.some((q) => q.id === a.id && isTroop(q.kind))) &&
-      this.selection.every((q) => q.side === this.side && isTroop(q.kind))
-    )
-      items = Array.from(new Set([...v.selected, ...items.map((p) => p.id)]), (id) => ({ id }))
+    const items = pickGroup(f, this.mine, v.selected, at, hit, v.box, d.shift, e.ctrlKey || e.metaKey)
     this.choose(items)
     if (items.length) this.sound.play('click')
     this.render()

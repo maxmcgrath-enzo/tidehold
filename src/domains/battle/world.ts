@@ -15,6 +15,8 @@ import {
   isTroop,
 } from './catalog'
 
+import { align } from './layout'
+
 export function trace(b: Battle, e: Trace) {
   const events = (b.traces ??= [])
   if (events.length >= 70) events.shift()
@@ -372,11 +374,14 @@ export function createBattle(options: Options): Battle {
   for (const side of b.factions.keys()) {
     const { x, y } = home(side, b),
       sign = x > worldWidth(b) / 2 ? -1 : 1
-    const place = (kind: Kind, dx: number, dy: number) =>
-      spawn(b, side, kind, { x: x + dx * sign, y: y + dy * sign })
+    const grid = options.seed !== undefined
+    const place = (kind: Kind, dx: number, dy: number) => {
+      const offset = grid && !isTroop(kind) ? align({ x: 0, y: 0 }, kind, { x: dx, y: dy }) : { x: dx, y: dy }
+      return spawn(b, side, kind, { x: x + offset.x * sign, y: y + offset.y * sign })
+    }
     place('hall', 0, 0)
     if (!frontier) {
-      place('house', -206, -112)
+      place('house', grid ? -240 : -206, grid ? -144 : -112)
       place('mill', 220, 24)
       place('barracks', 257, -158)
       place('farm', -26, 239)
@@ -385,7 +390,7 @@ export function createBattle(options: Options): Battle {
     }
     place(frontier ? 'scout' : 'knight', 376, 61)
     if (advanced) {
-      place('keep', 75, -255)
+      place('keep', 75, grid ? -288 : -255)
       place('range', -127, -261)
       place('house', -170, 258)
       place('house', -8, 463)

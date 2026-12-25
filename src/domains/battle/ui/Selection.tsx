@@ -12,6 +12,7 @@ import {
   Crosshair,
   Repeat,
   Hand,
+  Footprints,
   BellRing,
   BellOff,
   Coins,
@@ -55,7 +56,7 @@ const groups = [
   { label: 'Economy', items: ['house', 'farm', 'mill', 'depot', 'market'] },
   { label: 'Military', items: ['barracks', 'range', 'stable', 'forge', 'workshop'] },
   { label: 'Defense', items: ['tower', 'wall', 'gate', 'keep', 'abbey'] },
-  { label: 'Civic', items: ['beacon', 'borough', 'academy', 'monument'] },
+  { label: 'Civic', items: ['hall', 'beacon', 'borough', 'academy', 'monument'] },
 ] as const
 const labels: Partial<Record<Kind, string>> = {
   borough: 'Guild Hall',
@@ -434,16 +435,19 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 )}
                 {!builder && military && multi && (
                   <Action
-                    label={formations[c.formation]}
+                    label={formations[v.formation]}
                     age={age}
                     onClick={() => {
                       c.changeFormation()
                     }}
                   >
-                    {[<Grid2X2 key="block" />, <AlignJustify key="line" />, <Grip key="spread" />][c.formation]}
+                    {[<Grid2X2 key="block" />, <AlignJustify key="line" />, <Grip key="spread" />][v.formation]}
                   </Action>
                 )}
-                <Action label="Stop" age={age} onClick={() => c.send({ type: 'order', ids: v.selected })}>
+                <Action label="Move" age={age} onClick={() => c.route('move')}>
+                  <Footprints />
+                </Action>
+                <Action label="Stop" age={age} onClick={() => c.halt()}>
                   <Hand />
                 </Action>
               </>

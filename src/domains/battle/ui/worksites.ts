@@ -1,6 +1,7 @@
 import { stats, type Battle, type Piece } from '../catalog'
 import { clamp, remaining, tilt, type Deposit } from '../world'
 import { cropSize, preparation, sowTime } from '../economy'
+import { standard } from './pageantry'
 import { buildingArt } from './effects'
 import { artFor } from './sprites'
 import { canvas, oval, sprite, type Art } from './terrain'
@@ -166,6 +167,7 @@ export function structure(g: Brush, b: Battle, p: Piece, art: Art, z: number, ti
     const a = buildingArt(p, b)
     if ('flip' in a && a.flip) g.scale(-1, 1)
     sprite(g, art[a.sheet][p.side], a.index, 0, 0, z)
+    if (p.kind === 'hall') standard(g, p.side, faction.age, tick)
     if (p.kind === 'forge') {
       const glow = g.createRadialGradient(-5, -z * 0.4, 1, -5, -z * 0.4, z * 0.18)
       glow.addColorStop(0, '#fff068ec')

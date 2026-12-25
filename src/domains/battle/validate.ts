@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   queueLimit,
+  populationCap,
   resources,
   buildings,
   formations,
@@ -12,7 +13,7 @@ import {
 } from './catalog'
 import { maxWidth, maxHeight } from './world'
 const id = z.number().int().positive()
-const ids = z.array(id).min(1).max(80)
+const ids = z.array(id).min(1).max(populationCap)
 const to = z.object({ x: z.number().min(0).max(maxWidth), y: z.number().min(0).max(maxHeight) })
 const order = z.union([
   z.object({ type: z.enum(['move', 'march', 'patrol', 'bombard']), to }),

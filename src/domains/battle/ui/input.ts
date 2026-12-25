@@ -25,7 +25,11 @@ function key(c: Control, e: KeyboardEvent) {
   if (k === 'b') c.send({ type: 'bell' })
   if (k === 'i') c.selectIdle(e.shiftKey)
   if (k === 'h') c.selectHome()
-  if (k === 'f') c.army()
+  if (k === 'f') c.army(e.shiftKey)
+  if ((k === 'v' || k === 'x') && c.selection.some((p) => p.side === c.side && isTroop(p.kind))) {
+    if (k === 'v') c.route('move')
+    else c.halt()
+  }
   if (k === 'e' && c.selection.some((p) => canExplore(p.kind)))
     c.send({ type: 'special', action: 'explore', ids: c.view.selected })
   if (k === 'g' && c.selection.some((p) => p.side === c.side && artillery(p.kind))) c.route('bombard')

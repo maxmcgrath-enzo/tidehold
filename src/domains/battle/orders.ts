@@ -19,6 +19,7 @@ import {
   stats,
   isTroop,
   queueLimit,
+  formations,
   isHealer,
   allied,
   product,
@@ -37,7 +38,7 @@ import {
   clamp,
 } from './world'
 
-import { barrier } from './movement'
+import { align, barrier, gridSpacing, halfWidth, overlaps } from './layout'
 import { accepts, buildQueue, depot, replant, salvage, workSites } from './economy'
 import { artillery, inRange } from './combat'
 
@@ -89,7 +90,7 @@ export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
   return { x: near.x + Math.cos(angle) * r, y: near.y + Math.sin(angle) * r }
 }
 export function placement(b: Battle, side: Side, kind: Building, to: Point) {
-  const r = stats[kind].radius
+  const r = barrier(kind) ? stats[kind].radius : Math.max(stats[kind].radius, halfWidth(kind))
   if (
     to.x < r ||
     to.y < r ||
@@ -100,10 +101,7 @@ export function placement(b: Battle, side: Side, kind: Building, to: Point) {
     return 'Build on open ground'
   if (!visible(b, side, to)) return 'Explore this area first'
   if (
-    b.pieces.some(
-      (p) =>
-        !isTroop(p.kind) && dist(p, to) < r + stats[p.kind].radius + (barrier(p.kind) && barrier(kind) ? -13 : 38),
-    ) ||
+    b.pieces.some((p) => !isTroop(p.kind) && overlaps(to, kind, p, p.kind)) ||
     b.shrines?.some((s) => dist(s, to) < r + 48) ||
     deposits(b).some((d) => dist(to, d) < r + 24 && remaining(b, d))
   )
@@ -111,16 +109,12 @@ export function placement(b: Battle, side: Side, kind: Building, to: Point) {
 }
 // Resolve pointer input before sending the order. The preview and all peers then
 // use the same site, even if something else is built while the order is in flight.
-export const gridSpacing = 48
 export function buildingSite(b: Battle, side: Side, kind: Building, at: Point) {
   // Linked defenses have their own spacing and can be dragged at any angle.
   if (barrier(kind)) return at
-  const origin = home(side, b)
-  const snap = (n: number, offset: number) => offset + Math.round((n - offset) / gridSpacing) * gridSpacing
-  const x = snap(at.x, origin.x),
-    y = snap(at.y, origin.y)
-  const center = { x, y }
-  if (placement(b, side, kind, center) !== 'Site is obstructed') return center
+  const center = align(home(side, b), kind, at)
+  if (!placement(b, side, kind, center)) return center
+  const { x, y } = center
   // Close to an occupied cell's edge, favor the clear side of that edge.
   const neighbors = [
     { x: x + Math.sign(at.x - x) * gridSpacing, y },
@@ -173,6 +167,25 @@ export function startTrade(b: Battle, p: Piece, origin?: Piece) {
   p.caravan = { home: home.id, away: away.id, loaded: false }
 }
 export const routeIncome = (a: Point, b: Point) => Math.max(5, Math.floor(Math.pow(dist(a, b) / 100, 1.45) * 1.7))
+export function formationSpots(b: Battle, at: Point, n: number, shape: (typeof formations)[number] = 'Block') {
+  const width = shape === 'Line' ? Math.min(n, 12) : Math.ceil(Math.sqrt(n))
+  const spacing = shape === 'Spread' ? 72 : 39
+  const rows = Math.ceil(n / width)
+  const W = worldWidth(b),
+    H = worldHeight(b)
+  const centerX = clamp(at.x, 16 + ((width - 1) * spacing) / 2, W - 16 - ((width - 1) * spacing) / 2)
+  const centerY = clamp(at.y, 16 + ((rows - 1) * spacing) / 2, H - 16 - ((rows - 1) * spacing) / 2)
+  const spots = Array.from({ length: n }, (_, i) => {
+    const row = Math.floor(i / width)
+    const columns = Math.min(width, n - row * width)
+    const to = {
+      x: centerX + ((i % width) - (columns - 1) / 2) * spacing,
+      y: centerY + (row - (rows - 1) / 2) * spacing,
+    }
+    return water(to, b) ? at : to
+  })
+  return { width, spots }
+}
 export function command(b: Battle, side: Side, c: Command): string | undefined {
   const W = worldWidth(b),
     H = worldHeight(b)
@@ -195,7 +208,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     const receiver = b.factions[c.recipient]
     if (!receiver || receiver.defeated || c.recipient === side || !allied(b, side, c.recipient))
       return 'Select a living teammate'
-    const hall = b.pieces.find((p) => p.side === c.recipient && p.kind === 'hall')
+    const hall = b.pieces.find((p) => p.side === c.recipient && p.kind === 'hall' && p.progress === 1)
     if (!hall) return 'Ally has no hall'
     const error = changeStock(b, side, { [c.key]: 100 })
     if (error) return error
@@ -299,7 +312,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   if (f.alarm && selected.some((p) => p.kind === 'worker')) return 'Ring the town bell to resume work'
   if (c.type === 'build') {
     const builders = selected.filter((p) => p.kind === 'worker')
-    if (!builders.length || c.kind === 'hall') return 'Select a villager'
+    if (!builders.length) return 'Select a villager'
     if (c.kind === 'monument' && b.pieces.some((p) => p.side === side && p.kind === 'monument'))
       return 'Your Sunspire is already standing'
     const s = stats[c.kind]
@@ -367,8 +380,19 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   if (patch && !remaining(b, patch)) return 'Resource depleted'
   const sites = patch && workers.length > 2 ? workSites(b, patch, workers.length) : undefined
   let count = 0
-  const width = c.formation === 'Line' ? Math.min(selected.length, 12) : Math.ceil(Math.sqrt(selected.length))
-  const spacing = c.formation === 'Spread' ? 72 : 39
+  const formation =
+    order && order.type !== 'target' && selected.some((p) => isTroop(p.kind))
+      ? formationSpots(b, order.to, selected.filter((p) => isTroop(p.kind)).length, c.formation)
+      : undefined
+  // Walk to the nearest row in the same left-to-right order instead of crossing by creation ID.
+  if (formation && formation.spots.length > 1) {
+    const { width } = formation
+    selected.sort((a, z) => Number(isTroop(z.kind)) - Number(isTroop(a.kind)) || a.y - z.y)
+    for (let i = 0; i < formation.spots.length; i += width) {
+      const row = selected.slice(i, Math.min(i + width, formation.spots.length)).sort((a, z) => a.x - z.x)
+      selected.splice(i, row.length, ...row)
+    }
+  }
   for (const p of selected) {
     if (!isTroop(p.kind)) {
       if (!order && !canRally(p)) p.order = undefined
@@ -413,15 +437,6 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
         assign(p, order, c.append)
       continue
     }
-    const to = {
-      x: clamp(order.to.x + ((count % width) - (width - 1) / 2) * spacing, 16, W - 16),
-      y: clamp(
-        order.to.y + (Math.floor(count / width) - (Math.ceil(selected.length / width) - 1) / 2) * spacing,
-        16,
-        H - 16,
-      ),
-    }
-    count++
-    assign(p, { type: order.type, to: water(to, b) ? order.to : to }, c.append)
+    assign(p, { type: order.type, to: formation!.spots[count++] }, c.append)
   }
 }

@@ -1,4 +1,5 @@
 import {
+  formations,
   type Battle,
   type Side,
   type Piece,
@@ -11,8 +12,9 @@ import {
 } from '../catalog'
 import { dist, tilt, deposits, remaining, visible } from '../world'
 import { blast } from '../combat'
-import { plan, buildingSite, gridSpacing } from '../orders'
-import { barrier } from '../movement'
+import type { View } from './field'
+import { plan, buildingSite, formationSpots } from '../orders'
+import { barrier, gridSpacing, halfWidth } from '../layout'
 import { buildQueue, cropSize, depot } from '../economy'
 import { artFor } from './sprites'
 import { type Art, oval, sprite } from './terrain'
@@ -20,9 +22,18 @@ import { type Art, oval, sprite } from './terrain'
 type Brush = CanvasRenderingContext2D
 
 // Keep new arrivals and the selected builder's route legible above the scenery at every zoom.
-export function orderMarkers(g: Brush, b: Battle, units: Piece[], selected: number[], zoom: number, tick: number) {
+export function orderMarkers(g: Brush, b: Battle, units: Piece[], v: View, zoom: number, tick: number) {
+  const { selected } = v
   g.save()
   g.lineWidth = 2 / zoom
+  if (v.march && v.march !== 'bombard' && selected.length) {
+    const { spots } = formationSpots(b, v.cursor, selected.length, formations[v.formation])
+    const color = v.march === 'march' ? '#ffaf7e' : '#ffe198'
+    for (const at of spots) {
+      oval(g, at.x, at.y * tilt, 8 / zoom, '#152027ad', tilt)
+      oval(g, at.x, at.y * tilt, 6 / zoom, color, tilt, true)
+    }
+  }
   for (const event of b.reports ?? []) {
     if (!event.unitId || tick - event.tick > 40) continue
     const p = units.find((q) => q.id === event.unitId)
@@ -110,7 +121,7 @@ function tag(g: Brush, text: string, x: number, y: number, color: string) {
   g.fillStyle = color
   g.fillText(text, x, y)
 }
-function buildingGrid(g: Brush, center: Point) {
+function buildingGrid(g: Brush, center: Point, radius: number) {
   const reach = 7 * gridSpacing
   g.save()
   g.translate(center.x, center.y * tilt)
@@ -122,7 +133,7 @@ function buildingGrid(g: Brush, center: Point) {
   g.strokeStyle = fade
   g.lineWidth = 2
   g.beginPath()
-  for (let n = -reach; n <= reach; n += gridSpacing) {
+  for (let n = -reach + (radius % gridSpacing); n <= reach; n += gridSpacing) {
     g.moveTo(n, -reach)
     g.lineTo(n, reach)
     g.moveTo(-reach, n)
@@ -134,7 +145,8 @@ function buildingGrid(g: Brush, center: Point) {
 export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building, at: Point, start?: Point) {
   const center = buildingSite(b, side, k, start ?? at)
   const { sites, error, cost } = plan(b, side, k, center, start ? at : undefined)
-  if (!barrier(k)) buildingGrid(g, center)
+  const r = barrier(k) ? stats[k].radius : halfWidth(k)
+  if (!barrier(k)) buildingGrid(g, center, r)
   const bad = error || resources.some((r) => (cost[r] ?? 0) > b.factions[side].stock[r])
   const st = stats[k]
   const a = artFor(k, b.factions[side].age, b.factions[side])
@@ -142,7 +154,6 @@ export function blueprint(g: Brush, b: Battle, side: Side, art: Art, k: Building
   for (const pt of sites) {
     const y = pt.y * tilt
     const color = bad ? '#ff715e' : '#a8ffb2'
-    const r = st.radius
     g.beginPath()
     if (barrier(k)) g.ellipse(pt.x, y, r, r * tilt, 0, 0, Math.PI * 2)
     else g.rect(pt.x - r, y - r * tilt, 2 * r, 2 * r * tilt)

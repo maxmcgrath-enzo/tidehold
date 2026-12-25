@@ -17,6 +17,7 @@ import {
   population,
 } from './catalog'
 import { worldWidth, home, dist, deposits, remaining } from './world'
+import { align } from './layout'
 import { command, finished } from './orders'
 
 export function playComputers(b: Battle) {
@@ -86,7 +87,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
         const a = 2.4 * i,
           r = 203 + Math.floor(i / 8) * 90
         const to = { x: base.x + Math.cos(a) * r, y: base.y + Math.sin(a) * r }
-        if (!command(b, side, { type: 'build', ids: [w.id], kind, to })) break
+        if (!command(b, side, { type: 'build', ids: [w.id], kind, to: align(base, kind, to) })) break
       }
     }
   }
@@ -144,7 +145,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
             ? 900
             : 1650
   // Rotate between enemy towns so one commander doesn't receive every raid.
-  const halls = rival.filter((p) => p.kind === 'hall')
+  const halls = rival.filter((p) => p.kind === 'hall' && p.progress === 1)
   const objective = landmark ?? targetShrine ?? halls[(side + Math.floor(b.tick / interval)) % halls.length]
   const bank = +(base.x > worldWidth(b) / 2)
   const owner = b.shrines && shrineOwner(b.shrines[bank])

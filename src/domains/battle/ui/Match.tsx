@@ -41,6 +41,7 @@ import {
 } from '../catalog'
 import { remaining, worldWidth, worldHeight } from '../world'
 import { Dispatches } from './Dispatches'
+import { AgeNotice, numerals } from './AgeNotice'
 import { Activity } from './Activity'
 import { Portrait, Sprite } from './Commands'
 import { Population } from './Training'
@@ -133,7 +134,9 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               ? 'Choose ground to bombard · Stop to cease fire'
               : v.march === 'patrol'
                 ? 'Choose the far end of the patrol route'
-                : 'Choose where to attack-move'
+                : v.march === 'move'
+                  ? 'Click a destination · Shift to add waypoints'
+                  : 'Choose where to attack-move'
             : manualPause
               ? 'Paused'
               : null)
@@ -172,8 +175,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       <div className="top">
         <button
           className="home"
-          title={houses[f.house ?? 0].name + ' · Town Hall (H)'}
-          aria-label="Town Hall"
+          title={houses[f.house ?? 0].name + ' · Cycle Town Halls (H)'}
+          aria-label="Cycle Town Halls"
           onClick={() => c.selectHome()}
         >
           <Crest house={f.house} />
@@ -196,7 +199,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           <Population c={c} />
         </div>
         <button className="age" title="Tech Tree" onClick={() => show('tree')}>
-          <span>{['I', 'II', 'III', 'IV'][f.age]}</span>
+          <span>{numerals[f.age]}</span>
           {ages[f.age]} Age <BookOpen />
         </button>
         <div className="tools">
@@ -230,6 +233,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           </button>
         </div>
       </div>
+      {v.advancedAt !== undefined && !done && <AgeNotice key={v.advancedAt} age={f.age} house={f.house} />}
       <Activity c={c} />
       <Dispatches c={c} />
       <aside className="shortcuts">
@@ -241,7 +245,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         >
           <PersonStanding /> Idle villagers <b>{idle}</b>
         </button>
-        <button title="Select army (F)" onClick={() => c.army()}>
+        <button title="Select army (F) · Shift for soldiers on screen" onClick={(e) => c.army(e.shiftKey)}>
           <Swords />
           {c.mine.filter((p) => isMilitary(p.kind)).length}
         </button>
@@ -355,7 +359,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                     : unit.kind === 'cart'
                       ? 'Link two markets · Longer journeys earn more gold'
                       : isTroop(unit.kind)
-                        ? 'Right-click an ally to guard  ·  M to attack-move  ·  P to patrol'
+                        ? 'V to move · X to stop · M to attack-move · Shift + F for troops in view'
                         : unit.kind === 'tower'
                           ? 'Right-click an enemy in range to focus fire'
                           : gathersAtRally(unit)
@@ -385,7 +389,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                       ? 'Sunspire defended for two minutes'
                       : b.victory === 'surrender'
                         ? 'A commander resigned'
-                        : 'Town Hall destroyed'}
+                        : 'Last Town Hall destroyed'}
                 </p>
                 <table className="summary">
                   <thead>

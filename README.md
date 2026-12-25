@@ -4,6 +4,14 @@
 
 Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes and online battles for 2–8 players. Choose a house, grow your town, destroy every enemy Town Hall or defend a completed Sunspire for two minutes. Each of the three maps has a different number of crossings. Use **How to Play** in the main menu for controls and unit counters.
 
+## What changed in 6.6
+
+- Reaching a new age announces its name and unlocks for six seconds. Watch for gold rings and sparks across town, new architecture on Town Halls and cottages, and a numbered banner on each hall. Enzo keeps its signature headquarters and patient homes. Reduced motion keeps the announcement and banners without the animation.
+- Select a villager and choose **Civic → Town Hall** in the Guild Age or later. Each additional hall costs 300 wood and 150 stone. It trains villagers, collects all resources and adds eight population spaces when finished. **H** cycles through your completed halls. Losing your last completed hall eliminates you.
+- Press **B** to send villagers to their nearest completed hall. An empty hall fires one arrow per volley. A sheltered group fires one per villager. Ring again to resume work.
+- Towns can support **200 units** with enough housing. Buildings fit edge to edge, including cottages alongside wider structures.
+- Drag across unit sprites to select a group. Hold **Ctrl** or **Cmd** while dragging to select only military units, or press **Shift + F** for the soldiers on screen. Choose **Move (V)** to preview the formation and click to send it. **Alt + right-click** orders movement through a busy area. **X** stops the selected units.
+
 ## What changed in 6.5
 
 - Buildings snap to a grid aligned with your Town Hall. A green preview shows where the building will go. Walls and gates still connect to neighboring sections.
@@ -73,7 +81,7 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 - Use **E** to let selected Pathfinders, Knights and Tide Riders explore. A direct movement order takes control again. Your explored area is saved.
 - A trebuchet needs three seconds to pack or deploy. Use **T** to change modes. An attack order on a visible distant building handles movement and deployment automatically. Keep close-range defenders around it.
 - Double-click a production building to select other nearby buildings of the same kind. Shift-click a unit to order up to five across the selected queues. Click a production icon near the top of the battlefield to center on its building.
-- Select a villager and choose **Civic** for Lookouts, Guild Halls, Academies and the Sunspire. Guild Halls train villagers and accept all resources. Your original Town Hall remains the seat of power.
+- Select a villager and choose **Civic** for Town Halls, Lookouts, Guild Halls, Academies and the Sunspire. Guild Halls train villagers and accept all resources. Only completed Town Halls count for survival.
 - Right-click a farm with a villager to boost its harvest. Finish two markets and train a caravan to run between them. A longer route pays more per round trip. Use the Trade command to assign a new route.
 
 ## Skirmishes and online battles

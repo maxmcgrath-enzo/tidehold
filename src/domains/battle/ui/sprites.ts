@@ -4,6 +4,10 @@ const houseArt: Kind[] = ['nurse', 'sentinel', 'ranger', 'lancer', 'house', 'hal
 export function artFor(kind: Kind, age = 0, f?: Pick<Faction, 'house' | 'research'>, deployed = true) {
   const own = houseArt.indexOf(kind)
   if (own >= 0 && (isTroop(kind) || f?.house === 6)) return { sheet: 'houses', index: own } as const
+  if (kind === 'hall' && age === 0) return { sheet: 'ages', index: 3 } as const
+  if (kind === 'house' && age >= 1 && (age === 3 || !f?.research.includes('estates')))
+    return { sheet: 'ages', index: age - 1 } as const
+  if (kind === 'barracks' && age >= 2) return { sheet: 'ages', index: age + 2 } as const
   const upgraded = f && promotion(f, kind)
   if (upgraded) return { sheet: isTroop(kind) ? 'veterans' : 'dominion', index: upgraded.index } as const
   if (kind === 'trebuchet' && !deployed) return { sheet: 'expedition', index: 5 } as const

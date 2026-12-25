@@ -7,12 +7,13 @@ import {
   speed as pace,
   isTroop,
   stats,
+  maxRadius,
   stepMs,
 } from './catalog'
 import { dist, waypoint, water, river, worldWidth, worldHeight, deposits, remaining, clamp } from './world'
 import { strike } from './combat'
+import { barrier } from './layout'
 const dt = stepMs / 1000
-export const barrier = (kind: Piece['kind']) => kind === 'wall' || kind === 'gate'
 // Prefer the front door, then fan out on either side. A crowded exit must never cost a trained unit.
 export function trainingExit(b: Battle, from: Piece, kind: Troop) {
   const r = stats[kind].radius,
@@ -84,15 +85,17 @@ export function walk(b: Battle, p: Piece, goal: Point, range: number) {
     dy = (to.y - p.y) / length
   const speed = Math.min(length, pace(b, p) * dt)
   // Follow a tangent around the footprint of large buildings.
+  const bound = maxRadius + 5 + speed
   for (const q of b.pieces) {
+    if (Math.abs(q.x - p.x) > bound || Math.abs(q.y - p.y) > bound) continue
     if (q === goal || isTroop(q.kind) || q.kind === 'farm') continue
     if (q.kind === 'gate' && allied(b, p.side, q.side) && q.progress === 1) continue
-    if (!barrier(q.kind) && dist(q, goal) < stats[q.kind].radius + 6) continue
     const r = stats[q.kind].radius + 5,
       x = q.x - p.x,
       y = q.y - p.y
     if (Math.abs(x) > r + speed || Math.abs(y) > r + speed || x * dx + y * dy <= 0) continue
     if (Math.hypot(x - dx * speed, y - dy * speed) < r) {
+      if (!barrier(q.kind) && dist(q, goal) < r + 1) continue
       if (
         barrier(q.kind) &&
         !allied(b, q.side, p.side) &&

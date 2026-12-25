@@ -35,7 +35,7 @@ export function Tree({ house, faction }: { house: number; faction?: Faction }) {
       ? 'Trained at '
       : 'Researched at '
     : k === 'hall'
-      ? 'Starting building'
+      ? 'Start with one. Villagers can build more.'
       : 'Built by villagers'
   return (
     <>

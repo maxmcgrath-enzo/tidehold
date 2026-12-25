@@ -10,6 +10,7 @@ export async function loadArt(count = 2) {
   const [
     army,
     village,
+    ages,
     wilds,
     meadow,
     bridge,
@@ -30,6 +31,7 @@ export async function loadArt(count = 2) {
     [
       'army',
       'village',
+      'ages',
       'wilds',
       'meadow',
       'bridge',
@@ -80,6 +82,7 @@ export async function loadArt(count = 2) {
   return {
     army: banners(army),
     village: banners(village),
+    ages: banners(ages),
     guilds: banners(guilds),
     strongholds: banners(strongholds),
     vanguard: banners(vanguard),

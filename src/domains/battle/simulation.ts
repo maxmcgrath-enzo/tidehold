@@ -5,6 +5,7 @@ import {
   report,
   type Battle,
   maxHp,
+  maxRadius,
   monumentTicks,
   isMilitary,
   isHealer,
@@ -70,9 +71,11 @@ function opponent(b: Battle, p: Piece, ward?: Piece) {
   if (p.kind === 'worker' || !stats[p.kind].power) return
   const s = stats[p.kind]
   const range = Math.max(reach(b, p), s.speed && !p.holding && p.kind !== 'trebuchet' ? 191 : 0)
+  const bound = range + maxRadius
   let best: Piece | undefined,
     value = Infinity
   for (const q of b.pieces) {
+    if (Math.abs(p.x - q.x) > bound || Math.abs(p.y - q.y) > bound) continue
     if (allied(b, p.side, q.side) || q.sheltered || q.hp <= 0) continue
     const radius = stats[q.kind].radius
     if (Math.abs(p.x - q.x) > range + radius || Math.abs(p.y - q.y) > range + radius) continue
@@ -203,11 +206,16 @@ function act(b: Battle, p: Piece) {
   p.cooldown = Math.max(0, p.cooldown - dt)
   if (p.kind === 'worker' && b.factions[p.side].alarm) {
     p.windup = undefined
-    const hall = b.pieces.find((q) => q.side === p.side && q.kind === 'hall')
-    if (hall && (p.sheltered || walk(b, p, hall, stats.hall.radius + 24))) {
-      p.sheltered = true
-      p.hp = Math.min(maxHp(b, p), p.hp + dt * 3)
+    if (typeof p.sheltered !== 'number') {
+      let hall: Piece | undefined
+      for (const q of b.pieces) {
+        if (q.side !== p.side || q.kind !== 'hall' || q.progress < 1 || q.hp <= 0) continue
+        if (!hall || dist(p, q) < dist(p, hall)) hall = q
+      }
+      if (!hall || !walk(b, p, hall, stats.hall.radius + 24)) return
+      p.sheltered = hall.id
     }
+    p.hp = Math.min(maxHp(b, p), p.hp + dt * 3)
     return
   }
   if (p.windup) return finishStrike(b, p)
