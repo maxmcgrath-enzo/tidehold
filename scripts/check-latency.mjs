@@ -70,12 +70,14 @@ await post(tokens[1], 'ready', { code, ready: true })
 await post(tokens[0], 'start', { code })
 const jumps = { own: [], others: [] },
   ticks = []
+// Every sound call does nothing.
+const silent = new Proxy({ muted: true }, { get: (o, key) => o[key] ?? (() => {}) })
 const clients = await Promise.all(
   tokens.map(async (token) => {
     const session = { ...(await post(token, 'sync', { code })), seat: { code, token } }
     const c = new Control(
       session,
-      { muted: true, play() {} },
+      silent,
       () => {},
       () => {},
     )
