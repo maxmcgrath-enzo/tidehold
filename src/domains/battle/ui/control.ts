@@ -21,6 +21,8 @@ import {
   heroes,
   items,
   resources,
+  stances,
+  type Stance,
 } from '../catalog'
 import { home, clamp, dist, tilt } from '../world'
 import { pickGroup } from './picking'
@@ -71,7 +73,8 @@ export class Control {
   groups = new Map<string, number[]>()
   recalled = { key: '', time: 0 }
   // Units that hold their ground only until the next order.
-  held = new Set<number>()
+  // The stance of each unit before the H key.
+  held = new Map<number, Stance>()
   drag?: { x: number; y: number; pan: boolean; touch: boolean; shift: boolean; at: Point; hit?: Target }
   lastAlert = 0
   lastClash = 0
@@ -309,14 +312,19 @@ export class Control {
   }
   hold() {
     const ids = this.view.selected
-    if (!this.send({ type: 'order', ids }) || !this.send({ type: 'stance', ids, stance: 'Hold' })) return
-    for (const id of ids) this.held.add(id)
+    if (!this.send({ type: 'order', ids })) return
+    const before = this.selection.map((p) => [p.id, p.stance ?? 'Aggressive'] as const)
+    if (!this.send({ type: 'stance', ids, stance: 'Hold' })) return
+    for (const [id, stance] of before) this.held.set(id, stance)
   }
   send(c: Command): boolean {
     if (c.type === 'order' && !c.append) {
-      const ids = c.ids.filter((id) => this.held.delete(id))
-      if (ids.length) this.send({ type: 'stance', ids, stance: 'Aggressive' })
+      for (const stance of stances) {
+        const ids = c.ids.filter((id) => this.held.get(id) === stance)
+        if (ids.length) this.send({ type: 'stance', ids, stance })
+      }
     }
+    if (c.type === 'stance') for (const id of c.ids) this.held.delete(id)
     const error = command(this.b, this.side, c)
     if (error) {
       this.notify(error)

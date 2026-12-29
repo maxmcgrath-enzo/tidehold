@@ -16,7 +16,6 @@ import {
   report,
   type Battle,
   type Effect,
-  items,
   type Kind,
   type Piece,
   type Point,
@@ -24,6 +23,7 @@ import {
   type Side,
   damage,
   shelteredCount,
+  siegePace,
   reach,
   isBow,
   isTroop,
@@ -100,6 +100,7 @@ function learn(b: Battle, side: Side, fallen: Piece) {
   )
 }
 export function unleash(b: Battle, p: Piece, skill = 0) {
+  if ((p.stunned ?? 0) > b.tick) return 'Your hero cannot act now'
   const f = b.factions[p.side]
   const { name, ...effect } = heroes[f.house].skills[skill]
   if (heroLevel(f) < training[skill].level) return name + ' needs hero level ' + training[skill].level
@@ -136,7 +137,10 @@ export function cast(b: Battle, p: Piece, { radius, harm, heal, stun, inspire, w
       continue
     }
     if (stun && troop) t.stunned = last(t.stunned, stun)
-    if (harm) hit(b, p.side, t, (harm * scale) / ((t.warded ?? 0) > b.tick ? 2 : 1))
+    if (harm) {
+      const pace = t.kind === 'hall' ? siegePace(b) : 1
+      hit(b, p.side, t, (harm * scale * pace) / ((t.warded ?? 0) > b.tick ? 2 : 1))
+    }
     if (b.winner !== undefined) return
   }
 }
@@ -255,7 +259,11 @@ export function resolveShots(b: Battle) {
 }
 
 export function carry(b: Battle, p: Piece, item: number) {
-  const f = b.factions[p.side]
-  f.items = [...(f.items ?? []), item]
-  p.hp += items[item].hp ?? 0
+  setItems(b, p, [...(b.factions[p.side].items ?? []), item])
+}
+// Keep the share of health, so that nobody heals by dropping an item and taking it again.
+export function setItems(b: Battle, p: Piece, list: number[]) {
+  const before = maxHp(b, p)
+  b.factions[p.side].items = list
+  p.hp *= maxHp(b, p) / before
 }

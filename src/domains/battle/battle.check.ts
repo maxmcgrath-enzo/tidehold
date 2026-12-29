@@ -1607,6 +1607,84 @@ test('a hero buys, uses and drops items, and a portal takes the group home', () 
   assert.match(command(b, 1, { type: 'item', id: hero.id, slot: 0, action: 'drop' })!, /Select/)
 })
 
+test('a hero gains no health from dropping an item and taking it again', () => {
+  const b = multiplayer([0, 0])
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  const hero = spawn(b, 0, 'hero', { x: 900, y: 900 })
+  const item = items.findIndex((i) => i.hp)
+  b.items = [{ x: 900, y: 900, item }]
+  step(b)
+  hero.hp = 200
+  assert.equal(command(b, 0, { type: 'item', id: hero.id, slot: 0, action: 'drop' }), undefined)
+  assert.ok(hero.hp < 200)
+  b.items = [{ x: hero.x, y: hero.y, item }]
+  step(b)
+  assert.deepEqual(b.factions[0].items, [item])
+  assert.ok(Math.abs(hero.hp - 200) < 1)
+})
+
+test('a stunned hero cannot use a skill, and an early hall resists skills', () => {
+  const b = newMatch({ map: 0, seed: 1, difficulty: 'Duel' })
+  const hall = find(b, 'hall', 1)
+  b.factions[0].house = heroes.findIndex((h) => h.skills[0].harm)
+  const hero = spawn(b, 0, 'hero', { x: hall.x + 60, y: hall.y })
+  const cast = () => command(b, 0, { type: 'power', id: hero.id, skill: 0 })
+  hero.stunned = b.tick + 10
+  assert.match(cast()!, /cannot act/)
+  hero.stunned = undefined
+  const before = hall.hp
+  assert.equal(cast(), undefined)
+  assert.ok(hall.hp < before && before - hall.hp <= Math.ceil(heroes[b.factions[0].house].skills[0].harm! * 0.1))
+})
+
+test('a shrine pays its own resource in a match against the computer', () => {
+  const b = start()
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  const s = b.shrines![0]
+  s.key = 'wood'
+  spawn(b, 0, 'pike', s)
+  const { wood, gold } = b.factions[0].stock
+  step(b, 80)
+  assert.ok(b.factions[0].stock.wood > wood)
+  assert.equal(b.factions[0].stock.gold, gold)
+})
+
+test('a portal never puts the army in water or rock', () => {
+  const portal = items.findIndex((i) => i.home)
+  for (const layout of layouts.keys()) {
+    const b = newMatch({ map: 0, seed: 2, layout, difficulty: 'Duel' })
+    const hall = find(b, 'hall')
+    const hero = spawn(b, 0, 'hero', { x: hall.x + 200, y: hall.y })
+    // Move the hall to the north of closed ground.
+    for (let i = 0; i < 4000; i++) {
+      const at = { x: (i % 60) * 60 + 100, y: Math.floor(i / 60) * 60 + 100 }
+      if (at.y > worldHeight(b) - 300) break
+      if (water(at, b) || !water({ x: at.x, y: at.y + 170 }, b)) continue
+      Object.assign(hall, at)
+      break
+    }
+    b.factions[0].items = [portal]
+    assert.equal(command(b, 0, { type: 'item', id: hero.id, slot: 0, action: 'use' }), undefined)
+    assert.ok(!water(hero, b), 'layout ' + layout)
+  }
+})
+
+test('troops find the way around a wall at the bottom edge of the map', () => {
+  const players = Array.from({ length: 6 }, (_, i) => ({ name: 'P', team: (i % 2) + 1, house: 0 }))
+  const b = newMatch({ map: 0, seed: 1, difficulty: 'Duel', players })
+  const H = worldHeight(b)
+  assert.ok(H % 30, 'The last row of the path grid is not complete')
+  b.pieces = b.pieces.filter((p) => p.kind === 'hall')
+  for (const d of deposits(b)) b.taken[d.id] = d.amount
+  const p = spawn(b, 0, 'sword', { x: 500, y: H - 200 })
+  // A pocket: a unit that only slides along the wall stays inside.
+  for (let y = H - 20; y > H - 400; y -= 40) spawn(b, 0, 'wall', { x: 650, y })
+  for (let x = 650; x > 380; x -= 40) spawn(b, 0, 'wall', { x, y: H - 400 })
+  command(b, 0, { type: 'order', ids: [p.id], order: { type: 'move', to: { x: 1100, y: H - 10 } } })
+  step(b, 400)
+  assert.ok(dist(p, { x: 1100, y: H - 20 }) < 30)
+})
+
 test('random land has camps of every strength, and weak camps lie closer to the towns', () => {
   for (let seed = 0; seed < 4; seed++) {
     const players = [1, 2].map((team) => ({ name: 'Player', team, house: 0 }))

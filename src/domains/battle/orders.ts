@@ -26,7 +26,6 @@ import {
   items,
   maxItems,
   usable,
-  maxHp,
   queueLimit,
   isHealer,
   allied,
@@ -47,7 +46,7 @@ import {
   visible,
   clamp,
 } from './world'
-import { carry, cast, unleash } from './combat'
+import { carry, cast, setItems, unleash } from './combat'
 
 import { formUp } from './movement'
 import { align, barrier, gridSpacing, halfWidth, overlaps } from './layout'
@@ -98,7 +97,7 @@ function handle(b: Battle, p: Piece, slot: number, action: 'use' | 'drop') {
     const group = b.pieces.filter(
       (q) => q.side === p.side && isTroop(q.kind) && !q.sheltered && q.hp > 0 && dist(p, q) <= radius,
     )
-    const { places } = formUp(b, group, { x: hall.x, y: hall.y + 170 }, 'Block')
+    const { places } = formUp(b, group, ashore({ x: hall.x, y: hall.y + 170 }, b), 'Block')
     group.forEach((q, i) => {
       Object.assign(q, places[i])
       for (const key of ['order', 'next', 'path', 'post', 'windup', 'velocity'] as const) delete q[key]
@@ -111,8 +110,11 @@ function handle(b: Battle, p: Piece, slot: number, action: 'use' | 'drop') {
     )
     ;(b.items ??= []).push({ ...at, item: id })
   }
-  f.items = f.items!.filter((_, i) => i !== slot)
-  p.hp = Math.min(p.hp, maxHp(b, p))
+  setItems(
+    b,
+    p,
+    f.items!.filter((_, i) => i !== slot),
+  )
 }
 function assign(p: Piece, order?: Order, append?: boolean) {
   if (append && (p.order || p.next?.length) && order) {

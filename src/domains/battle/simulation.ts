@@ -453,7 +453,7 @@ function controlShrines(b: Battle) {
     if (force) s.control = clamp(s.control + (force === 1 ? 1 : -1), -captureTicks, captureTicks)
     const owner = shrineOwner(s)
     if (owner !== undefined) {
-      collect(b, owner, 'gold', dt * 2)
+      collect(b, owner, s.key ?? 'gold', dt * 2)
     }
   }
 }

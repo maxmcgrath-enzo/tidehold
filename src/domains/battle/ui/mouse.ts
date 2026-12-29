@@ -105,6 +105,8 @@ export function followMouse(root: HTMLElement, cursor: HTMLElement) {
       const from = pressed
       if (!e.buttons) pressed = undefined
       copy(e, 'pointerup', target)
+      // The browser sends its own event to the locked element, not to the one below our cursor.
+      if (e.button === 2 && from === below) copy(e, 'contextmenu', from)
       if (e.button || !from) return
       const button = from.closest('button')
       if (button ? !button.contains(below) : from !== below) return

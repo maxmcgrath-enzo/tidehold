@@ -92,13 +92,15 @@ function clear(b: Battle, side: Side, barriers: Piece[], from: Point, to: Point,
 
 const cell = 30,
   cols = maxWidth / cell
+// The last row can lie partly below the map.
+const rowsOf = (b: Battle) => Math.ceil(worldHeight(b) / cell)
 const center = (i: number) => ({ x: ((i % cols) + 0.5) * cell, y: (Math.floor(i / cols) + 0.5) * cell })
 // The river never moves, so its cells serve every tick of a map.
 let shore: { key: unknown; cells: Uint8Array } | undefined
 function land(b: Battle) {
   const key = deposits(b)
   if (shore?.key !== key) {
-    const cells = Uint8Array.from({ length: cols * (worldHeight(b) / cell) }, (_, i) =>
+    const cells = Uint8Array.from({ length: cols * rowsOf(b) }, (_, i) =>
       center(i).x > worldWidth(b) || water(center(i), b) ? 2 : 0,
     )
     shore = { key, cells }
@@ -110,7 +112,7 @@ function grid(b: Battle, side: Side) {
   const { grids, solids } = scene(b)
   let cells = grids.get(side)
   if (cells) return cells
-  const rows = worldHeight(b) / cell
+  const rows = rowsOf(b)
   cells = land(b)
   for (const q of solids) {
     if (passable(b, side, q)) continue
