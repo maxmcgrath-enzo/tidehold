@@ -17,8 +17,8 @@ export function Guide() {
           <>
             <p>
               <b>Destroy every enemy Town Hall.</b> Scout to locate enemy towns. Select a Pathfinder and press E to
-              explore. Your map remembers buildings as you last saw them. Protect your own hall to survive. You can
-              also win by defending a completed Sunspire for two minutes.
+              explore. Your map remembers buildings as you last saw them. Keep one finished hall to survive. You
+              can also win by defending a completed Sunspire for two minutes.
             </p>
             <p>
               <b>Match length.</b> The planned length is 20 minutes for 2 commanders, 30 for 3–4, 45 for 5–8 and 60
@@ -37,12 +37,19 @@ export function Guide() {
             </p>
             <p>
               <b>Select</b> with a click or drag around troops. Double-click a unit to select its kind nearby. Hold
-              Shift to add units, or to remove one that is already selected. Double-click a production building to
-              select others of its kind. Shift-click a troop to queue up to five, spread across your selection.
+              Shift to add or remove a unit. Hold Ctrl or Cmd while dragging to select only soldiers. Double-click
+              a production building to select others of its kind.
+            </p>
+            <p>
+              <b>Shift-click a unit button</b> to queue up to five at once. Each building holds 20 orders. Supplies
+              are paid up front. Click a stack to cancel and refund one order. If housing is full, a trained unit
+              waits at the front until you finish a cottage or a space opens.
             </p>
             <p>
               <b>Right-click</b> to move, gather, build, repair or attack. On touch, select a unit and tap a
-              destination or target.
+              destination or target. Choose Move (M) to preview your formation, then click. Hold Shift for more
+              destinations. Alt + right-click moves through a busy area without targeting anyone. S stops the
+              group.
             </p>
             <p>
               <b>Rally (R).</b> Select a building that trains units. Choose Rally, then tap the field or minimap.
@@ -50,16 +57,18 @@ export function Guide() {
               send new villagers straight to work. Each building keeps its flag until you move it or choose Clear.
             </p>
             <p>
-              <b>Build in sequence.</b> Keep a villager selected and place buildings in order. Choose{' '}
-              <b>Place multiple</b> to repeat a building, then Done. Hold Shift to queue other orders.
+              <b>Build in sequence.</b> Buildings snap together edge to edge on the grid. Look for a green
+              footprint. Keep a villager selected and place buildings in order. Choose <b>Place multiple</b> to
+              repeat a building, then Done. Hold Shift to queue other orders.
             </p>
             <p>
               <b>Idle villagers (I).</b> Click to cycle through available workers. Shift-click or press Shift + I
               to select them all. Click a training report to find the new unit.
             </p>
             <p>
-              <b>Ring the town bell (B)</b> to call villagers inside. They heal and boost the hall’s attack while
-              sheltering. Ring again to resume work.
+              <b>Ring the town bell (B)</b> to send villagers to their nearest completed Town Hall. An empty hall
+              fires one arrow. With villagers inside, it fires one per villager. They heal inside. Ring again to
+              resume work.
             </p>
             <p>
               <b>Move the camera</b> with the mouse at a screen edge, arrow keys, a middle-button drag or the
@@ -110,11 +119,12 @@ export function Guide() {
             </p>
             <p>
               <b>Hotkeys</b> · A to attack-move or to attack the enemy you click, S to stop, H to hold ground until
-              the next order, M to move, P to patrol, Backspace for home, F1 for your hero, I for an idle villager,
-              F for your army, Space to jump to the latest attack, Q to train the first unit in a selected
-              building, Esc to cancel or open the menu. Ctrl or Cmd + 1–9 saves a group. Press its number or click
-              its portrait to recall it. Press it twice to center the view. Shift + number adds the group to your
-              selection. Ctrl + Shift + number adds your selection to the group.
+              the next order, M to move, P to patrol, Backspace to cycle Town Halls, F1 for your hero, I for an
+              idle villager, F for your army, Shift + F for soldiers in view, Space to jump to the latest attack, Q
+              to train the first unit in a selected building, Esc to cancel or open the menu. Ctrl or Cmd + 1–9
+              saves a group. Press its number or click its portrait to recall it. Press it twice to center the
+              view. Shift + number adds the group to your selection. Ctrl + Shift + number adds your selection to
+              the group.
             </p>
           </>
         )}
@@ -130,6 +140,11 @@ export function Guide() {
               windmills and storehouses nearby for shorter trips. A market exchanges lots of 100 goods for gold.
               Each trade shifts prices for both sides. Choose a building and click a clear patch to start work.
               Additional villagers can help.
+            </p>
+            <p>
+              <b>Expand your town.</b> From the Guild Age, select a villager, then choose Civic and Town Hall. An
+              extra hall costs 300 wood and 150 stone. Each completed hall adds 8 population spaces up to the
+              200-unit limit, trains villagers and takes all resources.
             </p>
             <p>
               <b>Construction</b> · Drag out up to 20 walls at once. Select a finished section and choose Add gate

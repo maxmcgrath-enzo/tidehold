@@ -1,4 +1,4 @@
-import { allied, heroLevel, shrineOwner } from '../catalog'
+import { allied, heroLevel, isTroop, population, populationCap, product, shrineOwner } from '../catalog'
 import type { Control } from './control'
 
 // Turns the events of a match into the words of the announcer, the music and the sounds of success.
@@ -8,6 +8,7 @@ export class Herald {
   private level: number
   private shrines = 0
   private led = false
+  private full = false
   private over = false
   private fight = -1000
   constructor(private c: Control) {
@@ -52,8 +53,13 @@ export class Herald {
     if (shrines > this.shrines) sound.effect('shrine')
     const led = !!c.hero
     if (led !== this.led) sound.announce(led ? 'hero' : 'fallen')
+    // A trained unit waits in its building until there is a home for it.
+    const full =
+      c.mine.some(({ queue: [k], training }) => k && isTroop(k) && training >= product(k, f.age).seconds) &&
+      population(b, side).limit < populationCap
+    if (full && !this.full) sound.announce('homes')
     // The battle music plays for 15 seconds after the last blow.
     sound.mix(b.tick - this.fight < 150)
-    Object.assign(this, { tick: b.tick, age: f.age, level: heroLevel(f), shrines, led })
+    Object.assign(this, { tick: b.tick, age: f.age, level: heroLevel(f), shrines, led, full })
   }
 }

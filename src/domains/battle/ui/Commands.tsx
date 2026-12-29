@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import {
   type Entry,
+  batchSize,
   type Faction,
   type Kind,
   type Product,
@@ -56,7 +57,7 @@ type Look = Pick<Faction, 'house' | 'research'> & { age?: number }
 export function Portrait({ kind, age = 0, f }: { kind: Kind; age?: number; f?: Look }) {
   return <Sprite {...artFor(kind, f?.age ?? age, f)} />
 }
-function Info({ s, age }: { s: Entry; age: number }) {
+function Info({ s, age, batch }: { s: Entry; age: number; batch?: boolean }) {
   return (
     <span className="tip">
       <b>
@@ -69,6 +70,7 @@ function Info({ s, age }: { s: Entry; age: number }) {
           .map((r) => s.cost[r] + ' ' + r)
           .join(' · ')}
       </em>
+      {batch && <b>Shift-click to queue {batchSize}</b>}
       {s.age > age && <strong>Requires {ages[s.age]} Age</strong>}
     </span>
   )
@@ -106,6 +108,7 @@ export function Action({
   children,
   label,
   s,
+  batch,
   age,
   locked = !!s && age < s.age,
 }: {
@@ -113,6 +116,7 @@ export function Action({
   children: ReactNode
   label: string
   s?: Entry
+  batch?: boolean
   age: number
   locked?: boolean
 }) {
@@ -120,7 +124,7 @@ export function Action({
     <button aria-label={label} onClick={onClick} className={'action ' + (locked ? 'locked' : '')}>
       {children}
       <span>{label}</span>
-      {s && <Info s={s} age={age} />}
+      {s && <Info s={s} age={age} batch={batch} />}
     </button>
   )
 }

@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import {
+  queueLimit,
+  populationCap,
   resources,
   buildings,
   formations,
   stances,
-  maxPopulation,
   troops,
   goods,
   tech,
@@ -16,7 +17,7 @@ import {
 } from './catalog'
 import { maxWidth, maxHeight } from './world'
 const id = z.number().int().positive()
-const ids = z.array(id).min(1).max(maxPopulation)
+const ids = z.array(id).min(1).max(populationCap)
 const to = z.object({ x: z.number().min(0).max(maxWidth), y: z.number().min(0).max(maxHeight) })
 const order = z.union([
   z.object({ type: z.enum(['move', 'march', 'patrol', 'bombard']), to }),
@@ -82,5 +83,13 @@ export const battleCommand: z.ZodType<Command> = z.discriminatedUnion('type', [
     id,
     kind: z.enum([...troops, 'advance', ...(Object.keys(tech) as Research[])]),
   }),
-  z.object({ type: z.literal('cancel'), id, index: z.number().int().min(0).max(5) }),
+  z.object({
+    type: z.literal('cancel'),
+    id,
+    index: z
+      .number()
+      .int()
+      .min(0)
+      .max(queueLimit - 1),
+  }),
 ])

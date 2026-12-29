@@ -38,6 +38,7 @@ import {
   type Deposit,
 } from '../world'
 import { drawRallies, miniRallies } from './rally'
+import { celebrate } from './pageantry'
 import { actor, falling, glide, impact, mourn, type Pose } from './battleMotion'
 import { Cutaway, resource, structure } from './worksites'
 import { capacity, preparation } from '../economy'
@@ -47,6 +48,8 @@ import { burst, type Art, canvas, oval, shadow, sprite, terrain } from './terrai
 
 export type Target = Piece | Deposit
 export type View = {
+  formation: number
+  advancedAt?: number
   selected: number[]
   hover?: number
   hint?: 'Move' | 'Attack' | 'Gather' | 'Build' | 'Repair' | 'Guard' | 'Heal' | 'Drop off' | 'Garrison'
@@ -124,7 +127,8 @@ export class Field {
     this.mini.setTransform(3600 / W, 0, 0, (mini.height * 10) / H, 0, 0)
     this.art = art
     this.side = side
-    this.center = home(side, b)
+    const hall = b.pieces.find((p) => p.side === side && p.kind === 'hall' && p.progress === 1)
+    this.center = hall ? { x: hall.x, y: hall.y } : home(side, b)
     this.zoom = clamp(innerWidth / 1320, 0.78, 1.25)
     if (b.options.start === 'Stronghold' || b.options.start === 'Imperial')
       this.zoom = Math.max(0.6, Math.min(this.zoom, innerHeight / 880))
@@ -205,10 +209,13 @@ export class Field {
     for (const p of this.things) {
       const logs = 'key' in p && p.key === 'wood' && this.battle && !preparation(this.battle, p)
       const r = logs ? 66 : size(p)
+      const troop = 'kind' in p && isTroop(p.kind)
       const { x, y } = this.drawn(p)
-      const dx = (x - at.x) / (r * 0.42),
-        dy = ((y - at.y) * tilt + (logs ? 26 : base(p)) - r * 0.43) / (r * 0.51)
-      const s = (dx * dx + dy * dy) * ('kind' in p && isTroop(p.kind) ? 0.6 : 1)
+      // Far out, a unit stays large enough to click.
+      const min = troop ? 13 / this.zoom : 0
+      const dx = (x - at.x) / Math.max(min, r * 0.42),
+        dy = ((y - at.y) * tilt + (logs ? 26 : base(p)) - r * 0.43) / Math.max(min, r * 0.51)
+      const s = (dx * dx + dy * dy) * (troop ? 0.6 : 1)
       const rank = s - (prefer(p) ? 2 : 0)
       if (s < 1.15 && rank < score) {
         hit = p
@@ -523,7 +530,7 @@ export class Field {
     for (const q of fallen) falling(g, b, q, this.art, tick)
     effects(g, b, this.side, fraction, this.art)
     g.drawImage(this.fog.canvas, 0, 0, W, H * tilt)
-    orderMarkers(g, b, this.nearby, v.selected, this.zoom, tick)
+    orderMarkers(g, b, this.nearby, v, this.zoom, tick)
     const flags = drawRallies(g, b, this.side, v, this.zoom, time)
     for (const e of b.reports ?? [])
       if (e.type === 'signal' && allied(b, this.side, e.side)) {
@@ -533,6 +540,7 @@ export class Field {
         g.fillRect(e.x, e.y * tilt - 60, 3, 60)
         g.fillRect(e.x, e.y * tilt - 60, 24, 14)
       }
+    if (v.advancedAt !== undefined) celebrate(g, b, this.side, time - v.advancedAt)
     const at = v.cursor
     if (v.placing) blueprint(g, b, this.side, this.art, v.placing, at, v.wallStart)
     if (v.march === 'bombard') {

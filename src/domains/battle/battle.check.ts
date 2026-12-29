@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { existsSync } from 'node:fs'
 import { campaign } from './missions'
+import { artFor } from './ui/sprites'
 import {
   plannedMinutes,
   siegePace,
@@ -56,9 +57,9 @@ import {
   type Sightings,
 } from './world'
 import { buildQueue, idleVillagers } from './economy'
-import { artFor } from './ui/sprites'
 import { announcements, effectSound, lines, placeSound, voiceOf } from './ui/voices'
-import { command, price, available } from './orders'
+import { command, price, available, buildingSite, placement } from './orders'
+import { gridSpacing, halfWidth, align } from './layout'
 import { step } from './simulation'
 import { battleCommand } from './validate'
 import { glide, mourn, type Pose } from './ui/battleMotion'
@@ -66,6 +67,15 @@ import { Field, touches } from './ui/field'
 
 const start = (map = 0) => createBattle({ map, difficulty: 'Duel' })
 const find = (b: Battle, kind: string, side = 0) => b.pieces.find((p) => p.side === side && p.kind === kind)!
+
+test('each age gives halls and cottages distinct artwork while Enzo keeps its signature buildings', () => {
+  for (const kind of ['hall', 'house'] as const) {
+    const designs = [0, 1, 2, 3].map((age) => artFor(kind, age, { house: 0, research: [] }))
+    assert.equal(new Set(designs.map((a) => a.sheet + a.index)).size, 4)
+    for (const age of [0, 1, 2, 3]) assert.match(artFor(kind, age, { house: 6, research: [] }).sheet, /^enzo|^houses$/)
+  }
+  assert.notDeepEqual(artFor('barracks', 2), artFor('barracks', 3))
+})
 
 test('a balanced opening funds the Guild Age through deliveries without an extra building requirement', () => {
   for (const start of ['Frontier', 'Town'] as const) {
@@ -313,7 +323,159 @@ test('villagers supply both towns and consume deposits', () => {
   assert.ok(Object.values(b.taken).length >= 8)
 })
 
-test('training reserves population and supplies. Canceling returns them', () => {
+test('adjacent cottages snap into rows, favor clear edges and leave linked walls alone', () => {
+  const b = newMatch({ map: 0, seed: 0, difficulty: 'Duel' })
+  const a = home(0, b)
+  const first = buildingSite(b, 0, 'house', { x: a.x + 50, y: a.y + 330 })
+  assert.deepEqual(first, { x: a.x + gridSpacing, y: a.y + 7 * gridSpacing })
+  const build = { type: 'build', kind: 'house', ids: [find(b, 'worker').id] } as const
+  assert.equal(command(b, 0, battleCommand.parse({ ...build, to: first })), undefined)
+  assert.ok(placement(b, 0, 'house', buildingSite(b, 0, 'house', first)))
+  const edge = { x: first.x + gridSpacing + 19, y: first.y + 4 }
+  const second = buildingSite(b, 0, 'house', edge)
+  assert.deepEqual(second, { x: first.x + 2 * gridSpacing, y: first.y })
+  assert.equal(command(b, 0, battleCommand.parse({ ...build, to: second })), undefined)
+  assert.equal(buildQueue(b, find(b, 'worker'))[1].x, second.x)
+  assert.deepEqual(buildingSite(b, 0, 'wall', edge), edge)
+})
+
+test('a single worker completes a flush row, with matching edges for odd and even footprints', () => {
+  const b = newMatch({ map: 0, seed: 0, difficulty: 'Duel' })
+  for (const d of deposits(b)) b.taken[d.id] = d.amount
+  const a = home(0, b)
+  const w = find(b, 'worker')
+  for (const x of [-144, -48, 48, 144]) {
+    const to = buildingSite(b, 0, 'house', { x: a.x + x + 3, y: a.y + 333 })
+    assert.equal(command(b, 0, { type: 'build', ids: [w.id], kind: 'house', to }), undefined)
+  }
+  const row = buildQueue(b, w)
+  assert.equal(row.length, 4)
+  step(b, 500)
+  assert.ok(row.every((p) => p.progress === 1))
+  for (let i = 1; i < row.length; i++) assert.equal(row[i].x - row[i - 1].x, 2 * halfWidth('house'))
+  const point = align(a, 'barracks', { x: row[3].x + 120, y: row[3].y + 24 })
+  assert.equal(point.x - halfWidth('barracks'), row[3].x + halfWidth('house'))
+  assert.equal(placement(b, 0, 'barracks', point), undefined)
+  assert.match(placement(b, 0, 'barracks', { ...point, x: point.x - 1 })!, /obstructed/)
+})
+
+test('a new Town Hall costs supplies, adds eight spaces when complete and trains independently', () => {
+  const b = newMatch({ map: 0, seed: 0, difficulty: 'Duel' })
+  const a = home(0, b),
+    f = b.factions[0]
+  const build = battleCommand.parse({
+    type: 'build',
+    ids: [find(b, 'worker').id],
+    kind: 'hall',
+    to: { x: a.x - 144, y: a.y + 288 },
+  })
+  assert.match(command(b, 0, build)!, /Guild/)
+  f.age = 1
+  assert.match(command(b, 0, build)!, /wood/)
+  f.stock.wood = 300
+  assert.equal(command(b, 0, build), undefined)
+  assert.equal(f.stock.wood, 0)
+  assert.equal(f.stock.stone, 10)
+  assert.equal(population(b, 0).limit, 8)
+  const halls = b.pieces.filter((p) => p.side === 0 && p.kind === 'hall')
+  const train = { type: 'train', kind: 'worker', id: halls[1].id } as const
+  assert.match(command(b, 0, train)!, /completed/)
+  step(b, 370)
+  assert.equal(population(b, 0).limit, 16)
+  assert.equal(command(b, 0, train), undefined)
+  assert.equal(halls[0].queue.length, 0)
+  const id = b.nextId
+  step(b, 60)
+  assert.ok(
+    dist(
+      b.pieces.find((p) => p.id === id)!,
+      halls[1],
+    ) < 170,
+  )
+})
+
+test('200 troops fit under the new cap and can receive one online formation order', () => {
+  const b = newMatch({ map: 0, seed: 0, difficulty: 'Duel' })
+  for (let i = 0; i < 33; i++) spawn(b, 0, 'house', { x: 180 + (i % 6) * 96, y: 180 + Math.floor(i / 6) * 96 })
+  for (let i = 0; i < 195; i++) spawn(b, 0, 'sword', { x: 140 + (i % 15) * 42, y: 850 + Math.floor(i / 15) * 42 })
+  const ids = b.pieces.filter((q) => q.side === 0 && isTroop(q.kind)).map((q) => q.id)
+  assert.deepEqual(population(b, 0), { used: 200, limit: 200, queued: 0 })
+  const order = battleCommand.parse({ type: 'order', ids, order: { type: 'move', to: { x: 1150, y: 1100 } } })
+  assert.equal(command(b, 0, order), undefined)
+  const goals = new Set(b.pieces.filter((q) => ids.includes(q.id)).map((q) => JSON.stringify(q.order)))
+  assert.equal(goals.size, 200)
+  assert.equal(command(b, 0, { type: 'train', id: find(b, 'hall').id, kind: 'worker' }), undefined)
+  step(b, 65)
+  assert.equal(population(b, 0).used, 200)
+  assert.equal(find(b, 'hall').queue.length, 1)
+})
+
+test('twenty paid orders fit in one building, with refunds through the final slot', () => {
+  const b = newMatch({ map: 0, seed: 0, difficulty: 'Duel', start: 'Imperial' })
+  const hall = find(b, 'hall'),
+    before = b.factions[0].stock.food
+  const train = { type: 'train', id: hall.id, kind: 'worker' } as const
+  for (let i = 0; i < 20; i++) assert.equal(command(b, 0, train), undefined)
+  assert.match(command(b, 0, train)!, /queue is full/)
+  assert.equal(b.factions[0].stock.food, before - 20 * 45)
+  const cancel = { type: 'cancel', id: hall.id, index: 19 }
+  assert.ok(!battleCommand.safeParse({ ...cancel, index: 20 }).success)
+  assert.equal(command(b, 0, battleCommand.parse(cancel)), undefined)
+  assert.equal(hall.queue.length, 19)
+  assert.equal(b.factions[0].stock.food, before - 19 * 45)
+})
+
+test('completed villagers wait through a save and join as soon as housing is finished', () => {
+  const b = newMatch({ map: 0, seed: 0, difficulty: 'Duel' })
+  const id = find(b, 'hall').id
+  b.factions[0].stock.food = 225
+  for (let i = 0; i < 5; i++) assert.equal(command(b, 0, { type: 'train', id, kind: 'worker' }), undefined)
+  step(b, 310)
+  assert.deepEqual(population(b, 0), { used: 8, limit: 8, queued: 2 })
+  assert.equal(find(b, 'hall').training, stats.worker.seconds)
+  const copy: Battle = JSON.parse(JSON.stringify(b))
+  const a = home(0, copy)
+  const to = buildingSite(copy, 0, 'house', { x: a.x + 50, y: a.y + 330 })
+  assert.equal(command(copy, 0, { type: 'build', kind: 'house', ids: [find(copy, 'worker').id], to }), undefined)
+  const house = find(copy, 'house')
+  for (let i = 0; i < 200 && house.progress < 1; i++) {
+    assert.equal(population(copy, 0).used, 8)
+    step(copy)
+  }
+  assert.equal(house.progress, 1)
+  step(copy)
+  assert.deepEqual(population(copy, 0), { used: 9, limit: 14, queued: 1 })
+  step(copy, 60)
+  assert.deepEqual(population(copy, 0), { used: 10, limit: 14, queued: 0 })
+  assert.equal(copy.factions[0].stock.food, 0)
+  assert.equal(command(b, 0, { type: 'cancel', id, index: 0 }), undefined)
+  assert.equal(find(b, 'hall').training, 0)
+  assert.equal(b.factions[0].stock.food, 45)
+})
+
+test('two producers cannot spend the same final bed and full housing allows research', () => {
+  const b = newMatch({ map: 0, seed: 0, difficulty: 'Duel' })
+  const a = home(0, b),
+    hall = find(b, 'hall')
+  const other = spawn(b, 0, 'hall', { x: a.x + 240, y: a.y + 330 })
+  for (let i = 0; i < 10; i++) spawn(b, 0, 'worker', { x: a.x + i * 50, y: a.y + 200 })
+  for (const id of [hall.id, other.id])
+    assert.equal(command(b, 0, { type: 'train', id, kind: 'worker' }), undefined)
+  step(b, 60)
+  assert.deepEqual(population(b, 0), { used: 16, limit: 16, queued: 1 })
+  b.factions[0].stock.food = 220
+  b.factions[0].stock.gold = 60
+  const id = [hall, other].find((p) => !p.queue.length)!.id
+  assert.equal(command(b, 0, { type: 'train', id, kind: 'advance' }), undefined)
+  step(b, 400)
+  assert.equal(b.factions[0].age, 1)
+  assert.equal(population(b, 0).queued, 1)
+  find(b, 'worker').hp = 0
+  step(b, 2)
+  assert.deepEqual(population(b, 0), { used: 16, limit: 16, queued: 0 })
+})
+
+test('training reserves supplies and canceling returns them', () => {
   const b = start()
   const id = find(b, 'hall').id
   const train = { type: 'train', kind: 'worker', id } as const
@@ -321,7 +483,6 @@ test('training reserves population and supplies. Canceling returns them', () => 
   assert.equal(b.factions[1].stock.food, 330)
   for (let i = 0; i < 5; i++) assert.equal(command(b, 0, train), undefined)
   assert.equal(population(b, 0).queued, 5)
-  assert.match(command(b, 0, train)!, /cottage/)
   assert.equal(command(b, 0, { type: 'cancel', id, index: 1 }), undefined)
   assert.equal(b.factions[0].stock.food, 330 - 4 * 45)
   step(b, 60)
@@ -400,7 +561,14 @@ test('pikemen counter knights and an assault can end a match', () => {
 test('solo enemy builds and attacks on standard while peaceful stays home', () => {
   for (const difficulty of ['Standard', 'Peaceful'] as const) {
     const b = createBattle({ difficulty, map: 0 })
-    step(b, 1580)
+    step(b, 1649)
+    assert.equal(b.factions[1].raid, undefined)
+    step(b)
+    assert.equal(
+      b.pieces.filter((p) => p.side === 1 && p.order?.type === 'march').length,
+      difficulty === 'Standard' ? 3 : 0,
+    )
+    step(b, 260)
     assert.ok(b.factions[1].age >= 1)
     assert.ok(find(b, 'stable', 1))
     assert.equal(!!b.factions[1].raid, difficulty === 'Standard')
@@ -482,6 +650,78 @@ test('trade settles in lots of 100, moves shared prices and rejects overdrafts',
   assert.equal(price(b, 0, 'wood', false), 85)
 })
 
+test('each hall fires once when empty, then one real arrow per villager inside that hall', () => {
+  const b = start()
+  b.pieces = []
+  const west = spawn(b, 0, 'hall', { x: 400, y: 700 })
+  const east = spawn(b, 0, 'hall', { x: 1300, y: 700 })
+  const westTarget = spawn(b, 1, 'worker', { x: 600, y: 700 })
+  const eastTarget = spawn(b, 1, 'worker', { x: 1100, y: 700 })
+  step(b)
+  assert.equal(b.shots?.length, 2)
+  step(b, 4)
+  const before = westTarget.hp
+  for (const hall of [west, west, west, east]) spawn(b, 0, 'worker', { x: hall.x, y: hall.y + 102 })
+  command(b, 0, { type: 'bell' })
+  step(b, 2)
+  west.cooldown = east.cooldown = 0
+  step(b)
+  const volley = b.shots!.filter((s) => s.target === westTarget.id)
+  assert.equal(volley.length, 3)
+  assert.equal(new Set(volley.map((s) => s.from.x + ',' + s.from.y)).size, 3)
+  assert.equal(b.shots!.filter((s) => s.target === eastTarget.id).length, 1)
+  step(b, 4)
+  assert.equal(westTarget.hp, before - 3 * stats.hall.power)
+  assert.equal(eastTarget.hp, before - stats.hall.power)
+  command(b, 0, { type: 'bell' })
+  west.cooldown = east.cooldown = 0
+  step(b)
+  assert.equal(b.shots?.length, 2)
+})
+
+test('a fallen hall evacuates its villagers and only the last completed hall decides conquest', () => {
+  const b = start()
+  b.pieces = []
+  const west = spawn(b, 0, 'hall', { x: 400, y: 700 })
+  const east = spawn(b, 0, 'hall', { x: 1100, y: 700 })
+  spawn(b, 0, 'hall', { x: 420, y: 900 }, 0)
+  const worker = spawn(b, 0, 'worker', { x: 400, y: 805 })
+  command(b, 0, { type: 'bell' })
+  step(b)
+  assert.equal(worker.inside, west.id)
+  const enemy = spawn(b, 1, 'sword', { x: 500, y: 700 })
+  const attack = (id: number) => command(b, 1, { type: 'order', ids: [enemy.id], order: { type: 'target', id } })
+  west.hp = 1
+  assert.equal(attack(west.id), undefined)
+  step(b, 5)
+  assert.equal(b.winner, undefined)
+  assert.ok(!worker.sheltered && worker.hp > 0)
+  step(b, 100)
+  assert.equal(worker.inside, east.id)
+  east.hp = 1
+  enemy.x = 1200
+  assert.equal(attack(east.id), undefined)
+  step(b, 20)
+  assert.equal(b.winner, 1)
+  assert.equal(b.victory, 'conquest')
+})
+
+test('each villager in a hall adds one plain arrow, and soldiers strengthen only the first', () => {
+  const b = start()
+  b.pieces = []
+  const hall = spawn(b, 0, 'hall', { x: 400, y: 700 })
+  spawn(b, 1, 'hall', { x: 1500, y: 700 })
+  const plain = damage(b, hall)
+  for (const kind of ['worker', 'worker', 'worker', 'archer', 'archer'] as const)
+    Object.assign(spawn(b, 0, kind, hall), { sheltered: true, inside: hall.id })
+  spawn(b, 1, 'sword', { x: 560, y: 700 }).stance = 'Passive'
+  step(b)
+  assert.deepEqual(
+    b.shots!.filter((s) => s.kind === 'hall').map((s) => s.power),
+    [plain + 10, plain, plain],
+  )
+})
+
 test('the bell shelters workers, heals them, arms the hall and preserves job orders', () => {
   const b = start()
   const hall = find(b, 'hall')
@@ -492,7 +732,7 @@ test('the bell shelters workers, heals them, arms the hall and preserves job ord
   command(b, 0, { type: 'bell' })
   step(b, 135)
   assert.equal(b.pieces.filter((p) => p.sheltered).length, 6)
-  assert.equal(damage(b, hall), before + 12)
+  assert.equal(damage(b, hall), before)
   assert.equal(w.hp, stats.worker.hp)
   command(b, 0, { type: 'bell' })
   assert.equal(w.sheltered, false)
@@ -735,7 +975,7 @@ test('a staffed farm improves output and Guild Halls expand worker production', 
   const p = find(b, 'worker')
   const farm = find(b, 'farm')
   const f = b.factions[0]
-  b.pieces = [p, farm]
+  b.pieces = [p, farm, find(b, 'hall')]
   f.age = 2
   const borough = spawn(b, 0, 'borough', { x: farm.x + 135, y: farm.y })
   assert.equal(population(b, 0).limit, 16)
@@ -1786,6 +2026,7 @@ test('a click on a unit selects it, also in front of a building', () => {
   const field = Object.assign(Object.create(Field.prototype), {
     things: [hall, p],
     battle: b,
+    zoom: 1,
     pos: new Map(),
   }) as Field
   const at = { x: p.x + 9, y: p.y - 40 }
@@ -1843,20 +2084,6 @@ test('an order into the river goes to the nearest bank, and a waiting unit defen
   const foe = spawn(b, 1, 'sword', { x: p.x + 40, y: p.y })
   step(b, 20)
   assert.ok(foe.hp < stats.sword.hp)
-})
-
-test('buildings snap to a grid and stand side by side, but never on each other', () => {
-  const b = start()
-  b.pieces = b.pieces.filter((p) => p.kind === 'hall' || p.kind === 'worker')
-  b.factions[0].stock.wood = 1000
-  const ids = [find(b, 'worker').id]
-  const build = (x: number, y: number) => command(b, 0, { type: 'build', ids, kind: 'house', to: { x, y } })
-  assert.equal(build(906, 2181), undefined)
-  const first = b.pieces.at(-1)!
-  assert.deepEqual([first.x % 25, first.y % 25], [0, 0])
-  assert.ok(build(first.x + 80, first.y))
-  assert.equal(build(first.x + 104, first.y + 7), undefined)
-  assert.deepEqual([b.pieces.at(-1)!.x - first.x, b.pieces.at(-1)!.y], [100, first.y])
 })
 
 test('creatures return to a fallen camp unless a commander is near, and their fall pays gold', () => {

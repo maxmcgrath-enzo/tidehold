@@ -30,8 +30,8 @@ import {
   remaining,
 } from './world'
 import { strike, artillery } from './combat'
+import { barrier } from './layout'
 const dt = stepMs / 1000
-export const barrier = (kind: Piece['kind']) => kind === 'wall' || kind === 'gate'
 const passable = (b: Battle, side: Side, w: Piece) =>
   w.kind === 'gate' && w.progress === 1 && allied(b, w.side, side)
 

@@ -36,7 +36,7 @@ function key(c: Control, e: KeyboardEvent) {
     e.preventDefault()
     c.selectHero()
   }
-  if (k === 'f') c.army()
+  if (k === 'f') c.army(e.shiftKey)
   if (k === 'e' && c.selection.some((p) => canExplore(p.kind)))
     c.send({ type: 'special', action: 'explore', ids: c.view.selected })
   if (k === 'g' && c.selection.some((p) => p.side === c.side && artillery(p.kind))) c.route('bombard')
@@ -49,7 +49,7 @@ function key(c: Control, e: KeyboardEvent) {
     if (k === 'a') c.route('march')
     if (k === 'm') c.route('move')
     if (k === 'p') c.route('patrol')
-    if (k === 's') c.send({ type: 'order', ids: c.view.selected })
+    if (k === 's') c.halt()
     if (k === 'h') c.hold()
   }
   if (k === 'q') {
@@ -84,7 +84,8 @@ export function bindInput(c: Control) {
   const move = (e: PointerEvent) => c.move(e)
   // Stop page zoom from a pinch and page history from a sideways swipe. React wheel listeners are passive.
   const wheel = (e: WheelEvent) => {
-    if (e.ctrlKey || !(e.target as Element).closest('.dialog, .standings, .shortcuts')) e.preventDefault()
+    if (e.ctrlKey || !(e.target as Element).closest('.dialog, .standings, .shortcuts, .trainItems'))
+      e.preventDefault()
   }
   // In fullscreen, let Esc cancel an order. A long press on Esc still leaves fullscreen.
   const { keyboard } = navigator as Navigator & {

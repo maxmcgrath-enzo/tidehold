@@ -2,7 +2,6 @@
 import { worth } from '../combat'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import {
-  Users,
   Castle,
   VolumeX,
   Volume2,
@@ -38,7 +37,6 @@ import {
   shrineOwner,
   resources,
   stats,
-  population,
   houses,
   ages,
   isTroop,
@@ -47,8 +45,10 @@ import {
 } from '../catalog'
 import { remaining, worldWidth, worldHeight } from '../world'
 import { Dispatches } from './Dispatches'
+import { AgeNotice, numerals } from './AgeNotice'
 import { Activity } from './Activity'
 import { Portrait, Sprite } from './Commands'
+import { Population } from './Training'
 import { Selection } from './Selection'
 import { canRally, gathersAtRally } from '../orders'
 import { ledger } from '../economy'
@@ -75,8 +75,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   const [, update] = useReducer((n) => n + 1, 0)
   const [c] = useState(() => new Control(initial, sound, update, () => show((p) => (p ? undefined : 'menu'))))
   const { b, side, view: v } = c,
-    f = b.factions[side],
-    pop = population(b, side)
+    f = b.factions[side]
   const online = !!initial.seat
   const done = online ? c.ended : b.winner !== undefined
   useEffect(() => {
@@ -150,7 +149,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               : v.march === 'patrol'
                 ? 'Choose the far end of the patrol route'
                 : v.march === 'move'
-                  ? 'Choose where to move'
+                  ? 'Click a destination · Shift to add waypoints'
                   : 'Choose where to attack-move, or click an enemy'
             : manualPause
               ? 'Paused'
@@ -194,8 +193,8 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       <div className="top">
         <button
           className="home"
-          title={houses[f.house ?? 0].name + ' · Town Hall (H)'}
-          aria-label="Town Hall"
+          title={houses[f.house ?? 0].name + ' · Cycle Town Halls (H)'}
+          aria-label="Cycle Town Halls"
           onClick={() => c.selectHome()}
         >
           <Crest house={f.house} />
@@ -215,14 +214,10 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               </b>
             </span>
           ))}
-          <span title={pop.used + ' units · ' + pop.queued + ' in training · ' + pop.limit + ' capacity'}>
-            <Users />
-            {pop.used}
-            {pop.queued > 0 ? '+' + pop.queued : ''}/{pop.limit}
-          </span>
+          <Population c={c} />
         </div>
         <button className="age" title="Tech Tree" onClick={() => show('tree')}>
-          <span>{['I', 'II', 'III', 'IV'][f.age]}</span>
+          <span>{numerals[f.age]}</span>
           {ages[f.age]} Age <BookOpen />
         </button>
         <div className="tools">
@@ -273,6 +268,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
       <i ref={pointer} className="pointer" hidden>
         <MousePointer2 />
       </i>
+      {v.advancedAt !== undefined && !done && <AgeNotice key={v.advancedAt} age={f.age} house={f.house} />}
       <Activity c={c} />
       <Dispatches c={c} />
       <aside className="shortcuts">
@@ -284,7 +280,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         >
           <PersonStanding /> Idle villagers <b>{idle}</b>
         </button>
-        <button title="Select army (F)" onClick={() => c.army()}>
+        <button title="Select army (F) · Shift for soldiers on screen" onClick={(e) => c.army(e.shiftKey)}>
           <Swords />
           {c.mine.filter((p) => isMilitary(p.kind)).length}
         </button>
@@ -385,7 +381,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <div className="advice">
           {unit && unit.side === side
             ? unit.kind === 'worker'
-              ? 'New sites queue automatically  ·  R to drop off'
+              ? 'Sites snap to the grid and queue in order  ·  R to drop off'
               : unit.progress < 1
                 ? 'Add an idle villager or right-click the site with workers selected'
                 : unit.kind === 'catapult'
@@ -395,7 +391,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                     : unit.kind === 'cart'
                       ? 'Link two markets · Longer journeys earn more gold'
                       : isTroop(unit.kind)
-                        ? 'Right-click an ally to guard  ·  A to attack-move  ·  S to stop  ·  H to hold'
+                        ? 'Right-click an ally to guard  ·  A to attack-move  ·  S to stop  ·  H to hold  ·  Shift + F for troops in view'
                         : unit.kind === 'tower'
                           ? 'Right-click an enemy in range to focus fire'
                           : gathersAtRally(unit)
@@ -425,7 +421,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                       ? 'Sunspire defended for two minutes'
                       : b.victory === 'surrender'
                         ? 'A commander resigned'
-                        : 'Town Hall destroyed'}
+                        : 'Last Town Hall destroyed'}
                 </p>
                 <table className="summary">
                   <thead>

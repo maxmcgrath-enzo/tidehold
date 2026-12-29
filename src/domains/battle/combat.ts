@@ -23,6 +23,7 @@ import {
   type Shot,
   type Side,
   damage,
+  shelteredCount,
   reach,
   isBow,
   isTroop,
@@ -53,7 +54,8 @@ function hit(b: Battle, side: Side, t: Piece, amount: number) {
   if (side !== neutral && t.side === neutral) reward(b, side, t)
   trace(b, { ...position(t), tick: b.tick, type: isTroop(t.kind) ? 'fallen' : 'ruin', size: stats[t.kind].size })
   if (t.kind === 'hall') {
-    eliminate(b, t.side, 'conquest')
+    if (!b.pieces.some((p) => p.kind === 'hall' && p.side === t.side && p.hp > 0 && p.progress === 1))
+      eliminate(b, t.side, 'conquest')
   }
 }
 
@@ -213,16 +215,21 @@ function release(b: Battle, p: Piece, target: Piece | Point, prepared: number) {
     to.x += q.velocity.x * ticks
     to.y += q.velocity.y * ticks
   }
-  ;(b.shots ??= []).push({
-    from: position(p),
-    to,
-    kind,
-    side,
-    power: damage(b, p),
-    target: q?.id,
-    start: b.tick,
-    end: b.tick + ticks,
-  })
+  const arrows = kind === 'hall' ? Math.max(1, shelteredCount(b, p)) : 1
+  const shots = (b.shots ??= [])
+  const power = damage(b, p),
+    // Soldiers inside strengthen one arrow. The arrows of the villagers have the plain attack of the hall.
+    plain = damage(b, { side, kind })
+  for (let i = 0; i < arrows; i++) {
+    const from = position(p)
+    // Spread the volley across the battlements, with one impact per arrow.
+    if (arrows > 1) {
+      const a = (2 * Math.PI * i) / arrows
+      from.x += 56 * Math.cos(a)
+      from.y += 34 * Math.sin(a)
+    }
+    shots.push({ from, to, kind, side, power: i ? plain : power, target: q?.id, start: b.tick, end: b.tick + ticks })
+  }
 }
 
 function impact(b: Battle, s: Shot) {

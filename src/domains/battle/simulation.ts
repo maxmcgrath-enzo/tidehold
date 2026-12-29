@@ -11,6 +11,7 @@ import {
   report,
   type Battle,
   maxHp,
+  maxRadius,
   monumentTicks,
   plannedMinutes,
   isMilitary,
@@ -27,6 +28,7 @@ import {
   reach,
   isTroop,
   product,
+  population,
   stepMs,
 } from './catalog'
 import {
@@ -54,8 +56,17 @@ function produce(b: Battle, p: Piece) {
   if (p.kind === 'farm') farm(b, p)
   const k = p.queue[0]
   if (!k) return
+  const { seconds } = product(k, f.age)
   p.training += dt
-  if (p.training + 1e-7 < product(k, f.age).seconds) return
+  if (p.training + 1e-7 < seconds) return
+  if (isTroop(k)) {
+    // Check at the actual exit so simultaneous completions cannot claim the same bed.
+    const { used, limit } = population(b, p.side)
+    if (used >= limit) {
+      p.training = seconds
+      return
+    }
+  }
   p.training = 0
   p.queue.shift()
   const name = product(k, f.age, f.house).name
@@ -80,7 +91,6 @@ function produce(b: Battle, p: Piece) {
 }
 // A creature that was hit a moment ago looks and runs farther, so archers cannot kill it for free.
 const provoked = (b: Battle, p: Piece) => p.side === neutral && b.tick - (p.hit ?? -99) < 30
-const widest = Math.max(...Object.values(stats).map((s) => s.radius))
 // The pieces of this tick by map square, so that a search does not read the complete map.
 // The margin covers all movement in one tick. New pieces join at the next tick.
 const square = 150,
@@ -125,7 +135,7 @@ function opponent(b: Battle, p: Piece, ward?: Piece) {
   let best: Piece | undefined,
     value = Infinity
   // Most pieces are far away, so reject them before the slower checks.
-  const far = range + widest
+  const far = range + maxRadius
   for (const q of around(p, far, alliance(b, p.side))) {
     if (Math.abs(p.x - q.x) > far || Math.abs(p.y - q.y) > far) continue
     if (allied(b, p.side, q.side) || q.sheltered || q.hp <= 0) continue
@@ -281,13 +291,17 @@ function act(b: Battle, p: Piece) {
   p.cooldown = Math.max(0, p.cooldown - dt)
   if (p.kind === 'worker' && b.factions[p.side].alarm) {
     p.windup = undefined
-    const hall = b.pieces.find((q) => q.side === p.side && q.kind === 'hall')
-    if (hall && (p.sheltered || walk(b, p, hall, stats.hall.radius + 24))) {
+    if (!p.inside) {
+      let hall: Piece | undefined
+      for (const q of b.pieces) {
+        if (q.side !== p.side || q.kind !== 'hall' || q.progress < 1 || q.hp <= 0) continue
+        if (!hall || dist(p, q) < dist(p, hall)) hall = q
+      }
+      if (!hall || !walk(b, p, hall, stats.hall.radius + 24)) return
       p.sheltered = true
-      p.inside ??= hall.id
-      lodge(b, p)
+      p.inside = hall.id
     }
-    return
+    return lodge(b, p)
   }
   if (p.inside) return lodge(b, p)
   if ((p.stunned ?? 0) > b.tick) {

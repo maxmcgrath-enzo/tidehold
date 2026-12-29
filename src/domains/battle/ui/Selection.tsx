@@ -12,6 +12,7 @@ import {
   Crosshair,
   Repeat,
   Hand,
+  Footprints,
   BellRing,
   BellOff,
   Coins,
@@ -60,13 +61,14 @@ import { available, shortfall, price, routeIncome, canRally } from '../orders'
 import { artillery, worth } from '../combat'
 import { salvage, seedCost, staffed } from '../economy'
 import { Portrait, Action, Icon, Sprite, icon } from './Commands'
+import { Training } from './Training'
 import { Status, Supplies } from './Status'
 import { buildingArt } from './effects'
 const groups = [
   { label: 'Economy', items: ['house', 'farm', 'mill', 'depot', 'market'] },
   { label: 'Military', items: ['barracks', 'range', 'stable', 'forge', 'workshop'] },
   { label: 'Defense', items: ['tower', 'wall', 'gate', 'keep', 'abbey'] },
-  { label: 'Civic', items: ['beacon', 'borough', 'academy', 'monument'] },
+  { label: 'Civic', items: ['hall', 'beacon', 'borough', 'academy', 'monument'] },
 ] as const
 const labels: Partial<Record<Kind, string>> = {
   borough: 'Guild Hall',
@@ -127,7 +129,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
   const cap = maxHp(b, p)
   const a = p.caravan && b.pieces.find((q) => q.id === p.caravan!.home)
   const z = p.caravan && b.pieces.find((q) => q.id === p.caravan!.away)
-  const queue = mine && p.queue[0] ? product(p.queue[0], age, house) : undefined
+  const queue = mine && p.queue.length > 0
   const own = mine && p.progress === 1
   const guild =
     own && p.kind === 'hall' && age === 0 && !queue
@@ -231,26 +233,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
               ))}
             </div>
           )}
-          {queue && (
-            <div className="queue">
-              <span>
-                {queue.name} · {Math.ceil(queue.seconds - p.training)}s
-              </span>
-              <progress value={p.training} max={queue.seconds} />
-              {p.queue.map((k, i) => (
-                <button
-                  key={i}
-                  className="cancelTraining"
-                  title={'Cancel ' + product(k, age, house).name + ' and refund'}
-                  aria-label={'Cancel ' + product(k, age, house).name}
-                  onClick={() => c.send({ type: 'cancel', id: p.id, index: i })}
-                >
-                  {icon(k, b.factions[side])}
-                  <X />
-                </button>
-              ))}
-            </div>
-          )}
+          {queue && <Training c={c} p={p} />}
           {builder && (
             <div className="categories">
               {groups.map((g, i) => (
@@ -363,6 +346,7 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 <Action
                   key={k}
                   s={item}
+                  batch={isTroop(k)}
                   age={age}
                   label={
                     k === 'advance'
@@ -533,16 +517,19 @@ export function Selection({ c, update }: { c: Control; update: () => void }) {
                 )}
                 {!builder && military && multi && (
                   <Action
-                    label={formations[c.formation]}
+                    label={formations[v.formation]}
                     age={age}
                     onClick={() => {
                       c.changeFormation()
                     }}
                   >
-                    {[<Grid2X2 key="block" />, <AlignJustify key="line" />, <Grip key="spread" />][c.formation]}
+                    {[<Grid2X2 key="block" />, <AlignJustify key="line" />, <Grip key="spread" />][v.formation]}
                   </Action>
                 )}
-                <Action label="Stop" age={age} onClick={() => c.send({ type: 'order', ids: v.selected })}>
+                <Action label="Move" age={age} onClick={() => c.route('move')}>
+                  <Footprints />
+                </Action>
+                <Action label="Stop" age={age} onClick={() => c.halt()}>
                   <Hand />
                 </Action>
               </>

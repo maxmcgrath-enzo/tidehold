@@ -23,19 +23,18 @@ import {
   resources,
   stats,
   isTroop,
-  type Kind,
-  maxPopulation,
-  population,
   items,
   maxItems,
   usable,
   maxHp,
+  queueLimit,
   isHealer,
   allied,
   product,
 } from './catalog'
 import {
   pieceOf,
+  home,
   worldWidth,
   worldHeight,
   deposits,
@@ -50,7 +49,8 @@ import {
 } from './world'
 import { carry, cast, unleash } from './combat'
 
-import { barrier, formUp } from './movement'
+import { formUp } from './movement'
+import { align, barrier, gridSpacing, halfWidth, overlaps } from './layout'
 import { accepts, buildQueue, depot, replant, salvage, workSites } from './economy'
 import { artillery, inRange } from './combat'
 
@@ -158,34 +158,35 @@ export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
   const angle = (Math.round((Math.atan2(to.y - near.y, to.x - near.x) * 4) / Math.PI) * Math.PI) / 4
   return { x: near.x + Math.cos(angle) * r, y: near.y + Math.sin(angle) * r }
 }
-// Buildings stand on a grid of squares, so that they line up and can touch. Walls keep their own chain.
-export const tile = 25
-export const tiles = (k: Kind) => Math.ceil((stats[k].radius * 2) / tile)
-export function snap(k: Kind, to: Point): Point {
-  const half = (tiles(k) * tile) / 2
-  const fit = (n: number) => Math.round((n - half) / tile) * tile + half
-  return { x: fit(to.x), y: fit(to.y) }
-}
-function crowds(kind: Kind, to: Point, p: Piece) {
-  if (barrier(kind) || barrier(p.kind))
-    return dist(p, to) < stats[kind].radius + stats[p.kind].radius + (barrier(p.kind) && barrier(kind) ? -13 : 10)
-  const room = ((tiles(kind) + tiles(p.kind)) * tile) / 2
-  return Math.abs(p.x - to.x) < room && Math.abs(p.y - to.y) < room
-}
 export function placement(b: Battle, side: Side, kind: Building, to: Point) {
-  const r = stats[kind].radius
+  const r = barrier(kind) ? stats[kind].radius : Math.max(stats[kind].radius, halfWidth(kind))
   if (to.x < r || to.y < r || to.x > worldWidth(b) - r || to.y > worldHeight(b) - r || shore(to, b) < r + 51)
     return 'Build on open ground'
   if (!visible(b, side, to)) return 'Explore this area first'
   if (
-    b.pieces.some((p) => !isTroop(p.kind) && crowds(kind, to, p)) ||
+    b.pieces.some((p) => !isTroop(p.kind) && overlaps(to, kind, p, p.kind)) ||
     b.shrines?.some((s) => dist(s, to) < r + 48) ||
     deposits(b).some((d) => dist(to, d) < r + 12 && remaining(b, d))
   )
     return 'Site is obstructed'
 }
+// Resolve pointer input before sending the order. The preview and all peers then
+// use the same site, even if something else is built while the order is in flight.
+export function buildingSite(b: Battle, side: Side, kind: Building, at: Point) {
+  // Linked defenses have their own spacing and can be dragged at any angle.
+  if (barrier(kind)) return at
+  const center = align(home(side, b), kind, at)
+  if (!placement(b, side, kind, center)) return center
+  const { x, y } = center
+  // Close to an occupied cell's edge, favor the clear side of that edge.
+  const neighbors = [
+    { x: x + Math.sign(at.x - x) * gridSpacing, y },
+    { x, y: y + Math.sign(at.y - y) * gridSpacing },
+  ].sort((a, c) => dist(a, at) - dist(c, at))
+  return neighbors.find((p) => dist(p, at) <= gridSpacing * 0.85 && !placement(b, side, kind, p)) ?? center
+}
 export function plan(b: Battle, side: Side, k: Building, start: Point, end?: Point) {
-  const first = barrier(k) ? snapWall(b, side, k, start) : snap(k, start)
+  const first = snapWall(b, side, k, start)
   const sites = [first]
   if (k === 'wall' && end) {
     const spacing = 2 * stats.wall.radius - 3
@@ -247,7 +248,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     const receiver = b.factions[c.recipient]
     if (!receiver || receiver.defeated || c.recipient === side || !allied(b, side, c.recipient))
       return 'Select a living teammate'
-    const hall = b.pieces.find((p) => p.side === c.recipient && p.kind === 'hall')
+    const hall = b.pieces.find((p) => p.side === c.recipient && p.kind === 'hall' && p.progress === 1)
     if (!hall) return 'Ally has no hall'
     const error = changeStock(b, side, { [c.key]: 100 })
     if (error) return error
@@ -283,12 +284,9 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       return
     }
     if (!available(b, p).includes(c.kind)) return 'Unavailable here'
-    if (p.queue.length >= 6) return 'Training queue is full'
+    if (p.queue.length >= queueLimit) return 'Training queue is full'
     const entry = product(c.kind, age)
     if (entry.age > age) return 'Requires the ' + ages[entry.age] + ' Age'
-    const { used, queued, limit } = population(b, side)
-    if (isTroop(c.kind) && used + queued >= limit)
-      return limit < maxPopulation ? 'Build another cottage' : 'Population limit reached'
     const error = changeStock(b, side, entry.cost)
     if (error) return error
     p.queue.push(c.kind)
@@ -379,7 +377,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   if (f.alarm && selected.some((p) => p.kind === 'worker')) return 'Ring the town bell to resume work'
   if (c.type === 'build') {
     const builders = selected.filter((p) => p.kind === 'worker')
-    if (!builders.length || c.kind === 'hall') return 'Select a villager'
+    if (!builders.length) return 'Select a villager'
     if (c.kind === 'monument' && !sunspireReady(b))
       return 'The Sunspire is available after ' + plannedMinutes(b) * 0.8 + ' minutes'
     if (c.kind === 'monument' && b.pieces.some((p) => p.side === side && p.kind === 'monument'))

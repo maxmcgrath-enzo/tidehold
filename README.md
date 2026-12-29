@@ -8,6 +8,21 @@ Tidehold is a medieval real-time strategy game with a solo campaign, skirmishes 
 
 The planned length is 20 minutes for 2 commanders, 30 for 3–4, 45 for 5–8 and 60 for 9–16. Town Halls resist early attacks and weaken after the planned length, so that every match ends. The Sunspire becomes available after 80% of the planned length. Computer raids grow with the same plan. Campaign missions keep their own pace.
 
+## What changed in 6.6
+
+- Reaching a new age announces its name and unlocks for six seconds. Watch for gold rings and sparks across town, new architecture on Town Halls and cottages, and a numbered banner on each hall. Enzo keeps its signature headquarters and patient homes. Reduced motion keeps the announcement and banners without the animation.
+- Select a villager and choose **Civic → Town Hall** in the Guild Age or later. Each additional hall costs 300 wood and 150 stone. It trains villagers, collects all resources and adds eight population spaces when finished. **Backspace** cycles through your completed halls. Losing your last completed hall eliminates you.
+- Press **B** to send villagers to their nearest completed hall. An empty hall fires one arrow per volley. A sheltered group fires one per villager. Ring again to resume work.
+- Towns can support **200 units** with enough housing. Buildings fit edge to edge, including cottages alongside wider structures.
+- Drag across unit sprites to select a group. Hold **Ctrl** or **Cmd** while dragging to select only military units, or press **Shift + F** for the soldiers on screen. Choose **Move (M)** to preview the formation and click to send it. **Alt + right-click** orders movement through a busy area. **S** stops the selected units.
+
+## What changed in 6.5
+
+- Buildings snap to a grid aligned with your Town Hall. A green preview shows where the building will go. Walls and gates still connect to neighboring sections.
+- **Shift-click** a unit button or press **Shift + Q** for the first unit type to add up to five at a time. Each production building holds 20 orders. You pay when ordering, so 180 starting food buys four villagers. Click a stack to cancel and refund one order.
+- Housing is checked when a unit finishes training. A full town holds the trained unit at the front of its queue until housing opens. Completed cottages add space up to the 80-unit cap.
+- Standard opponents now launch smaller raids, starting at 2:45 at the earliest. Veteran raids can begin at 1:30. Computers still defend their town and respond to a completed Sunspire.
+
 ## What changed in 6.4
 
 - New Frontier and Town matches begin with 180 food, 220 wood, 40 gold and 160 stone. The Guild Age still costs 220 food and 60 gold. An idle Town Hall shows how much more to gather.
@@ -47,7 +62,7 @@ Select a training building, choose **Rally** or press **R**, then click or tap t
 2. Hosts choose the map, starting settlement, capacity, **Teams** or **Free for all**, and **Public** or **Invite only**. Full rooms and matches in progress disappear from the public lobby. Hosts can remove guests before play starts.
 3. For a 4v4 match, set eight seats and split the roster evenly between Team 1 and Team 2. A room can have up to 16 seats, and the map grows with the seats. For your whole company against computers, put all people on Team 1 and add computers to Team 2. You can use up to four numbered teams or play solo. Each guest clicks **Ready up**. Once at least two opposing sides are ready, the host clicks **Start battle**. Empty seats are fine.
    To play against the computer, the host clicks **Add computer** for each open seat, then sets its house, team and difficulty. Put every person on Team 1 for a match of people against computers.
-4. Allies share scouting, gates and shrine income. Press **L** and click the field or minimap to signal allies. Click a teammate in the standings to center on their town and send 100 food, wood, gold or stone. Losing a hall eliminates that commander. Surviving teammates can still win.
+4. Allies share scouting, gates and shrine income. Press **L** and click the field or minimap to signal allies. Click a teammate in the standings to center on their town and send 100 food, wood, gold or stone. Losing the last completed hall eliminates that commander. Surviving teammates can still win.
 
 The battlefield expands for five or more players. Click a training, research, construction or attack notice to jump there. The standings award one point per ten resources gathered, 25 per kill and 100 per age advanced.
 
@@ -77,7 +92,7 @@ Select **Campaign** for three solo scenarios. The Empty Granary challenges you t
 - Use **E** to let selected Pathfinders, Knights and Tide Riders explore. A direct movement order takes control again. Your explored area is saved.
 - A trebuchet needs three seconds to pack or deploy. Use **T** to change modes. An attack order on a visible distant building handles movement and deployment automatically. Keep close-range defenders around it.
 - Double-click a production building to select other nearby buildings of the same kind. Shift-click a unit to order up to five across the selected queues. Click a production icon near the top of the battlefield to center on its building.
-- Select a villager and choose **Civic** for Lookouts, Guild Halls, Academies and the Sunspire. Guild Halls train villagers and accept all resources. Your original Town Hall remains the seat of power.
+- Select a villager and choose **Civic** for Town Halls, Lookouts, Guild Halls, Academies and the Sunspire. Guild Halls train villagers and accept all resources. Only completed Town Halls count for survival.
 - Right-click a farm with a villager to boost its harvest. Finish two markets and train a caravan to run between them. A longer route pays more per round trip. Use the Trade command to assign a new route.
 
 ## Skirmishes and online battles

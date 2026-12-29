@@ -1,4 +1,16 @@
-import { allied, heroes, heroLevel, training, local, maxHp, monumentTicks, product, stats } from '../catalog'
+import { House } from 'lucide-react'
+import {
+  allied,
+  heroes,
+  heroLevel,
+  training,
+  isTroop,
+  local,
+  maxHp,
+  monumentTicks,
+  product,
+  stats,
+} from '../catalog'
 import { Inventory } from './Inventory'
 import { construction } from '../economy'
 import type { Control } from './control'
@@ -8,7 +20,7 @@ import { icon, Portrait } from './Commands'
 function HeroIcon({ c }: { c: Control }) {
   const { b, side, hero } = c
   const f = b.factions[side]
-  const hall = c.mine.find((p) => p.kind === 'hall')
+  const hall = c.heroHall
   if (!hero && (f.age < stats.hero.age || !hall || f.defeated)) return null
   const place = hall?.queue.indexOf('hero') ?? -1
   const { name, skills } = heroes[f.house]
@@ -55,18 +67,22 @@ export function Activity({ c }: { c: Control }) {
           const s = k ? product(k, age, house) : local(p.kind, house)
           const fraction = k ? p.training / s.seconds : p.progress
           const site = k ? undefined : construction(b, p)
+          const waiting = k && isTroop(k) && fraction >= 1
           const name =
             s.name +
             ' · ' +
-            (site && !site.seconds
-              ? site.assigned
-                ? 'En route'
-                : site.queued
-                  ? 'Queued'
-                  : 'Paused'
-              : (site?.seconds ?? Math.ceil((1 - fraction) * s.seconds)) + 's')
+            (waiting
+              ? 'Waiting for housing'
+              : site && !site.seconds
+                ? site.assigned
+                  ? 'En route'
+                  : site.queued
+                    ? 'Queued'
+                    : 'Paused'
+                : (site?.seconds ?? Math.ceil((1 - fraction) * s.seconds)) + 's')
           return (
             <button
+              className={waiting ? 'housingAlert' : ''}
               title={name}
               key={p.id}
               aria-label={name}
@@ -75,7 +91,13 @@ export function Activity({ c }: { c: Control }) {
                 c.field?.pan(p.x, p.y)
               }}
             >
-              {k ? icon(k, b.factions[side]) : <Portrait kind={p.kind} f={b.factions[side]} />}
+              {waiting ? (
+                <House size={21} />
+              ) : k ? (
+                icon(k, b.factions[side])
+              ) : (
+                <Portrait kind={p.kind} f={b.factions[side]} />
+              )}
               {p.queue.length > 1 && <b>{p.queue.length}</b>}
               <span style={{ width: fraction * 100 + '%' }} />
             </button>

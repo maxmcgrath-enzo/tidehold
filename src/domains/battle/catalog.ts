@@ -539,7 +539,13 @@ function unit(base: Entry, hp: number, power: number, speed: number, range = 19,
 }
 export const stats: Record<Kind, Stats> = {
   hall: building(
-    item('Town Hall', {}, 0, 0, 'Drop-off for all resources. Protect it at all costs.'),
+    item(
+      'Town Hall',
+      { wood: 300, stone: 150 },
+      32,
+      1,
+      'Train villagers, collect supplies and shelter workers. Adds 8 population. Keep one completed hall standing.',
+    ),
     1650,
     90,
     227,
@@ -694,7 +700,7 @@ export const stats: Record<Kind, Stats> = {
       { wood: 650, stone: 550, gold: 600 },
       90,
       3,
-      'Win by protecting this landmark for two minutes after completion. Your Town Hall must survive.',
+      'Win by protecting this landmark for two minutes after completion. Keep at least one Town Hall standing.',
     ),
     3150,
     105,
@@ -1082,7 +1088,13 @@ export const tech = {
   tools: item('Iron tools', { wood: 75, gold: 65 }, 12, 0, 'Villagers gather 50% faster.'),
 }
 export const advances = [
-  item('Guild Age', { food: 220, gold: 60 }, 20, 0, 'Unlocks trade, cavalry, archers, fortifications and steel.'),
+  item(
+    'Guild Age',
+    { food: 220, gold: 60 },
+    20,
+    0,
+    'Unlocks additional Town Halls, trade, cavalry, archers, fortifications and steel.',
+  ),
   item(
     'Crown Age',
     { food: 440, gold: 180, stone: 75 },
@@ -1092,9 +1104,10 @@ export const advances = [
   ),
   item('Imperial Age', { food: 700, gold: 320, stone: 150 }, 36, 2, 'All forces and defenses gain 30% attack.'),
 ]
-const troopSet: ReadonlySet<string> = new Set(troops)
+export const maxRadius = Math.max(...Object.values(stats).map((s) => s.radius))
+const troopKinds = new Set<string>(troops)
 export function isTroop(k: string): k is Troop {
-  return troopSet.has(k)
+  return troopKinds.has(k)
 }
 // Research that only one house can do.
 const exclusive: Partial<Record<Product, number>> = { scribe: 6, telehealth: 6 }
@@ -1183,6 +1196,7 @@ export type Piece = Point & {
   training: number
   order?: Order
   next?: Order[]
+  // The building or ram that shelters the unit is in `inside`.
   sheltered?: boolean
   scout?: boolean
   destination?: Point
@@ -1364,19 +1378,24 @@ export type Command =
   | { type: 'order'; ids: number[]; order?: Order; append?: boolean; formation?: (typeof formations)[number] }
   | { type: 'resign' }
 export const stepMs = 100
-export const maxPopulation = 150
+export const queueLimit = 20
+export const batchSize = 5
+export const populationCap = 200
+export function shelteredCount(b: Battle, hall: Piece) {
+  return occupants(b, hall).filter((p) => p.kind === 'worker' && p.hp > 0).length
+}
 export function population(b: Battle, side: Side) {
   let used = 0,
-    limit = 8,
+    limit = 0,
     queued = 0
   for (const p of b.pieces)
     if (p.side === side) {
       if (isTroop(p.kind)) used++
       if (p.kind === 'house' && p.progress === 1) limit += b.factions[side].research.includes('estates') ? 9 : 6
-      if (p.kind === 'borough' && p.progress === 1) limit += 8
-      queued += p.queue.filter(isTroop).length
+      if ((p.kind === 'hall' || p.kind === 'borough') && p.progress === 1 && p.hp > 0) limit += 8
+      for (const k of p.queue) if (isTroop(k)) queued++
     }
-  return { used, limit: Math.min(limit, maxPopulation), queued }
+  return { used, limit: Math.min(limit, populationCap), queued }
 }
 export const isBow = (k: Kind) => ['archer', 'bowman', 'rider', 'ranger'].includes(k)
 const mounted = (k: Kind) => canExplore(k)
@@ -1437,7 +1456,10 @@ export function damage(
   const f = factionOf(b, p.side)
   let n = stats[p.kind].power + (promotion(f, p.kind)?.power ?? 0)
   if (!n) return 0
-  if (p.id && lodging[p.kind]) for (const q of occupants(b, p)) n += isBow(q.kind) || q.kind === 'gunner' ? 5 : 2
+  // Villagers in a hall shoot their own arrows instead. See shelteredCount.
+  if (p.id && lodging[p.kind])
+    for (const q of occupants(b, p))
+      if (p.kind !== 'hall' || q.kind !== 'worker') n += isBow(q.kind) || q.kind === 'gunner' ? 5 : 2
   if (p.kind === 'ram' && f.research.includes('engines')) n *= 2
   if (f.research.includes('steel') && isTroop(p.kind) && p.kind !== 'worker') n += 4
   if (f.house === 1) {

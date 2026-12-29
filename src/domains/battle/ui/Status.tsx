@@ -1,4 +1,5 @@
 import {
+  shelteredCount,
   type Battle,
   type Piece,
   stats,
@@ -88,6 +89,14 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
         {!!p.next?.length && <> · {p.next.length} queued</>}
       </small>
     )
+  if (p.kind === 'hall' && f.alarm) {
+    const count = shelteredCount(b, p)
+    return (
+      <small>
+        {count} inside · {count > 1 ? count + ' arrows' : '1 arrow'}
+      </small>
+    )
+  }
   const inside = lodging[p.kind] ? occupants(b, p).length : 0
   if (inside)
     return (

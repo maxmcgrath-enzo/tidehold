@@ -1,3 +1,4 @@
+import { align } from './layout'
 import { makeGround, type Ground } from './tiles'
 import { regions, type Material, type Options, type Point } from './catalog'
 
@@ -89,19 +90,24 @@ function survey({ map, layout = 0, seed = 0, size = 0, start, players }: Options
 }
 
 const amounts = { wood: 300, food: 400, stone: 810, gold: 1500 }
-// Where the buildings of an advanced start stand. Mines must not lie there.
-const quarter = [
-  [75, -255],
-  [-127, -261],
-  [-8, 463],
-  [-162, 432],
-  [151, 341],
-  [418, 278],
-  [514, 35],
-  [257, -158],
-  [-234, 60],
-  [312, 462],
-]
+// Where createBattle puts the buildings of an advanced start. Mines must not lie there.
+const quarter = (
+  [
+    ['keep', 75, -288],
+    ['range', -127, -261],
+    ['house', -8, 463],
+    ['forge', -162, 432],
+    ['market', 151, 341],
+    ['stable', 418, 278],
+    ['tower', 514, 35],
+    ['barracks', 257, -158],
+    ['academy', -234, 60],
+    ['workshop', 312, 462],
+  ] as const
+).map(([kind, x, y]) => {
+  const at = align({ x: 0, y: 0 }, kind, { x, y })
+  return [at.x, at.y]
+})
 const patch = [
   [-55, -10],
   [25, -50],
@@ -177,7 +183,7 @@ export function nodesOf(land: Land) {
           : [-150, 0, 150].map((dy) => room(p.x, p.y + dy))),
         ...taken.map((q) => dist(p, q) - 150),
         ...(built && p.key !== 'wood' && p.key !== 'grove'
-          ? quarter.map(([dx, dy]) => dist(p, { x: site.x + dx, y: site.y + dy }) + (p.key === 'deer' ? 45 : -15))
+          ? quarter.map(([dx, dy]) => dist(p, { x: site.x + dx, y: site.y + dy }) + (p.key === 'deer' ? 45 : -25))
           : []),
       ]),
     )

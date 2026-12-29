@@ -2,6 +2,7 @@ import {
   allied,
   type Building,
   type Product,
+  batchSize,
   stats,
   type Battle,
   type Side,
@@ -15,7 +16,6 @@ import {
   canEnter,
   lodging,
   isHealer,
-  ages,
   formations,
   stepMs,
   heroes,
@@ -23,8 +23,9 @@ import {
   resources,
 } from '../catalog'
 import { home, clamp, dist, tilt } from '../world'
+import { pickGroup } from './picking'
 import { connect } from './sync'
-import { command, available, canRally, gathersAtRally } from '../orders'
+import { command, buildingSite, available, canRally, gathersAtRally } from '../orders'
 import { accepts, idleVillagers } from '../economy'
 import { step } from '../simulation'
 import { Field, type Target, type View } from './field'
@@ -37,7 +38,6 @@ export class Control {
   b: Battle
   side: Side
   view: View
-  formation = 0
   category = 0
   speed = 1
   paused = false
@@ -86,7 +86,7 @@ export class Control {
   ) {
     this.b = session.battle
     this.side = session.side
-    this.view = { selected: [], cursor: home(this.side, this.b) }
+    this.view = { formation: 0, selected: [], cursor: home(this.side, this.b) }
     this.selectHome()
   }
   pause(value: boolean, dialog: boolean) {
@@ -105,14 +105,14 @@ export class Control {
     this.view.placing = k
     this.render()
   }
-  route(mode: 'move' | 'march' | 'patrol' | 'bombard') {
+  route(mode: NonNullable<View['march']>) {
     this.cancelMode()
     this.view.march = mode
     this.render()
   }
   changeFormation() {
-    this.formation = (this.formation + 1) % formations.length
-    this.notify(formations[this.formation] + ' formation · Choose a destination')
+    this.view.formation = (this.view.formation + 1) % formations.length
+    this.notify(formations[this.view.formation] + ' formation · Choose a destination')
   }
   toggleRepeat() {
     this.view.repeatBuild = !this.view.repeatBuild
@@ -203,10 +203,12 @@ export class Control {
     return idleVillagers(this.b, this.side)
   }
   selectHome() {
-    const p = this.mine.find((p) => p.kind === 'hall')
-    if (p) this.choose([p])
-    const c = home(this.side, this.b)
-    this.field?.pan(c.x, c.y)
+    const halls = this.mine.filter((p) => p.kind === 'hall' && p.progress === 1)
+    if (!halls.length) return
+    const current = halls.findIndex((p) => p.id === this.view.selected[0])
+    const p = halls[(current + 1) % halls.length]
+    this.choose([p])
+    this.field?.pan(p.x, p.y)
   }
   assignIdle(site: Point & { id: number }) {
     const worker = this.idle.sort((a, z) => dist(a, site) - dist(z, site))[0]
@@ -269,10 +271,17 @@ export class Control {
     this.view.march = undefined
     this.view.box = undefined
   }
-  army() {
-    const a = this.mine.filter((p) => isMilitary(p.kind))
+  army(onScreen = false) {
+    const f = this.field
+    const a = this.mine.filter(
+      (p) => isMilitary(p.kind) && (!onScreen || !f || f.inBox(p, f.point(0, 0), f.point(f.w, f.h))),
+    )
     if (a.length) this.choose(a)
-    else this.notify('Train soldiers at the Barracks')
+    else this.notify(onScreen ? 'No soldiers in view' : 'Train soldiers at the Barracks')
+  }
+  halt() {
+    this.cancelMode()
+    this.send({ type: 'order', ids: this.view.selected })
   }
   notify(text: string) {
     this.message = text
@@ -288,10 +297,15 @@ export class Control {
       (p) => p.side === this.side && p.progress === 1 && available(this.b, p).includes(kind),
     )
     if (!producers.length) return
-    for (let i = 0; i < (batch && isTroop(kind) ? 5 : 1); i++) {
+    const count = batch && isTroop(kind) ? batchSize : 1
+    for (let i = 0; i < count; i++) {
       const first = producers.sort((a, b) => a.queue.length - b.queue.length || b.training - a.training)[0]
-      if (!this.send({ type: 'train', kind, id: first.id })) break
+      if (!this.send({ type: 'train', kind, id: first.id })) {
+        if (i) this.notify(i + ' queued · ' + this.message)
+        return
+      }
     }
+    if (count > 1) this.notify('+' + count + ' queued')
   }
   hold() {
     const ids = this.view.selected
@@ -308,7 +322,6 @@ export class Control {
       this.notify(error)
       const missing = resources.find((key) => error.includes(' more ' + key))
       if (missing) this.sound.announce(missing)
-      else if (error === 'Build another cottage') this.sound.announce('homes')
       return false
     }
     if (this.session.seat) {
@@ -341,6 +354,8 @@ export class Control {
       age = this.b.factions[this.side].age
     const animate = (time: number) => {
       if (this.quit) return
+      if (this.view.advancedAt !== undefined && time - this.view.advancedAt > 6000)
+        this.view.advancedAt = undefined
       const elapsed = Math.max(0, Math.min(300, time - last))
       last = time
       if (!this.paused && this.b.winner === undefined) {
@@ -357,7 +372,8 @@ export class Control {
         if (!this.session.seat && (this.b.tick - this.savedTick >= 50 || this.b.winner !== undefined)) this.save()
         if (this.b.factions[this.side].age > age) {
           age = this.b.factions[this.side].age
-          this.notify('Advanced to the ' + ages[age] + ' Age')
+          this.view.advancedAt = time
+          this.render()
         }
         if (this.b.tick - this.lastClash > 14) {
           const hit = this.mine.find((p) => p.hit && this.b.tick - p.hit < 7)
@@ -410,6 +426,7 @@ export class Control {
     const workers = selected.some((p) => p.kind === 'worker')
     if ('key' in hit) return workers
     if (hit.side !== this.side) return true
+    if (selected.some((p) => p.id === hit.id)) return false
     return isTroop(hit.kind) ? selected.some((p) => isHealer(p.kind) || canGuard(p.kind)) : workers
   }
   // What a right click does here with the current selection.
@@ -444,7 +461,9 @@ export class Control {
     }
     const v = this.view,
       ids = v.selected
-    const hit = ground ? undefined : this.field?.pick(at, this.foe)
+    const under = ground || v.march === 'move' ? undefined : this.field?.pick(at, this.foe)
+    // Alt sends units inside, or past everything else that is below the mouse.
+    const hit = alt && !this.host(under, this.selection, alt) ? undefined : under
     if (v.placing) {
       if (
         !this.send({
@@ -452,7 +471,7 @@ export class Control {
           append,
           ids,
           kind: v.placing,
-          to: v.wallStart ?? at,
+          to: buildingSite(this.b, this.side, v.placing, v.wallStart ?? at),
           end: v.wallStart ? at : undefined,
         })
       )
@@ -487,7 +506,7 @@ export class Control {
         !this.send({
           type: 'order',
           append,
-          formation: formations[this.formation],
+          formation: formations[v.formation],
           ids,
           order: recalled
             ? { type: v.march ?? 'march', to: { x: hit.x, y: hit.y } }
@@ -504,7 +523,9 @@ export class Control {
       ...at,
       start: performance.now(),
       hostile:
-        (!!v.march && v.march !== 'move') || (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
+        v.march === 'march' ||
+        v.march === 'bombard' ||
+        (!!hit && 'side' in hit && !allied(this.b, hit.side, this.side)),
     }
     if (!append && !v.repeatBuild) this.cancelMode()
   }
@@ -546,27 +567,12 @@ export class Control {
       v.wallStart = undefined
       return
     }
-    let items: { id: number }[] = []
-    if (v.box) {
-      const a = v.box
-      items = this.mine.filter((p) => isTroop(p.kind) && f.inBox(p, a, at))
-      // A box around nothing is mostly a missed drag, so keep the present selection.
-      if (!items.length) items = this.selection
-    } else if (hit) items = [hit]
-    // A click on empty ground keeps the selection.
+    const items = pickGroup(f, this.mine, v.selected, at, hit, v.box, d.shift, e.ctrlKey || e.metaKey)
+    // A click on empty ground or a box around nothing is mostly a mistake, so keep the present selection.
     if (!items.length) {
       v.box = undefined
       return
     }
-    if (d.shift && !v.box && v.selected.length > 1 && v.selected.includes(items[0].id))
-      items = v.selected.filter((id) => id !== items[0].id).map((id) => ({ id }))
-    else if (
-      d.shift &&
-      items.length &&
-      items.every((a) => this.mine.some((q) => q.id === a.id && isTroop(q.kind))) &&
-      this.selection.every((q) => q.side === this.side && isTroop(q.kind))
-    )
-      items = Array.from(new Set([...v.selected, ...items.map((p) => p.id)]), (id) => ({ id }))
     this.choose(items)
     if (items.length) this.sound.play('click')
     this.render()
@@ -580,8 +586,13 @@ export class Control {
   get hero() {
     return this.b.pieces.find((p) => p.side === this.side && p.kind === 'hero')
   }
+  // The hall that trains the hero, or the first one that can.
+  get heroHall() {
+    const halls = this.mine.filter((p) => p.kind === 'hall' && p.progress === 1)
+    return halls.find((p) => p.queue.includes('hero')) ?? halls[0]
+  }
   callHero() {
-    const hall = this.mine.find((p) => p.kind === 'hall')
+    const hall = this.heroHall
     if (hall && this.send({ type: 'train', kind: 'hero', id: hall.id })) this.sound.play('click')
   }
   selectHero() {

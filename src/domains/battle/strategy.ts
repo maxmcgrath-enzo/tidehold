@@ -14,6 +14,7 @@ import {
   houses,
   shrineOwner,
   isMilitary,
+  isTroop,
   isHealer,
   isBow,
   allied,
@@ -26,6 +27,7 @@ import {
 } from './catalog'
 import { worth } from './combat'
 import { worldWidth, home, dist, deposits, remaining } from './world'
+import { align } from './layout'
 import { command, finished } from './orders'
 
 export function playComputers(b: Battle) {
@@ -47,8 +49,10 @@ function playComputer(b: Battle, side: Side, level: Level) {
   const { age, stock } = b.factions[side]
   const pop = population(b, side)
   const train = (building: Building, kind: Product) => {
+    if (isTroop(kind) && pop.used + pop.queued >= pop.limit) return
     const p = all.find((p) => p.kind === building && !p.queue.length)
-    if (p) return command(b, side, { type: 'train', id: p.id, kind })
+    if (!p || command(b, side, { type: 'train', id: p.id, kind })) return
+    if (isTroop(kind)) pop.queued++
   }
   if (age && workers.length > 7) train('hall', 'hero')
   if (
@@ -103,7 +107,7 @@ function playComputer(b: Battle, side: Side, level: Level) {
         const a = 2.4 * i,
           r = 203 + Math.floor(i / 8) * 90
         const to = { x: base.x + Math.cos(a) * r, y: base.y + Math.sin(a) * r }
-        if (!command(b, side, { type: 'build', ids: [w.id], kind, to })) break
+        if (!command(b, side, { type: 'build', ids: [w.id], kind, to: align(base, kind, to) })) break
       }
     }
   }
@@ -179,10 +183,14 @@ function playComputer(b: Battle, side: Side, level: Level) {
         : landmark
           ? 300
           : veteran
-            ? 780 / strength
-            : 1320 / strength
+            ? planned
+              ? 1560
+              : 900
+            : planned
+              ? 2640
+              : 1650
   // Rotate between enemy towns so one commander doesn't receive every raid.
-  const halls = rival.filter((p) => p.kind === 'hall')
+  const halls = rival.filter((p) => p.kind === 'hall' && p.progress === 1)
   const objective = landmark ?? targetShrine ?? halls[(side + Math.floor(b.tick / interval)) % halls.length]
   const bank = +(base.x > worldWidth(b) / 2)
   const owner = b.shrines && shrineOwner(b.shrines[bank])
@@ -215,10 +223,10 @@ function playComputer(b: Battle, side: Side, level: Level) {
         ? Math.floor(b.tick / 450) * 6
         : b.mission?.chapter === 1
           ? 5
-          : landmark || (veteran && b.mission)
+          : landmark || (veteran && !planned)
             ? army.length
-            : b.mission
-              ? 1 + Math.floor(b.tick / 1320) * 3
+            : !planned
+              ? 1 + Math.floor(b.tick / interval) * 2
               : // Raids grow with the planned length, so that one early battle does not decide the match.
                 Math.ceil(army.length * Math.min(1, 0.15 + progress(b) * 0.35))
     const wave = army
