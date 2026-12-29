@@ -20,9 +20,12 @@ export async function connect(c: Control) {
       orders = c.pending.splice(0, 20).map((p) => p.order)
       seq++
     }
+    // A request without orders is only a question, so a new order replaces it and does not wait for the reply.
+    const idle = orders.length ? undefined : new AbortController()
+    if (idle) c.flush = () => idle.abort()
     const sent = performance.now()
     try {
-      const reply = await exchange('sync', seat, { orders, sequence: seq || undefined })
+      const reply = await exchange('sync', seat, { orders, sequence: seq || undefined }, idle?.signal)
       if (c.quit) return
       orders = []
       seq = reply.sequence ?? seq
@@ -46,6 +49,7 @@ export async function connect(c: Control) {
       c.network = ''
     } catch (e) {
       if (c.quit) return
+      if (idle?.signal.aborted) return void poll()
       if (e instanceof RoomError) {
         c.network = e.message
         c.render()

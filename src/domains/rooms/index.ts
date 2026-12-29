@@ -3,12 +3,16 @@ import {
   createBattle,
   newMatch,
   starts,
+  sizes,
+  layouts,
+  maps,
   houses,
   levels,
   step,
   stepMs,
   command,
   battleCommand,
+  maxPlayers,
   type Battle,
   type Commander,
 } from '@/domains/battle'
@@ -36,8 +40,25 @@ const request = z.object({
     .max(houses.length - 1)
     .optional(),
   computer: z.enum(levels).optional(),
-  map: z.number().int().min(0).max(2).default(0),
-  capacity: z.number().int().min(2).max(8).optional(),
+  map: z
+    .number()
+    .int()
+    .min(0)
+    .max(maps.length - 1)
+    .default(0),
+  layout: z
+    .number()
+    .int()
+    .min(0)
+    .max(layouts.length - 1)
+    .default(0),
+  size: z
+    .number()
+    .int()
+    .min(0)
+    .max(sizes.length - 1)
+    .default(0),
+  capacity: z.number().int().min(2).max(maxPlayers).optional(),
   listed: z.boolean().default(false),
   teams: z.boolean().default(true),
   team: z.number().int().min(0).max(4).optional(),
@@ -54,6 +75,9 @@ export type Lobby = {
   listed: boolean
   teams: boolean
   map: number
+  // Rooms from before the random land have no size.
+  size?: number
+  layout?: number
   start: (typeof starts)[number]
   members: (Commander & { id: string; ready: boolean })[]
 }
@@ -61,6 +85,15 @@ export type Listing = Omit<Lobby, 'members'> & { host: string; count: number }
 type Seat = { token: string; seen: number }
 type State = { seats: Seat[]; lobby?: Lobby; battle?: Battle; last: number[] }
 const stale = 90000
+// The running matches of this server. Each step is calculated once and not again for each request.
+// The stored row stays the truth: a copy counts only for the exact revision that it came from.
+type Live = { revision: number; state: State; saved: number }
+const live = new Map<string, Live>()
+function keep(code: string, entry: Live) {
+  live.delete(code)
+  live.set(code, entry)
+  if (live.size > 8) live.delete(live.keys().next().value!)
+}
 
 function newCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -152,7 +185,14 @@ function manage(state: State, input: Input, now: number) {
       return { error: 'At least two opposing sides are needed.' }
     if (!members.every((m) => m.ready)) return { error: 'Wait for everyone to ready up.' }
     const players = members.map(({ name, team, house, computer }) => ({ name, team, house, computer }))
-    state.battle = newMatch({ players, map: lobby.map, start: lobby.start, difficulty: 'Duel' })
+    state.battle = newMatch({
+      players,
+      map: lobby.map,
+      layout: lobby.layout,
+      size: lobby.size,
+      start: lobby.start,
+      difficulty: 'Duel',
+    })
     state.last = members.map(() => 0)
     delete state.lobby
     changed = true
@@ -183,6 +223,8 @@ export async function playRoom(raw: unknown) {
         const lobby: Lobby = {
           code,
           map,
+          size: input.size,
+          layout: input.layout,
           start: input.start ?? 'Frontier',
           capacity: input.capacity,
           listed: input.listed,
@@ -195,7 +237,7 @@ export async function playRoom(raw: unknown) {
           return { code, side: 0, lobby }
       } else {
         // Older clients create invite-only instant duels.
-        const battle = createBattle({ map, house, start: input.start, difficulty: 'Duel' })
+        const battle = createBattle({ map: map % 3, house, start: input.start, difficulty: 'Duel' })
         if (await storage.create(code, token, now, JSON.stringify({ battle, last: [0, 0] })))
           return { code, side: 0, waiting: true }
       }
@@ -208,7 +250,9 @@ export async function playRoom(raw: unknown) {
     const row = await storage.find(code),
       now = Date.now()
     if (!row || now - row.updated > 86400000) return { error: 'Room closed or expired.' }
-    const state: State = JSON.parse(row.battle)
+    const copy = live.get(code)
+    const current = copy?.revision === row.revision ? copy : undefined
+    const state: State = current?.state ?? JSON.parse(row.battle)
     if (state.lobby) {
       const result = manage(state, input, now)
       if (result.error) return { error: result.error }
@@ -242,7 +286,9 @@ export async function playRoom(raw: unknown) {
     const previousWinner = battle.winner
     const ticks = row.guest ? Math.max(0, Math.floor((now - row.updated) / stepMs)) : 0
     const limit = battle.factions.length > 4 ? 20 : 65
-    step(battle, Math.min(ticks, limit))
+    const saved = current?.saved ?? battle.tick
+    step(battle, Math.max(0, saved + Math.min(ticks, limit) - battle.tick))
+    if (!current && !(copy && copy.revision > row.revision)) keep(code, { revision: row.revision, state, saved })
     const warnings: string[] = []
     const fresh = action === 'sync' && orders.length && sequence && sequence > last[side]
     if (fresh) {
@@ -260,7 +306,12 @@ export async function playRoom(raw: unknown) {
       (previousWinner === undefined && (ticks >= 10 || battle.winner !== undefined))
     ) {
       const updated = !row.guest || ticks > limit ? now : row.updated + ticks * stepMs
-      if (!(await storage.update(code, row.revision, row.guest || token, updated, JSON.stringify(state)))) continue
+      const at = battle.tick
+      if (!(await storage.update(code, row.revision, row.guest || token, updated, JSON.stringify(state)))) {
+        live.delete(code)
+        continue
+      }
+      keep(code, { revision: row.revision + 1, state, saved: at })
     }
     return { code, side, battle, warnings, sequence: last[side] }
   }

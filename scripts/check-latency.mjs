@@ -25,7 +25,12 @@ let link = 'good'
 const faults = { lostRequest: 0, lostReply: 0, busy: 0 }
 // The round trip is 100 ms, plus or minus 50 ms.
 const half = () => sleep(25 + Math.random() * 50)
-globalThis.fetch = async (path, options) => {
+globalThis.fetch = (path, options) =>
+  Promise.race([
+    travel(path, options),
+    new Promise((_, stop) => options.signal.addEventListener('abort', () => stop(options.signal.reason))),
+  ])
+async function travel(path, options) {
   await half()
   const fault = link === 'faulty' ? Math.random() : 1
   if (link === 'down' || fault < 0.12) {
@@ -65,12 +70,14 @@ await post(tokens[1], 'ready', { code, ready: true })
 await post(tokens[0], 'start', { code })
 const jumps = { own: [], others: [] },
   ticks = []
+// Every sound call does nothing.
+const silent = new Proxy({ muted: true }, { get: (o, key) => o[key] ?? (() => {}) })
 const clients = await Promise.all(
   tokens.map(async (token) => {
     const session = { ...(await post(token, 'sync', { code })), seat: { code, token } }
     const c = new Control(
       session,
-      { muted: true, play() {} },
+      silent,
       () => {},
       () => {},
     )

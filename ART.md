@@ -119,6 +119,50 @@ BOTTOM RIGHT, hq, seed 11: A grand medieval town hall building with a tall bell 
 
 Each prompt ends with: Highly detailed realistic oil-painted 3D render, AAA medieval strategy game asset, intricate engraved metal, worn leather and embroidered cloth texture, realistic adult face and proportions, not cartoon, not flat. Golden sunlight from upper left, deep ambient occlusion. Seen from above in isometric three-quarter view. One single isolated subject, centered, entire subject visible with wide margins, on a plain pure white background, no ground, no shadow, no text.
 
+### public/art/creatures.webp
+
+Made on a local computer with Z-Image Turbo 4-bit (filipstrand/Z-Image-Turbo-mflux-4bit) through mflux 0.25.0, 9 steps, 768x768, one image for each cell. A script then removed the white background and put the six images in the 3x2 sheet.
+
+TOP LEFT, wolf, seed 21: A large snarling grey dire wolf with thick fur, walking.
+
+TOP CENTER, bandit, seed 22: A hooded forest bandit in ragged brown leather, holding a rusty axe and a small round wooden shield.
+
+TOP RIGHT, troll, seed 23: A hulking green-grey forest troll with tusks, wearing crude hides, holding a heavy wooden club.
+
+BOTTOM LEFT, golem, seed 24: A massive stone golem made of mossy boulders with faint orange glowing cracks and eyes.
+
+BOTTOM CENTER, dragon (mirrored), seed 25: An ancient red dragon with folded wings, standing on four legs, roaring, dark crimson scales.
+
+BOTTOM RIGHT, chest, seed 26: An open wooden treasure chest with iron bands, full of gold coins, with a glowing red gem on top.
+
+Each prompt ends with: Full body, turned toward the bottom left of the picture. Highly detailed realistic oil-painted 3D render, AAA medieval fantasy strategy game monster, not cartoon, not flat. Golden sunlight from upper left, deep ambient occlusion. Seen from slightly above in three-quarter view. One single isolated subject, centered, entire subject visible with wide margins, on a plain pure white background, no ground, no shadow, no text.
+
+`heroes.webp`, `champion.webp` and the four troops in `houses.webp` were painted with Gemini image generation, with four soldiers of this game as the style reference. The cut-out step also raised brightness and saturation a little. `labor.webp` shows villagers at work and with their loads.
+
+## public/art/beasts.webp, shrines.webp, trees.webp and blazons.webp
+
+Made with the built-in imagegen tool, with creatures.webp, frontier.webp, wilds.webp and crests.webp as the style references. Sheets of 3 by 2 cells on a flat background that was cut out afterwards. Beasts: giant spider, skeleton warrior, ogre, griffin, three-headed hydra, frost giant. Shrines: wood, food, stone, gold, a dragon nest and a creature camp. Trees: snowy pine, bare winter oak, date palm, acacia, burnt tree, swamp willow. Blazons (2 by 2): a cottage in two hands for Enzo, a stag and oak for Thornwood, a horse for Highmoor and a raven for Duskhaven.
+
+## public/art/enzoCare.webp, enzoCrew.webp, enzoWorks.webp, enzoTown.webp, enzoOffice.webp, enzoHalls.webp, enzoElite.webp and enzoLabor.webp
+
+Made with the built-in imagegen tool, with the shared unit and building sheets as the style references. House Enzo is a guild of home health caregivers: white linen, warm wood, brass, teal trim and the emblem of a cottage in two hands. Royal blue cloth takes the color of the commander. Sheets of 3 by 2 cells; `sprites.ts` lists the subject of each cell.
+
+## public/voice
+
+Unit voices made with OpenAI Sound. Each folder is one original voice with lines for select, move and attack.
+
+## public/art/relics.webp
+
+Made with the built-in imagegen tool, with icons.webp as the style reference. Icons of 5 by 2 cells: healing potion, healing salve, war scroll, protection scroll, portal stone, thunder rune, berserker axe, royal plate, phoenix feather and crown.
+
+## public/voice/herald, public/sound/fx, public/sound/air and the music tracks
+
+Made with OpenAI Sound: the announcer, creatures, buildings, skills, falling troops, a background sound for each kind of land, a second calm track, the battle track and the two endings. `theme.mp3` and the three oldest effects are from the original game.
+
+## public/art/crags.webp
+
+Made with the built-in imagegen tool, with wilds.webp as the style reference. Cliffs of 4 by 4 cells: granite, snow, desert sandstone and volcanic rock, each with a ridge, a tall peak, a low outcrop and a double peak.
+
 ## public/art/ages.webp
 
 Built-in imagegen, transparent sprite atlas for Town Hall, cottage and barracks age upgrades.

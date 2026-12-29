@@ -5,7 +5,11 @@ export { command } from './orders'
 export {
   houses,
   levels,
+  maxPlayers,
   starts,
+  sizes,
+  layouts,
+  maps,
   stepMs,
   type Commander,
   type Options,

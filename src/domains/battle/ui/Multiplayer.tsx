@@ -15,9 +15,9 @@ import {
   X,
 } from 'lucide-react'
 import type { Lobby, Listing } from '@/domains/rooms'
-import { colors, houses, levels, maps, starts, type Level } from '../catalog'
-import { Crest, MapView } from './Setup'
-import { exchange, online, RoomError, type Session, type Seat } from './session'
+import { colors, houses, levels, maxPlayers, placeName, sizes, starts, type Level } from '../catalog'
+import { Crest, LandTabs, MapView } from './Setup'
+import { exchange, forgetSeat, online, RoomError, type Session, type Seat } from './session'
 import './lobby.css'
 
 const teamLabel = (t: number) => (t ? 'Team ' + t : 'Solo')
@@ -38,6 +38,8 @@ export function Multiplayer({ invite, close, enter }: Props) {
   const [capacity, setCapacity] = useState(8)
   const [start, setStart] = useState<(typeof starts)[number]>('Frontier')
   const [map, setMap] = useState(0)
+  const [size, setSize] = useState(0)
+  const [layout, setLayout] = useState(0)
   const [teams, setTeams] = useState(true)
   const [listed, setListed] = useState(true)
   const [creating, create] = useState(false)
@@ -52,7 +54,8 @@ export function Multiplayer({ invite, close, enter }: Props) {
   const ticket = useRef(0)
   const me = lobby?.members[side]
   const host = side === 0
-  function reset() {
+  function reset(left?: Seat) {
+    forgetSeat(left)
     sessionStorage.removeItem(online)
     setSeat(undefined)
     setLobby(undefined)
@@ -80,7 +83,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
         alert((old) => (old.startsWith('Connection interrupted') ? '' : old))
       } catch (e) {
         if (ignore || current !== ticket.current) return
-        if (seat && e instanceof RoomError) reset()
+        if (seat && e instanceof RoomError) reset(seat)
         alert(failure(e))
       }
       if (!ignore) timer = window.setTimeout(poll, seat ? 1150 : 4200)
@@ -105,7 +108,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
       const r = await exchange(action, s, options)
       if (id !== ticket.current) return
       if (action === 'leave') {
-        reset()
+        reset(seat)
         return
       }
       if (!seat) {
@@ -116,7 +119,7 @@ export function Multiplayer({ invite, close, enter }: Props) {
       }
       accept(r, { ...s, code: r.code })
     } catch (e) {
-      if (action === 'leave' && e instanceof RoomError) reset()
+      if (action === 'leave' && e instanceof RoomError) reset(seat)
       else alert(failure(e))
     } finally {
       setBusy(false)
@@ -158,7 +161,11 @@ export function Multiplayer({ invite, close, enter }: Props) {
         <header>
           <div>
             <span className="eyebrow">
-              {seat ? (lobby?.listed ? 'Public room' : 'Invite only') : 'Online play · 2–8 commanders'}
+              {seat
+                ? lobby?.listed
+                  ? 'Public room'
+                  : 'Invite only'
+                : 'Online play · 2–' + maxPlayers + ' commanders'}
             </span>
             <h2>{title}</h2>
           </div>
@@ -189,10 +196,16 @@ export function Multiplayer({ invite, close, enter }: Props) {
           lobby && me ? (
             <div className="lobbyGrid">
               <aside>
-                <MapView map={lobby.map} count={lobby.capacity} players={lobby.members} />
-                <h3>{maps[lobby.map]}</h3>
+                <MapView
+                  map={lobby.map}
+                  layout={lobby.layout}
+                  size={lobby.size}
+                  count={lobby.capacity}
+                  players={lobby.members}
+                />
+                <h3>{placeName(lobby)}</h3>
                 <p>
-                  {lobby.start} · {rule(lobby)}
+                  {sizes[lobby.size ?? 0]} map · {lobby.start} · {rule(lobby)}
                 </p>
                 <div className="inviteBox">
                   <span className="eyebrow">Room code</span>
@@ -385,20 +398,13 @@ export function Multiplayer({ invite, close, enter }: Props) {
                       value={capacity}
                       onChange={(e) => setCapacity(+e.target.value)}
                     >
-                      {[2, 3, 4, 5, 6, 7, 8].map((n) => (
-                        <option key={n}>{n}</option>
+                      {Array.from({ length: maxPlayers - 1 }, (_, i) => (
+                        <option key={i}>{i + 2}</option>
                       ))}
                     </select>
                   </label>
                 </div>
-                <div className="tabs maps">
-                  {maps.map((m, i) => (
-                    <button key={m} aria-pressed={map === i} onClick={() => setMap(i)}>
-                      <MapView map={i} count={capacity} />
-                      {m}
-                    </button>
-                  ))}
-                </div>
+                <LandTabs {...{ map, setMap, layout, setLayout, size, setSize }} />
                 <h3>Starting settlement</h3>
                 <div className="tabs">
                   {starts.map((s) => (
@@ -430,7 +436,9 @@ export function Multiplayer({ invite, close, enter }: Props) {
                 <button
                   className="cta"
                   disabled={busy}
-                  onClick={() => send('create', { ...identity, listed, capacity, map, teams, start })}
+                  onClick={() =>
+                    send('create', { ...identity, listed, capacity, map, layout, size, teams, start })
+                  }
                 >
                   {listed ? 'Open public room' : 'Open private room'}
                 </button>
@@ -454,11 +462,11 @@ export function Multiplayer({ invite, close, enter }: Props) {
                   <div className="roomList">
                     {rooms.map((r) => (
                       <div key={r.code} className="listing">
-                        <MapView map={r.map} count={r.capacity} />
+                        <MapView map={r.map} layout={r.layout} size={0} count={r.capacity} />
                         <div>
                           <b>{r.host}</b>
                           <p>
-                            {maps[r.map]} · {r.start} · {rule(r)}
+                            {placeName(r)} · {r.start} · {rule(r)}
                           </p>
                         </div>
                         <span>

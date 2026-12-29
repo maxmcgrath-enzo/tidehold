@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { advances, resources, stats, troops, buildings } from '../catalog'
+import { items, maxItems, advances, resources, stats, troops, buildings } from '../catalog'
 export function Guide() {
   const [tab, set] = useState(0)
   return (
@@ -19,6 +19,11 @@ export function Guide() {
               <b>Destroy every enemy Town Hall.</b> Scout to locate enemy towns. Select a Pathfinder and press E to
               explore. Your map remembers buildings as you last saw them. Keep one finished hall to survive. You
               can also win by defending a completed Sunspire for two minutes.
+            </p>
+            <p>
+              <b>Match length.</b> The planned length is 20 minutes for 2 commanders, 30 for 3–4, 45 for 5–8 and 60
+              for 9–16. Town Halls resist early attacks and weaken after the planned length. The Sunspire becomes
+              available after 80% of it.
             </p>
             <p>
               <b>Team games.</b> Choose the same team as your allies in Multiplayer. You share scouting, gates and
@@ -42,8 +47,8 @@ export function Guide() {
             </p>
             <p>
               <b>Right-click</b> to move, gather, build, repair or attack. On touch, select a unit and tap a
-              destination or target. Choose Move (V) to preview your formation, then click. Hold Shift for more
-              destinations. Alt + right-click moves through a busy area without targeting anyone. X stops the
+              destination or target. Choose Move (M) to preview your formation, then click. Hold Shift for more
+              destinations. Alt + right-click moves through a busy area without targeting anyone. S stops the
               group.
             </p>
             <p>
@@ -66,9 +71,10 @@ export function Guide() {
               resume work.
             </p>
             <p>
-              <b>Move the camera</b> with the mouse at a screen edge, WASD, arrow keys, a middle-button drag or the
-              minimap. The edges also work while you drag a selection box. Scroll to zoom. Play in fullscreen from
-              the top bar to keep the mouse on the battlefield. On touch, drag the field to pan.
+              <b>Move the camera</b> with the mouse at a screen edge, arrow keys, a middle-button drag or the
+              minimap. The edges also work while you drag a selection box. Scroll to zoom. Click the map to keep
+              the mouse in the game, and press Esc to free it. The mouse button in the top bar turns this off. On
+              touch, drag the field to pan.
             </p>
             <p>
               <b>Scouting and siege</b> · Press E with a Pathfinder, Knight or Tide Rider to explore. Enemy
@@ -78,16 +84,47 @@ export function Guide() {
             </p>
             <p>
               <b>Formations</b> · Select several soldiers, cycle through Block, Line or Spread, then give a move
-              order. Hold keeps them in place while they attack enemies in range. Patrol sends them back and forth
-              from their starting position to a destination, fighting along the way.
+              order. Patrol sends them back and forth from their starting position to a destination, fighting along
+              the way.
             </p>
             <p>
-              <b>Hotkeys</b> · H to cycle Town Halls, I for an idle villager, F for your army, Shift + F for
-              soldiers in view, M to attack-move, P to patrol, Space to jump to the latest attack, Q to train the
-              first unit in a selected building, Esc to cancel or open the menu. Ctrl or Cmd + 1–9 saves a group.
-              Press its number or click its portrait to recall it. Repeat to center the view. Shift + number adds
-              the group to your selection. Ctrl + Shift + number adds your selection to the group. Save an empty
-              selection to clear a group.
+              <b>Stances</b> · Aggressive troops chase enemies. Defensive troops fight nearby, then return. Hold
+              keeps them in place. Passive troops attack only on your order. A stance stays until you change it.
+            </p>
+            <p>
+              <b>Heroes</b> · Call one hero at the Town Hall from the Guild Age. Kills near your hero give
+              experience. Each level adds health and damage, and makes the skills stronger. Your hero starts with
+              one skill (V), learns a second at level 3 (C) and the strongest at level 5 (X). Press J to find your
+              hero. Click the hero picture on the left to find your hero, or to call a fallen hero back with the
+              same level.
+            </p>
+            <p>
+              <b>Creature camps</b> · The minimap shows every camp: green is easy, orange is medium, red is hard
+              and a large mark is a boss. Camps are stronger far from the towns. Creatures attack troops who come
+              close, but they do not go far. Each kill pays gold, and a boss pays each ally 250 gold. Kills near
+              your hero give experience. New creatures come five minutes after a camp falls, but never close to
+              your pieces.
+            </p>
+            <p>
+              <b>Items</b> · The strongest creature of a camp drops an item, and harder camps drop better ones.
+              Walk your hero over it to take it. Your hero carries {maxItems} items, shown next to the hero
+              picture, and keeps them after a fall. Click an item with a blue edge, or press Alt and its number, to
+              use it once. Right-click drops an item for an ally. A market sells simple items while your hero
+              stands near it. The items are {items.map((i) => i.name + ' (' + i.text + ')').join(', ')}.
+            </p>
+            <p>
+              <b>Garrison</b> · Right-click your hall, citadel or tower with soldiers to send them inside. They
+              heal and add attack. Use Alt + right-click for villagers, or to load infantry into a ram. Select the
+              building and choose Unload to bring them out.
+            </p>
+            <p>
+              <b>Hotkeys</b> · A to attack-move or to attack the enemy you click, S to stop, H to hold ground until
+              the next order, M to move, P to patrol, Backspace to cycle Town Halls, F1 for your hero, I for an
+              idle villager, F for your army, Shift + F for soldiers in view, Space to jump to the latest attack, Q
+              to train the first unit in a selected building, Esc to cancel or open the menu. Ctrl or Cmd + 1–9
+              saves a group. Press its number or click its portrait to recall it. Press it twice to center the
+              view. Shift + number adds the group to your selection. Ctrl + Shift + number adds your selection to
+              the group.
             </p>
           </>
         )}

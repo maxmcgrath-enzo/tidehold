@@ -39,6 +39,7 @@
 .portrait,
 .queue,
 .objective,
+.items,
 .counts {
   display: flex;
   align-items: center;
@@ -360,6 +361,92 @@
   display: block;
   color: #dedbcf;
   margin-top: 3px;
+}
+.items {
+  gap: 4px;
+  margin-top: 4px;
+}
+.items > * {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: #080d13;
+  border: 1px solid #a88d5569;
+}
+.items > .usable {
+  border-color: #6fc3ff;
+}
+.items > *:hover {
+  border-color: var(--gold);
+}
+.items > *:hover .tip,
+.shop > *:hover .tip {
+  display: block;
+}
+.items kbd {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  font: 700 10px Source;
+  color: var(--gold);
+}
+.shop {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.shop > button {
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  width: 40px;
+  height: 54px;
+  padding: 0;
+  background: #080d13;
+  border: 1px solid #a88d5569;
+}
+.shop .icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+.shop small {
+  color: var(--gold);
+}
+
+.icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: url(/art/icons.webp) 0 0 / 700% 500%;
+}
+.icon.relic {
+  background: url(/art/relics.webp) 0 0 / 500% 200%;
+}
+.action > .icon {
+  width: 46px;
+  height: 46px;
+  border: 1px solid #a88d5599;
+}
+.action > kbd {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font: 700 11px Source;
+  color: var(--gold);
+}
+.action > .rest {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a1119c4;
+  color: #fff;
+  font: 700 17px Source;
+  overflow: visible;
+  pointer-events: none;
 }
 .bar {
   height: 5px;
@@ -895,6 +982,26 @@
   .dispatches {
     top: 140px;
   }
+}
+.battle .pointer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+}
+.battle .pointer svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: -4px 0 0 -4px;
+  fill: #ffe7ac;
+  stroke: #2a1a0e;
+  stroke-width: 1.5;
+  filter: drop-shadow(1px 2px 1px #000a);
+}
+.battle .pointer[hidden] {
+  display: none;
 }
 
 .ageNotice {

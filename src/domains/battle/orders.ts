@@ -1,8 +1,13 @@
 import {
+  plannedMinutes,
+  sunspireReady,
   eliminate,
   report,
   type Battle,
+  canEnter,
   canExplore,
+  lodging,
+  occupants,
   canGuard,
   type Good,
   type Faction,
@@ -18,13 +23,16 @@ import {
   resources,
   stats,
   isTroop,
+  items,
+  maxItems,
+  usable,
   queueLimit,
-  formations,
   isHealer,
   allied,
   product,
 } from './catalog'
 import {
+  pieceOf,
   home,
   worldWidth,
   worldHeight,
@@ -32,12 +40,15 @@ import {
   dist,
   remaining,
   water,
+  ashore,
   spawn,
-  river,
+  shore,
   visible,
   clamp,
 } from './world'
+import { carry, cast, setItems, unleash } from './combat'
 
+import { formUp } from './movement'
 import { align, barrier, gridSpacing, halfWidth, overlaps } from './layout'
 import { accepts, buildQueue, depot, replant, salvage, workSites } from './economy'
 import { artillery, inRange } from './combat'
@@ -61,6 +72,50 @@ export function price(b: Battle, side: Side, key: Good, buy: boolean) {
   const margin = b.factions[side].research.includes('coinage') ? 15 : 25
   return base + (buy ? margin : -margin)
 }
+function buy(b: Battle, p: Piece, item: number) {
+  const { name, price } = items[item]
+  if (!price) return name + ' is not for sale'
+  if ((b.factions[p.side].items?.length ?? 0) >= maxItems) return 'The inventory is full'
+  const shop = (q: Piece) => q.kind === 'market' && q.progress === 1 && allied(b, q.side, p.side)
+  if (!b.pieces.some((q) => shop(q) && dist(q, p) < 320)) return 'Bring your hero to a market'
+  const error = changeStock(b, p.side, { gold: price })
+  if (!error) carry(b, p, item)
+  return error
+}
+function handle(b: Battle, p: Piece, slot: number, action: 'use' | 'drop') {
+  const f = b.factions[p.side],
+    id = f.items?.[slot]
+  if (id === undefined) return 'This slot is empty'
+  const { name, radius = 0, home, ...effect } = items[id]
+  if (action === 'use') {
+    if (!usable(items[id])) return name + ' always works. You do not need to use it'
+    if ((p.stunned ?? 0) > b.tick) return 'Your hero cannot act now'
+  }
+  if (home && action === 'use') {
+    const hall = b.pieces.find((q) => q.side === p.side && q.kind === 'hall' && q.progress === 1)
+    if (!hall) return 'You have no Town Hall'
+    const group = b.pieces.filter(
+      (q) => q.side === p.side && isTroop(q.kind) && !q.sheltered && q.hp > 0 && dist(p, q) <= radius,
+    )
+    const { places } = formUp(b, group, ashore({ x: hall.x, y: hall.y + 170 }, b), 'Block')
+    group.forEach((q, i) => {
+      Object.assign(q, places[i])
+      for (const key of ['order', 'next', 'path', 'post', 'windup', 'velocity'] as const) delete q[key]
+    })
+  } else if (action === 'use') cast(b, p, { radius, ...effect })
+  else {
+    const at = ashore(
+      { x: p.x, y: clamp(p.y + (p.y > worldHeight(b) - 150 ? -90 : 90), 20, worldHeight(b) - 20) },
+      b,
+    )
+    ;(b.items ??= []).push({ ...at, item: id })
+  }
+  setItems(
+    b,
+    p,
+    f.items!.filter((_, i) => i !== slot),
+  )
+}
 function assign(p: Piece, order?: Order, append?: boolean) {
   if (append && (p.order || p.next?.length) && order) {
     ;(p.next ??= []).push(order)
@@ -71,15 +126,31 @@ function assign(p: Piece, order?: Order, append?: boolean) {
   p.resume = undefined
   if (p.delivery) p.returning = false
   p.delivery = undefined
-  p.holding = false
+  p.post = undefined
   p.scout = undefined
   p.caravan = undefined
   p.destination = undefined
   p.order = order
   p.next = undefined
 }
+// Put a unit on dry ground beside the building or ram that it leaves.
+export function release(b: Battle, p: Piece, host?: Piece) {
+  p.sheltered = false
+  p.inside = undefined
+  const { x, y } = host ?? p
+  const r = (host ? stats[host.kind].radius : 0) + 24 + (p.id % 2) * 22
+  for (let i = 0; i < 9; i++) {
+    const a = (p.id + i) * 0.7
+    const to = {
+      x: clamp(x + Math.cos(a) * r, 16, worldWidth(b) - 16),
+      y: clamp(y + Math.sin(a) * r, 16, worldHeight(b) - 16),
+    }
+    if (water(to, b)) continue
+    Object.assign(p, to)
+    return
+  }
+}
 export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
-  if (!barrier(k)) return to
   const near = b.pieces
     .filter((q) => q.side === side && barrier(q.kind))
     .sort((a, c) => dist(a, to) - dist(c, to))[0]
@@ -91,19 +162,13 @@ export function snapWall(b: Battle, side: Side, k: Building, to: Point) {
 }
 export function placement(b: Battle, side: Side, kind: Building, to: Point) {
   const r = barrier(kind) ? stats[kind].radius : Math.max(stats[kind].radius, halfWidth(kind))
-  if (
-    to.x < r ||
-    to.y < r ||
-    to.x > worldWidth(b) - r ||
-    to.y > worldHeight(b) - r ||
-    Math.abs(to.x - river(to.y, b)) < r + 145
-  )
+  if (to.x < r || to.y < r || to.x > worldWidth(b) - r || to.y > worldHeight(b) - r || shore(to, b) < r + 51)
     return 'Build on open ground'
   if (!visible(b, side, to)) return 'Explore this area first'
   if (
     b.pieces.some((p) => !isTroop(p.kind) && overlaps(to, kind, p, p.kind)) ||
     b.shrines?.some((s) => dist(s, to) < r + 48) ||
-    deposits(b).some((d) => dist(to, d) < r + 24 && remaining(b, d))
+    deposits(b).some((d) => dist(to, d) < r + 12 && remaining(b, d))
   )
     return 'Site is obstructed'
 }
@@ -149,15 +214,11 @@ export function gathersAtRally(p: Piece) {
 export function available(b: Battle, p: Piece) {
   const f = b.factions[p.side]
   if (isTroop(p.kind)) return []
-  return offered(p.kind, f.house).filter(
-    (k) =>
-      isTroop(k) ||
-      !(
-        (k === 'advance' && f.age === ages.length - 1) ||
-        f.research.includes(k) ||
-        b.pieces.some((q) => q.side === p.side && q.queue.includes(k))
-      ),
-  )
+  return offered(p.kind, f.house).filter((k) => {
+    const queued = () => b.pieces.some((q) => q.side === p.side && q.queue.includes(k))
+    if (k === 'hero') return !queued() && !b.pieces.some((q) => q.side === p.side && q.kind === k)
+    return isTroop(k) || !((k === 'advance' && f.age === ages.length - 1) || f.research.includes(k) || queued())
+  })
 }
 export function startTrade(b: Battle, p: Piece, origin?: Piece) {
   const markets = finished(b, p.side).filter((q) => q.kind === 'market')
@@ -167,25 +228,6 @@ export function startTrade(b: Battle, p: Piece, origin?: Piece) {
   p.caravan = { home: home.id, away: away.id, loaded: false }
 }
 export const routeIncome = (a: Point, b: Point) => Math.max(5, Math.floor(Math.pow(dist(a, b) / 100, 1.45) * 1.7))
-export function formationSpots(b: Battle, at: Point, n: number, shape: (typeof formations)[number] = 'Block') {
-  const width = shape === 'Line' ? Math.min(n, 12) : Math.ceil(Math.sqrt(n))
-  const spacing = shape === 'Spread' ? 72 : 39
-  const rows = Math.ceil(n / width)
-  const W = worldWidth(b),
-    H = worldHeight(b)
-  const centerX = clamp(at.x, 16 + ((width - 1) * spacing) / 2, W - 16 - ((width - 1) * spacing) / 2)
-  const centerY = clamp(at.y, 16 + ((rows - 1) * spacing) / 2, H - 16 - ((rows - 1) * spacing) / 2)
-  const spots = Array.from({ length: n }, (_, i) => {
-    const row = Math.floor(i / width)
-    const columns = Math.min(width, n - row * width)
-    const to = {
-      x: centerX + ((i % width) - (columns - 1) / 2) * spacing,
-      y: centerY + (row - (rows - 1) / 2) * spacing,
-    }
-    return water(to, b) ? at : to
-  })
-  return { width, spots }
-}
 export function command(b: Battle, side: Side, c: Command): string | undefined {
   const W = worldWidth(b),
     H = worldHeight(b)
@@ -218,7 +260,8 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
   }
   if (c.type === 'bell') {
     f.alarm = !f.alarm
-    if (!f.alarm) for (const p of b.pieces) if (p.side === side && p.sheltered) p.sheltered = false
+    if (!f.alarm)
+      for (const p of b.pieces) if (p.side === side && p.sheltered && p.kind === 'worker') release(b, p)
     return
   }
   if (c.type === 'trade') {
@@ -251,9 +294,25 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     p.queue.push(c.kind)
     return
   }
-  if ('id' in c) {
+  if ('id' in c && c.type !== 'garrison') {
     const p = b.pieces.find((p) => p.id === c.id && p.side === side)
     if (!p) return 'Select your own building'
+    if (c.type === 'unload') {
+      const leaving = occupants(b, p)
+      if (!leaving.length) return 'Nobody to unload'
+      // Villagers would go back inside while the town bell rings, so stop it and let everyone out.
+      if (f.alarm && leaving.some((q) => q.kind === 'worker')) command(b, side, { type: 'bell' })
+      for (const q of leaving) {
+        if (q.sheltered) release(b, q, p)
+        if (p.rally && !q.order) q.order = { type: 'move', to: p.rally }
+      }
+      return
+    }
+    if (c.type === 'power') return p.kind === 'hero' && !p.sheltered ? unleash(b, p, c.skill) : 'Select your hero'
+    if (c.type === 'item' || c.type === 'buy') {
+      if (p.kind !== 'hero' || p.sheltered || p.hp <= 0) return 'Select your hero'
+      return c.type === 'buy' ? buy(b, p, c.item) : handle(b, p, c.slot, c.action)
+    }
     if (c.type === 'gatehouse') {
       if (p.kind !== 'wall' || p.progress < 1) return 'Select a completed wall'
       const error = changeStock(b, side, {
@@ -284,7 +343,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     p.autoSeed = p.autoSeed === false
     return
   }
-  const selected = b.pieces.filter((p) => p.side === side && c.ids.includes(p.id))
+  const selected = b.pieces.filter((p) => p.side === side && !p.sheltered && c.ids.includes(p.id))
   if (!selected.length) return 'Select your forces'
   if (c.type === 'deliver') {
     const carriers = selected.filter((p) => p.kind === 'worker' && p.cargo && depot(b, p, p.cargo.key))
@@ -308,11 +367,21 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     }
     return
   }
-  if (c.type !== 'hold' && c.append && selected.some((p) => (p.next?.length ?? 0) >= 24)) return 'Order queue full'
+  if (c.type === 'stance') {
+    for (const p of selected)
+      if (isTroop(p.kind)) {
+        p.stance = c.stance === 'Aggressive' ? undefined : c.stance
+        p.post = undefined
+      }
+    return
+  }
+  if (c.append && selected.some((p) => (p.next?.length ?? 0) >= 24)) return 'Order queue full'
   if (f.alarm && selected.some((p) => p.kind === 'worker')) return 'Ring the town bell to resume work'
   if (c.type === 'build') {
     const builders = selected.filter((p) => p.kind === 'worker')
     if (!builders.length) return 'Select a villager'
+    if (c.kind === 'monument' && !sunspireReady(b))
+      return 'The Sunspire is available after ' + plannedMinutes(b) * 0.8 + ' minutes'
     if (c.kind === 'monument' && b.pieces.some((p) => p.side === side && p.kind === 'monument'))
       return 'Your Sunspire is already standing'
     const s = stats[c.kind]
@@ -334,15 +403,22 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     }
     return
   }
-  if (c.type === 'hold') {
-    for (const p of selected)
-      if (isTroop(p.kind)) {
-        assign(p)
-        p.holding = true
-      }
+  if (c.type === 'garrison') {
+    const host = b.pieces.find((p) => p.side === side && p.id === c.id && p.progress === 1)
+    const room = host && lodging[host.kind]
+    if (!room) return 'Choose a hall, citadel, tower or ram'
+    const guests = selected.filter((p) => p !== host && canEnter(p, host))
+    if (!guests.length) return 'These units cannot enter'
+    const free = room - occupants(b, host).length
+    if (free <= 0) return 'No room inside'
+    guests.sort((p, q) => dist(p, host) - dist(q, host) || p.id - q.id)
+    for (const p of guests.slice(0, free)) assign(p, { type: 'target', id: host.id, enter: true }, c.append)
     return
   }
-  const order = c.order
+  const order =
+    c.order && c.order.type !== 'target' && c.order.type !== 'bombard'
+      ? { ...c.order, to: ashore(c.order.to, b) }
+      : c.order
   if (order?.type === 'bombard') {
     const engines = selected.filter((p) => artillery(p.kind))
     if (!engines.length) return 'Select a catapult or trebuchet'
@@ -350,7 +426,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
     for (const p of engines) if (p.kind !== 'trebuchet' || dist(p, order.to) >= 135) assign(p, order, c.append)
     return
   }
-  const target = order?.type === 'target' ? b.pieces.find((p) => p.id === order.id) : undefined
+  const target = order?.type === 'target' ? pieceOf(b, order.id) : undefined
   const hostile = !!target && !allied(b, target.side, side)
   if (order?.type === 'target') {
     if (target?.sheltered) return 'Target sheltered'
@@ -374,25 +450,14 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       !selected.some((p) => p.kind === 'worker' || (!target && gathersAtRally(p)))
     )
       return 'Select villagers to work'
-  } else if (order && water(order.to, b)) return 'Cross the river at a bridge'
+  }
   const workers = selected.filter((p) => p.kind === 'worker')
   const patch = order?.type === 'target' && order.id < 0 ? deposits(b)[-order.id - 1] : undefined
   if (patch && !remaining(b, patch)) return 'Resource depleted'
   const sites = patch && workers.length > 2 ? workSites(b, patch, workers.length) : undefined
   let count = 0
-  const formation =
-    order && order.type !== 'target' && selected.some((p) => isTroop(p.kind))
-      ? formationSpots(b, order.to, selected.filter((p) => isTroop(p.kind)).length, c.formation)
-      : undefined
-  // Walk to the nearest row in the same left-to-right order instead of crossing by creation ID.
-  if (formation && formation.spots.length > 1) {
-    const { width } = formation
-    selected.sort((a, z) => Number(isTroop(z.kind)) - Number(isTroop(a.kind)) || a.y - z.y)
-    for (let i = 0; i < formation.spots.length; i += width) {
-      const row = selected.slice(i, Math.min(i + width, formation.spots.length)).sort((a, z) => a.x - z.x)
-      selected.splice(i, row.length, ...row)
-    }
-  }
+  const troops = selected.filter((p) => isTroop(p.kind))
+  const group = order && order.type !== 'target' ? formUp(b, troops, order.to, c.formation, c.append) : undefined
   for (const p of selected) {
     if (!isTroop(p.kind)) {
       if (!order && !canRally(p)) p.order = undefined
@@ -407,7 +472,6 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
       }
       continue
     }
-    p.holding = false
     if (c.append) p.resume = undefined
     if (!order) {
       assign(p)
@@ -437,6 +501,7 @@ export function command(b: Battle, side: Side, c: Command): string | undefined {
         assign(p, order, c.append)
       continue
     }
-    assign(p, { type: order.type, to: formation!.spots[count++] }, c.append)
+    const march = group!.march && { ...group!.march }
+    assign(p, { type: order.type, to: group!.places[troops.indexOf(p)], march }, c.append)
   }
 }

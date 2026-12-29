@@ -1,5 +1,5 @@
 import type { Control } from './control'
-import { canExplore, isTroop } from '../catalog'
+import { canExplore, isTroop, training, maxItems } from '../catalog'
 import { artillery } from '../combat'
 import { available, canRally } from '../orders'
 
@@ -21,15 +21,22 @@ function key(c: Control, e: KeyboardEvent) {
   if (c.paused || c.dialog || c.b.winner !== undefined || (modified && !group)) return
   c.keys.add(k)
   if (e.repeat) return
+  if (e.altKey && group && +group <= maxItems) {
+    e.preventDefault()
+    return c.item(+group - 1, 'use')
+  }
   if (k === 'l' && c.b.options.players) c.aim('signal')
   if (k === 'b') c.send({ type: 'bell' })
   if (k === 'i') c.selectIdle(e.shiftKey)
-  if (k === 'h') c.selectHome()
-  if (k === 'f') c.army(e.shiftKey)
-  if ((k === 'v' || k === 'x') && c.selection.some((p) => p.side === c.side && isTroop(p.kind))) {
-    if (k === 'v') c.route('move')
-    else c.halt()
+  const skill = training.findIndex((t) => t.key.toLowerCase() === k)
+  if (skill >= 0) c.unleash(skill)
+  if (k === 'j') c.selectHero()
+  if (k === 'backspace') c.selectHome()
+  if (k === 'f1') {
+    e.preventDefault()
+    c.selectHero()
   }
+  if (k === 'f') c.army(e.shiftKey)
   if (k === 'e' && c.selection.some((p) => canExplore(p.kind)))
     c.send({ type: 'special', action: 'explore', ids: c.view.selected })
   if (k === 'g' && c.selection.some((p) => p.side === c.side && artillery(p.kind))) c.route('bombard')
@@ -38,8 +45,13 @@ function key(c: Control, e: KeyboardEvent) {
     c.send({ type: 'deliver', ids: c.view.selected })
   if (k === 't' && c.selection.some((p) => p.kind === 'trebuchet'))
     c.send({ type: 'special', action: 'deploy', ids: c.view.selected })
-  if ((k === 'm' || k === 'p') && c.selection.some((p) => isTroop(p.kind) && p.side === c.side))
-    c.route(k === 'm' ? 'march' : 'patrol')
+  if (c.selection.some((p) => isTroop(p.kind) && p.side === c.side)) {
+    if (k === 'a') c.route('march')
+    if (k === 'm') c.route('move')
+    if (k === 'p') c.route('patrol')
+    if (k === 's') c.halt()
+    if (k === 'h') c.hold()
+  }
   if (k === 'q') {
     const producer = c.selection.find((p) => p.side === c.side && !isTroop(p.kind))
     if (producer) {

@@ -4,7 +4,12 @@ import {
   type Piece,
   stats,
   reach,
+  heroLevel,
+  nextRank,
   pieceName,
+  braced,
+  lodging,
+  occupants,
   charging,
   canGuard,
   allied,
@@ -92,6 +97,23 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
       </small>
     )
   }
+  const inside = lodging[p.kind] ? occupants(b, p).length : 0
+  if (inside)
+    return (
+      <small>
+        {inside} / {lodging[p.kind]} inside{p.kind !== 'ram' && ' · more attack'}
+      </small>
+    )
+  if (p.kind === 'hero') {
+    const next = nextRank(f)
+    return (
+      <>
+        <small>
+          Level {heroLevel(f)} · {next ? (f.valor ?? 0) + ' / ' + next + ' XP' : 'highest level'}
+        </small>
+      </>
+    )
+  }
   if (p.windup)
     return (
       <small>
@@ -116,7 +138,7 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
     )
   if (p.next?.length) return <small>{p.next.length} orders queued</small>
   if (p.order?.type === 'patrol') return <small>Patrolling</small>
-  if (p.kind === 'pike' && p.holding) return <small>Braced · +50% vs riders</small>
+  if (braced(p)) return <small>Braced · +50% vs riders</small>
   if (!stats[p.kind].power) return null
   return (
     <small>
@@ -126,7 +148,7 @@ export function Status({ b, p }: { b: Battle; p: Piece }) {
           ? p.deployed
             ? 'Deployed'
             : 'Packed'
-          : p.holding
+          : p.stance === 'Hold'
             ? 'Holding'
             : reach(b, p) + ' range'}{' '}
       · {p.cooldown > 0 ? p.cooldown.toFixed(1) + 's' : reload(b, p).toFixed(1) + 's / hit'}
@@ -144,7 +166,9 @@ export function Supplies({ c, node }: { c: Control; node: Deposit }) {
     ? 'Felled timber'
     : stock
       ? 'Provisions'
-      : ['Oak', 'Pine', 'Maple', 'Berries', 'Stone', 'Gold', 'Stag', 'Sheep', 'Boar'][node.sprite]
+      : node.sprite < 3 && b.options.map > 2
+        ? 'Tree'
+        : ['Oak', 'Pine', 'Maple', 'Berries', 'Stone', 'Gold', 'Stag', 'Sheep', 'Boar'][node.sprite]
   const age = b.factions[side].age
   return (
     <>

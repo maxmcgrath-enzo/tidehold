@@ -5,9 +5,13 @@ import {
   resources,
   buildings,
   formations,
+  stances,
   troops,
   goods,
   tech,
+  items,
+  maxItems,
+  maxPlayers,
   type Research,
   type Command,
 } from './catalog'
@@ -23,7 +27,15 @@ export const battleCommand: z.ZodType<Command> = z.discriminatedUnion('type', [
   z.object({ type: z.enum(['abandon', 'autoSeed', 'reseed', 'gatehouse']), id }),
   z.object({ type: z.literal('deliver'), ids }),
   z.object({ type: z.literal('signal'), to }),
-  z.object({ type: z.literal('aid'), recipient: z.number().int().min(0).max(7), key: z.enum(resources) }),
+  z.object({
+    type: z.literal('aid'),
+    recipient: z
+      .number()
+      .int()
+      .min(0)
+      .max(maxPlayers - 1),
+    key: z.enum(resources),
+  }),
   z.object({ type: z.literal('bell') }),
   z.object({ type: z.literal('special'), ids, action: z.enum(['explore', 'deploy', 'tradeRoute']) }),
   z.object({ type: z.literal('trade'), key: z.enum(goods), buy: z.boolean() }),
@@ -36,7 +48,29 @@ export const battleCommand: z.ZodType<Command> = z.discriminatedUnion('type', [
     end: to.optional(),
     append: z.boolean().optional(),
   }),
-  z.object({ type: z.literal('hold'), ids }),
+  z.object({ type: z.literal('stance'), ids, stance: z.enum(stances) }),
+  z.object({ type: z.literal('garrison'), ids, id, append: z.boolean().optional() }),
+  z.object({ type: z.literal('unload'), id }),
+  z.object({ type: z.literal('power'), id, skill: z.number().int().min(0).max(2).optional() }),
+  z.object({
+    type: z.literal('item'),
+    id,
+    slot: z
+      .number()
+      .int()
+      .min(0)
+      .max(maxItems - 1),
+    action: z.enum(['use', 'drop']),
+  }),
+  z.object({
+    type: z.literal('buy'),
+    id,
+    item: z
+      .number()
+      .int()
+      .min(0)
+      .max(items.length - 1),
+  }),
   z.object({
     type: z.literal('order'),
     ids,

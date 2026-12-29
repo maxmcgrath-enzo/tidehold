@@ -33,7 +33,6 @@ export function Training({ c, p }: { c: Control; p: Piece }) {
       : 'Needs housing'
     : Math.ceil(current.seconds - p.training) + 's'
   // Stack adjacent identical orders. Refund the last one first to preserve progress.
-  let start = 0
   return (
     <div className="queue training">
       <span className={waiting ? 'housingAlert' : ''}>
@@ -46,8 +45,7 @@ export function Training({ c, p }: { c: Control; p: Piece }) {
       <div className="trainItems">
         {p.queue.map((kind, i) => {
           if (p.queue[i + 1] === kind) return null
-          const amount = i + 1 - start
-          start = i + 1
+          const amount = i - p.queue.slice(0, i).findLastIndex((q) => q !== kind)
           const label = 'Cancel one ' + product(kind, f.age, f.house).name + ' and refund'
           return (
             <button

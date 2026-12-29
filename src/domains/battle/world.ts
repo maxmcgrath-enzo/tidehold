@@ -1,6 +1,8 @@
 import {
   allied,
   type Battle,
+  type Camp,
+  type Pack,
   type Trace,
   type Kind,
   type Side,
@@ -13,7 +15,23 @@ import {
   type Research,
   type Faction,
   isTroop,
+  neutral,
+  packs,
+  items,
 } from './catalog'
+import {
+  type Deposit,
+  dist,
+  landOf,
+  landWidth,
+  maxCols,
+  maxRows,
+  nodesOf,
+  random,
+  roadGap,
+  rowHeight,
+} from './land'
+export { type Deposit, dist, random }
 
 import { align } from './layout'
 
@@ -26,9 +44,14 @@ export const W = 3600,
   H = 2880,
   tilt = 0.68,
   riverHalf = 94
-export const maxWidth = 4320
-export const worldWidth = (b: Board) => (b.options.seed === undefined ? W : maxWidth)
+// Seeded matches from before the random land use this width.
+const wide = 4320
+export const maxWidth = landWidth(maxCols),
+  maxHeight = rowHeight * maxRows
+export const worldWidth = (b: Board) => landOf(b.options)?.W ?? (b.options.seed === undefined ? W : wide)
 export function river(y: number, map?: number | Board) {
+  const land = typeof map === 'object' ? landOf(map.options) : undefined
+  if (land) return land.river(y)
   const center = typeof map === 'object' && map.options.seed !== undefined ? worldHeight(map) / 2 : H / 2
   const width = typeof map === 'object' ? worldWidth(map) : W
   return width / 2 + Math.sin((y - center) / 224) * 85 + Math.sin((y - center) / 63) * 16
@@ -37,20 +60,50 @@ type Board = Pick<Battle, 'options'>
 const rowCount = (b: Board) =>
   Math.max(b.options.seed === undefined ? 1 : 3, Math.ceil((b.options.players?.length ?? 2) / 2))
 const heightFor = (rows: number, large = false) => (large ? 1296 * rows : Math.max(H, 1200 * rows))
-export const maxHeight = heightFor(4, true)
-export const worldHeight = (b: Board) => heightFor(rowCount(b), b.options.seed !== undefined)
+export const worldHeight = (b: Board) =>
+  landOf(b.options)?.H ?? heightFor(rowCount(b), b.options.seed !== undefined)
 const bridges = [[825, 2055], [1440], [525, 1440, 2355]]
 export function crossings(map: number | Board) {
   if (typeof map === 'number') return bridges[map]
+  const land = landOf(map.options)
+  if (land) return land.bridges
   const size = worldHeight(map)
   const base = bridges[map.options.map]
-  return size === H ? base : base.map((y) => Math.round((y * size) / H))
+  if (size === H) return base
+  // A very tall map repeats the bridges, or the way to the other bank becomes too long.
+  const parts = Math.max(1, Math.round(size / 4800))
+  return Array.from({ length: parts }, (_, i) => base.map((y) => Math.round(((i + y / H) * size) / parts))).flat()
 }
 export const onBridge = (p: Point, map: number | Board) => crossings(map).some((y) => Math.abs(p.y - y) < 48)
 export function water(p: Point, map: number | Board) {
-  return Math.abs(p.x - river(p.y, map)) < riverHalf && !onBridge(p, map)
+  const tiles = ground(map)
+  return tiles ? tiles.gap(p) <= 0 : Math.abs(p.x - river(p.y, map)) < riverHalf && !onBridge(p, map)
 }
-export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+export const ground = (map: number | Board) => (typeof map === 'object' ? landOf(map.options)?.ground : undefined)
+// The distance to the water or the rock. A bridge counts as water here.
+export const shore = (p: Point, map: Board) => ground(map)?.gap(p) ?? Math.abs(p.x - river(p.y, map)) - riverHalf
+// The nearest place with this much dry ground around it.
+export function dryPlace(p: Point, map: Board, gap: number): Point {
+  for (let r = 0; r < 3000; r += 20)
+    for (let i = 0; i < (r ? 16 : 1); i++) {
+      const at = { x: p.x + Math.cos((i * Math.PI) / 8) * r, y: p.y + Math.sin((i * Math.PI) / 8) * r }
+      const inside = at.x > 20 && at.y > 20 && at.x < worldWidth(map) - 20 && at.y < worldHeight(map) - 20
+      if (inside && shore(at, map) > gap) return at
+    }
+  return p
+}
+// True if both places are on the same side of the water.
+export const sameBank = (a: Point, z: Point, map: Board) => {
+  const tiles = ground(map)
+  return tiles ? tiles.step(a, z) === z : (a.x - river(a.y, map)) * (z.x - river(z.y, map)) > 0
+}
+// The nearest dry ground for an order that points into the river.
+export function ashore(p: Point, map: number | Board): Point {
+  if (!water(p, map)) return p
+  if (ground(map)) return dryPlace(p, map as Board, 12)
+  const mid = river(p.y, map)
+  return { x: mid + (p.x < mid ? -1 : 1) * (riverHalf + 14), y: p.y }
+}
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi))
 export const opposite = (side: Side) => (side === 0 ? 1 : 0)
 // Keep each alliance together along one bank whenever its size permits.
@@ -82,6 +135,8 @@ export function home(side: Side, b?: Pick<Battle, 'options'>) {
     const { seed, players } = b.options
     const slot = players ? rank(b.options, side) : { east: side === 1, row: 0 }
     const east = slot.east !== !!(seed & 1)
+    const land = landOf(b.options)
+    if (land) return { ...land.order[+east][slot.row] }
     const rows = rowCount(b)
     // Shuffle each bank independently, leaving allies together and unused camps vacant.
     const rng = random(seed ^ (east ? 0x72743c5d : 0x8525ef21))
@@ -100,12 +155,8 @@ export function home(side: Side, b?: Pick<Battle, 'options'>) {
   }
   return side ? { x: W - 825, y: 995 } : { x: 825, y: H - 995 }
 }
-export function random(seed: number) {
-  return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
-}
-export type Deposit = Point & { id: number; key: Material; amount: number; sprite: number; size: number }
 function generate(map: number, rows: number, W: number) {
-  const large = W === maxWidth
+  const large = W === wide
   const H = heightFor(rows, large)
   const rand = random(254 + map * 181)
   const list: Deposit[] = []
@@ -251,6 +302,8 @@ function generate(map: number, rows: number, W: number) {
 }
 const terrains = new Map<number, Deposit[]>()
 export function deposits(b: Pick<Battle, 'options'>) {
+  const land = landOf(b.options)
+  if (land) return nodesOf(land)
   const { map } = b.options
   const rows = rowCount(b)
   const key = worldWidth(b) * 100 + map * 10 + rows
@@ -272,6 +325,18 @@ export const sight = (p: Piece) =>
             : p.kind === 'knight'
               ? 455
               : 340
+// Pieces stand in the order of their numbers, so a lookup does not read them all.
+export function pieceOf(b: Battle, id?: number) {
+  if (!id || id < 0) return
+  let lo = 0,
+    hi = b.pieces.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (b.pieces[mid].id < id) lo = mid + 1
+    else hi = mid
+  }
+  return b.pieces[lo]?.id === id ? b.pieces[lo] : undefined
+}
 export function visible(b: Battle, side: Side, at: Point) {
   return b.pieces.some((p) => allied(b, p.side, side) && !p.sheltered && dist(p, at) <= sight(p))
 }
@@ -293,11 +358,19 @@ export function remember(b: Battle, side: Side, seen: Piece[], memory: Sightings
 // Use the same view for the map, hit testing, sounds and camera shortcuts.
 export function observations(b: Battle, side: Side, memory: Sightings) {
   const allies = b.pieces.filter((p) => !p.sheltered && allied(b, side, p.side))
-  const inSight = (at: Point) =>
-    allies.some((p) => {
-      const r = sight(p)
-      return Math.abs(p.x - at.x) <= r && Math.abs(p.y - at.y) <= r && dist(p, at) <= r
-    })
+  // Each map square lists the allies that can see a part of it, so far places need no check.
+  const eyes = new Map<number, { x: number; y: number; r: number }[]>()
+  const square = (n: number) => Math.floor(n / 300)
+  for (const p of allies) {
+    const eye = { x: p.x, y: p.y, r: sight(p) }
+    for (let y = square(p.y - eye.r); y <= square(p.y + eye.r); y++)
+      for (let x = square(p.x - eye.r); x <= square(p.x + eye.r); x++) {
+        const list = eyes.get(y * 1000 + x)
+        if (list) list.push(eye)
+        else eyes.set(y * 1000 + x, [eye])
+      }
+  }
+  const inSight = (at: Point) => !!eyes.get(square(at.y) * 1000 + square(at.x))?.some((p) => dist(p, at) <= p.r)
   const units = b.pieces.filter((p) => !p.sheltered && (p.side === side || inSight(p)))
   remember(b, side, units, memory)
   const inView = new Set(units.map((p) => p.id))
@@ -324,6 +397,13 @@ export function spawn(b: Battle, side: Side, kind: Kind, at: Point, progress = 1
 }
 function shrineSites(map: Board) {
   const H = worldHeight(map)
+  if (ground(map)) {
+    const at = dryPlace({ x: worldWidth(map) / 2 - 260, y: H * 0.36 }, map, 130)
+    return [
+      { ...at, control: 0 },
+      { x: worldWidth(map) - at.x, y: H - at.y, control: 0 },
+    ]
+  }
   const bridges = crossings(map)
   const y = bridges[bridges.length - 1] - 135
   const x = river(y, map) - 220
@@ -332,16 +412,200 @@ function shrineSites(map: Board) {
     { x: worldWidth(map) - x, y: H - y, control: 0 },
   ]
 }
+function travel(b: Battle, from: Point, to: Point) {
+  if (ground(b) || sameBank(from, to, b)) return dist(from, to)
+  return Math.min(...crossings(b).map((y) => dist(from, { x: river(y, b), y }) + dist({ x: river(y, b), y }, to)))
+}
+function populate(b: Battle, { x, y, pack, item }: Camp, camp?: number) {
+  packs[pack].troops.forEach((kind, i) => {
+    const p = spawn(b, neutral, kind, {
+      x: x + (i ? (i % 2 ? -48 : 48) : 0),
+      y: y + (i ? 34 + 44 * Math.floor((i - 1) / 2) : 0),
+    })
+    p.stance = 'Defensive'
+    if (camp !== undefined) p.camp = camp
+    if (!i) p.item = item
+  })
+}
+// Five minutes after a camp falls, new creatures come, but never next to a commander's pieces.
+export function repopulate(b: Battle) {
+  const alive = new Set(b.pieces.map((p) => p.camp))
+  b.camps?.forEach((camp, i) => {
+    if (alive.has(i)) return
+    camp.due ??= b.tick + 3000
+    if (b.tick < camp.due || b.pieces.some((p) => p.side !== neutral && dist(p, camp) < 600)) return
+    camp.due = undefined
+    populate(b, camp, i)
+  })
+}
+// Camps come in mirrored pairs with equal items. The dragon lies equally far from both banks' towns.
+function placeCamps(b: Battle) {
+  const W = worldWidth(b),
+    H = worldHeight(b),
+    large = b.options.seed !== undefined
+  const rows = rowCount(b)
+  const mirror = (p: Point) => ({ x: W - p.x, y: H - p.y })
+  const land = landOf(b.options),
+    rng = random((b.options.seed ?? 0) ^ 0x3c6ef37)
+  const west = land
+    ? land.sites
+    : rows > 1
+      ? Array.from({ length: rows }, (_, row) => camp(row, rows, large))
+      : [home(0)]
+  const east = west.map(mirror)
+  const homes = [...west, ...east]
+  const nodes = deposits(b)
+    .filter((d) => remaining(b, d))
+    .map((d) => ({ x: d.x, y: d.y, gap: homes.some((h) => dist(h, d) < 600) ? 215 : 85 }))
+  const roads = homes.flatMap((h) => crossings(b).map((y) => [h, { x: river(y, b), y }]))
+  const taken: Point[] = []
+  const open = (p: Point) =>
+    shore(p, b) > 100 &&
+    homes.every((h) => dist(h, p) > 560) &&
+    b.shrines!.every((s) => dist(s, p) > 320) &&
+    roads.every(([a, z]) => roadGap(p, a, z) > 150) &&
+    b.pieces.every((q) => dist(q, p) > (isTroop(q.kind) ? 250 : 380)) &&
+    nodes.every((d) => dist(d, p) > d.gap)
+  const spots: Point[] = []
+  const gap = land ? 60 : 40
+  for (let x = 120; x <= W - 120; x += gap)
+    for (let y = 120; y <= H - 120; y += gap) if (open({ x, y })) spots.push({ x, y })
+  const twins = spots.filter((p) => p.x <= W / 2 && open(mirror(p)))
+  // Forest covers most of the wild land, so there a camp stands in a clearing. Settled towns keep all their trees.
+  const towns = b.factions.map((_, i) => home(i, b))
+  const wild: Point[] = []
+  if (land) {
+    const mines = deposits(b).filter((d) => d.key !== 'wood')
+    const ways = towns.flatMap((h) =>
+      crossings(b)
+        .map((y) => ({ x: river(y, b), y }))
+        .sort((p, q) => dist(h, p) - dist(h, q))
+        .slice(0, 2)
+        .map((z) => [h, z]),
+    )
+    const quiet = (p: Point) =>
+      towns.every((h) => dist(h, p) > 810) && ways.every(([a, z]) => roadGap(p, a, z) > 150)
+    for (let x = 120; x < W / 2; x += gap)
+      for (let y = 120; y <= H - 120; y += gap) {
+        const p = { x, y }
+        if (
+          (ground(b) || x < river(y, b)) &&
+          shore(p, b) > 100 &&
+          b.shrines!.every((s) => dist(s, p) > 320) &&
+          quiet(p) &&
+          quiet(mirror(p)) &&
+          mines.every((d) => dist(d, p) > 110)
+        )
+          wild.push(p)
+      }
+  }
+  const pick = (score: (p: Point) => number, paired: boolean, from = paired ? twins : spots) => {
+    let best: Point | undefined
+    let least = Infinity
+    for (const p of from) {
+      if (taken.some((t) => dist(t, p) < 440)) continue
+      const n = score(p)
+      if (n < least) [best, least] = [p, n]
+    }
+    if (best) taken.push(best, ...(paired ? [mirror(best)] : []))
+    return best
+  }
+  // On random land the camps become stronger with the distance from the nearest commander.
+  const strength = (p: Point): Pack => {
+    const gap = Math.min(...towns.map((h) => dist(h, p)))
+    return gap < 1200 ? 'weak' : gap < 2200 ? 'troll' : 'golem'
+  }
+  const settle = (at: Point | undefined, base: Pack, item: number, paired = true) => {
+    if (!at) return
+    const any = <T>(list: T[]) => list[Math.floor(rng() * list.length)]
+    let pack = base,
+      last: number | undefined
+    for (const { x, y } of paired ? [at, mirror(at)] : [at]) {
+      if (land) {
+        // Random land takes any pack and any item of the right strength. Twins of equal strength are the same.
+        const { tier } = packs[base === 'dragon' ? base : strength({ x, y })]
+        if (tier !== last) {
+          pack = any((Object.keys(packs) as Pack[]).filter((k) => packs[k].tier === tier))
+          item = any([...items.keys()].filter((i) => items[i].tier === tier))
+          last = tier
+        }
+      }
+      const camp: Camp = { x, y, pack, item }
+      if (land) for (const d of deposits(b)) if (d.key === 'wood' && dist(camp, d) < 100) b.taken[d.id] = d.amount
+      if (land) (b.camps ??= []).push(camp)
+      populate(b, camp, land && b.camps!.length - 1)
+    }
+  }
+  const seed = land ? Math.floor(rng() * 12) : b.factions.reduce((n, f) => n + f.house, b.options.map)
+  // Random land also moves the camps a little.
+  const stray = () => (land ? rng() * 260 : 0)
+  west.forEach((h, i) => {
+    const at = pick((p) => Math.abs(dist(h, p) - 650) + stray(), true)
+    settle(at, 'weak', (seed + i) % 4)
+  })
+  const nearest = (towns: Point[], p: Point) => Math.min(...towns.map((h) => travel(b, h, p)))
+  const lair = pick(
+    (p) => Math.abs(nearest(west, p) - nearest(east, p)) + dist(p, { x: W / 2, y: H / 2 }) / 4,
+    false,
+    land ? [...spots, ...wild, ...wild.map(mirror)] : spots,
+  )
+  settle(lair, 'dragon', 7, false)
+  const pairs = Math.max(2, rows - 1)
+  for (let i = 0; i < pairs; i++) {
+    const at = pick(
+      (p) => dist(p, { x: W / 2 - 450, y: (H * (i + 0.5)) / pairs }) + stray(),
+      true,
+      land ? [...twins, ...wild] : twins,
+    )
+    settle(at, i % 2 ? 'golem' : 'troll', 4 + ((seed + i) % 3))
+  }
+  if (!land) return
+  // Guards hold each free town site, so a new settlement must be won first.
+  west.forEach((h, i) => {
+    for (const site of [h, mirror(h)]) {
+      if (towns.some((t) => dist(t, site) < 300)) continue
+      settle(site, i % 7 === 6 ? 'dragon' : 'troll', 0, false)
+      taken.push(site)
+    }
+  })
+  const area = W * H
+  if (area > 4e7)
+    settle(
+      pick((p) => Math.abs(p.x - W / 4) + stray() * 9, true, wild),
+      'dragon',
+      7,
+    )
+  // Each wild shrine pays one resource, and creatures guard it.
+  for (let i = 0; i < Math.max(2, Math.round(area / 1.6e7)); i++) {
+    const at = pick(() => rng(), true, wild)
+    if (!at) break
+    const key = (['wood', 'food', 'stone', 'gold'] as const)[i % 4]
+    for (const site of [at, mirror(at)]) {
+      b.shrines!.push({ ...site, control: 0, key })
+      for (const d of deposits(b)) if (dist(site, d) < 112) b.taken[d.id] = d.amount
+    }
+    settle(at, 'troll', 0)
+  }
+  for (let i = 0; i < Math.round(area / 4e6); i++) {
+    const at = pick(() => rng(), true, wild)
+    if (!at) break
+    settle(at, 'troll', 0)
+  }
+}
 export function newMatch(options: Options) {
   return createBattle({
     ...options,
     start: options.start ?? 'Frontier',
     seed: options.seed ?? Math.floor(Math.random() * 0x100000000),
+    size: options.size ?? 0,
   })
 }
 
-// Campaign scenarios and older instant-duel clients use the original fixed geography.
-export function createBattle(options: Options): Battle {
+// Campaign scenarios and older instant-duel clients use the original fixed geography and have no camps.
+export function createBattle(
+  options: Options,
+  camps = !!options.players || options.difficulty !== 'Duel',
+): Battle {
   const imperial = options.start === 'Imperial',
     advanced = imperial || options.start === 'Stronghold',
     frontier = options.start === 'Frontier'
@@ -442,6 +706,7 @@ export function createBattle(options: Options): Battle {
   }
   // Reserve a clear footprint at both river shrines without renumbering deposits.
   for (const d of deposits(b)) if (b.shrines?.some((s) => dist(s, d) < 112)) b.taken[d.id] = d.amount
+  if (camps) placeCamps(b)
   survey(b)
   return b
 }
@@ -455,9 +720,9 @@ export function explored(b: Battle, side: Side, p: Point) {
 }
 export function survey(b: Battle) {
   const sector = sectorSize(b)
-  const rows = worldHeight(b) / sector
+  const rows = Math.ceil(worldHeight(b) / sector)
   for (const p of b.pieces) {
-    if (p.sheltered || p.progress < 1) continue
+    if (p.sheltered || p.progress < 1 || p.side === neutral) continue
     const known = (b.factions[p.side].known ??= Array(rows).fill(0))
     const r = sight(p)
     for (let y = Math.max(0, Math.floor((p.y - r) / sector)); y < rows && y * sector < p.y + r; y++) {
@@ -487,7 +752,7 @@ export function scoutingGoal(b: Battle, p: Piece) {
       if ((known?.[row] ?? 0) & (1 << col)) continue
       const to = { x: (col + 0.5) * sector, y: (row + 0.5) * sector }
       if (water(to, b)) continue
-      const value = dist(p, to) + (Math.sign(p.x - river(p.y, b)) !== Math.sign(to.x - river(to.y, b)) ? 300 : 0)
+      const value = dist(p, to) + (ground(b) || sameBank(p, to, b) ? 0 : 300)
       if (value < score) {
         score = value
         best = to
@@ -498,6 +763,8 @@ export function scoutingGoal(b: Battle, p: Piece) {
 
 // Aim for the nearest viable bridge entrance, then cross along its centerline.
 export function waypoint(p: Point, to: Point, map: number | Board): Point {
+  const tiles = ground(map)
+  if (tiles) return tiles.step(p, to)
   const bank = p.x - river(p.y, map),
     dest = to.x - river(to.y, map)
   const mid = crossings(map).reduce((best, y) =>

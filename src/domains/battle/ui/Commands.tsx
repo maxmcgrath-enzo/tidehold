@@ -40,6 +40,19 @@ export function Sprite({ sheet, index }: { sheet: string; index: number }) {
     />
   )
 }
+// Painted icons: one column for each house with its three skills, then the items.
+export function Icon({ skill, house = 0, item }: { skill?: number; house?: number; item?: number }) {
+  // The first eight items are in the sheet of the skills, the others have their own.
+  if (item !== undefined && item > 7)
+    return (
+      <i
+        className="icon relic"
+        style={{ backgroundPosition: ((item - 8) % 5) * 25 + '% ' + Math.floor((item - 8) / 5) * 100 + '%' }}
+      />
+    )
+  const [x, y] = item === undefined ? [house, skill ?? 0] : [item % 7, 3 + Math.floor(item / 7)]
+  return <i className="icon" style={{ backgroundPosition: (x / 6) * 100 + '% ' + (y / 4) * 100 + '%' }} />
+}
 type Look = Pick<Faction, 'house' | 'research'> & { age?: number }
 export function Portrait({ kind, age = 0, f }: { kind: Kind; age?: number; f?: Look }) {
   return <Sprite {...artFor(kind, f?.age ?? age, f)} />
@@ -97,6 +110,7 @@ export function Action({
   s,
   batch,
   age,
+  locked = !!s && age < s.age,
 }: {
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void
   children: ReactNode
@@ -104,9 +118,10 @@ export function Action({
   s?: Entry
   batch?: boolean
   age: number
+  locked?: boolean
 }) {
   return (
-    <button aria-label={label} onClick={onClick} className={'action ' + (s && age < s.age ? 'locked' : '')}>
+    <button aria-label={label} onClick={onClick} className={'action ' + (locked ? 'locked' : '')}>
       {children}
       <span>{label}</span>
       {s && <Info s={s} age={age} batch={batch} />}

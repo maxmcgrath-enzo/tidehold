@@ -1,18 +1,5 @@
-import { isTroop, isMilitary, stats, type Piece, type Point } from '../catalog'
-import { tilt } from '../world'
+import { isTroop, isMilitary, type Piece, type Point } from '../catalog'
 import type { Field, Target } from './field'
-
-// Use displayed positions and include the sprite above each unit's feet.
-export function inBox(field: Field, p: Piece, a: Point, z: Point) {
-  const at = field.pos.get(p.id) ?? p
-  const r = stats[p.kind].size
-  return (
-    at.x + r * 0.24 >= Math.min(a.x, z.x) &&
-    at.x - r * 0.24 <= Math.max(a.x, z.x) &&
-    at.y + 3 >= Math.min(a.y, z.y) &&
-    at.y - (r * 0.8) / tilt <= Math.max(a.y, z.y)
-  )
-}
 
 export function pickGroup(
   field: Field,
@@ -26,7 +13,7 @@ export function pickGroup(
 ) {
   const units = mine.filter((p) => isTroop(p.kind))
   const hits = box
-    ? units.filter((p) => (!military || isMilitary(p.kind)) && inBox(field, p, box, at))
+    ? units.filter((p) => (!military || isMilitary(p.kind)) && field.inBox(p, box, at))
     : hit
       ? [hit]
       : []

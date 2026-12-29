@@ -41,7 +41,7 @@ export const chapters = [
 ] as const
 export function campaign(chapter: number) {
   const { map, house, start } = chapters[chapter]
-  const b = createBattle({ map, house, start, difficulty: 'Standard' })
+  const b = createBattle({ map, house, start, difficulty: 'Standard' }, false)
   b.mission = { chapter, progress: 0 }
   const a = home(0)
   if (chapter === 0) {

@@ -1,10 +1,13 @@
 'use client'
+import { worth } from '../combat'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import {
   Castle,
   VolumeX,
   Volume2,
   Maximize,
+  MousePointer2,
+  MousePointerClick,
   Minimize,
   Menu,
   Pause,
@@ -37,7 +40,8 @@ import {
   houses,
   ages,
   isTroop,
-  maps,
+  placeName,
+  neutral,
 } from '../catalog'
 import { remaining, worldWidth, worldHeight } from '../world'
 import { Dispatches } from './Dispatches'
@@ -48,6 +52,7 @@ import { Population } from './Training'
 import { Selection } from './Selection'
 import { canRally, gathersAtRally } from '../orders'
 import { ledger } from '../economy'
+import { followMouse, lockMouse, locked } from './mouse'
 import './match.css'
 
 type Props = {
@@ -62,6 +67,9 @@ const time = (seconds: number) =>
 export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) {
   const main = useRef<HTMLCanvasElement>(null),
     mini = useRef<HTMLCanvasElement>(null)
+  const root = useRef<HTMLDivElement>(null),
+    pointer = useRef<HTMLElement>(null)
+  const [grab, setGrab] = useState(() => localStorage.getItem('tidehold-mouse') !== 'free')
   const [panel, show] = useState<'menu' | 'guide' | 'resign' | 'tree'>()
   const [manualPause, pause] = useState(false)
   const [, update] = useReducer((n) => n + 1, 0)
@@ -73,6 +81,12 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
   useEffect(() => {
     c.pause(!online && (!!panel || manualPause), !!panel)
   }, [c, panel, manualPause, online])
+  useEffect(() => followMouse(root.current!, pointer.current!), [])
+  const refused = () => c.notify('The browser did not hold the mouse · Click the map again or use full screen')
+  useEffect(() => {
+    if (!panel && !done && grab) lockMouse(root.current!)
+    else if (locked()) document.exitPointerLock()
+  }, [panel, done, grab])
   useEffect(() => {
     void c
       .start(main.current!, mini.current!)
@@ -136,12 +150,13 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                 ? 'Choose the far end of the patrol route'
                 : v.march === 'move'
                   ? 'Click a destination · Shift to add waypoints'
-                  : 'Choose where to attack-move'
+                  : 'Choose where to attack-move, or click an enemy'
             : manualPause
               ? 'Paused'
               : null)
   return (
     <div
+      ref={root}
       className="battle"
       data-side={side}
       onContextMenu={(e) => e.preventDefault()}
@@ -153,10 +168,13 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         className={'field ' + (v.placing || v.march || v.mapAction ? 'placing' : '')}
         aria-label="Battlefield"
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId)
+          if (!locked()) e.currentTarget.setPointerCapture(e.pointerId)
           c.down(e.nativeEvent)
         }}
-        onPointerUp={(e) => c.up(e.nativeEvent)}
+        onPointerUp={(e) => {
+          c.up(e.nativeEvent)
+          if (grab && e.pointerType === 'mouse' && !done) lockMouse(root.current!, refused)
+        }}
         onPointerLeave={() => {
           c.clearHover()
         }}
@@ -171,7 +189,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           )
         }
       />
-      {!c.field && <div className="loading">Preparing {maps[b.options.map]}…</div>}
+      {!c.field && <div className="loading">Preparing {placeName(b.options)}…</div>}
       <div className="top">
         <button
           className="home"
@@ -222,6 +240,20 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           <button title="Sound" onClick={toggleSound}>
             {sound.muted ? <VolumeX /> : <Volume2 />}
           </button>
+          <button
+            title={grab ? 'Mouse stays in the game (Esc frees it)' : 'Keep the mouse in the game'}
+            aria-label="Keep the mouse in the game"
+            aria-pressed={grab}
+            onClick={() => {
+              const keep = !locked()
+              localStorage.setItem('tidehold-mouse', keep ? 'locked' : 'free')
+              setGrab(keep)
+              if (keep) lockMouse(root.current!, refused)
+              else c.notify('Mouse is free')
+            }}
+          >
+            {grab ? <MousePointerClick /> : <MousePointer2 />}
+          </button>
           <button title="Fullscreen" aria-label="Fullscreen" onClick={fullscreen}>
             {document.fullscreenElement ? <Minimize /> : <Maximize />}
           </button>
@@ -233,6 +265,9 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           </button>
         </div>
       </div>
+      <i ref={pointer} className="pointer" hidden>
+        <MousePointer2 />
+      </i>
       {v.advancedAt !== undefined && !done && <AgeNotice key={v.advancedAt} age={f.age} house={f.house} />}
       <Activity c={c} />
       <Dispatches c={c} />
@@ -258,17 +293,18 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         {b.shrines && (
           <button
             className="shrine"
-            title="River shrines · Station soldiers for 6 seconds to earn 2 gold each second"
+            title="Shrines · Station soldiers for 6 seconds to earn 2 of its resource each second"
             onClick={() => {
               const s =
                 b.shrines!.find((s) => shrineOwner(s) === undefined || !allied(b, side, shrineOwner(s)!)) ??
                 b.shrines![0]
               c.field?.pan(s.x, s.y)
-              c.notify('Hold the ring with troops for 6 seconds to earn 2 gold/s')
+              c.notify('Hold the ring with troops for 6 seconds to earn 2 of its resource each second')
             }}
           >
             <i />
-            {b.shrines.filter((s) => shrineOwner(s) !== undefined && allied(b, side, shrineOwner(s)!)).length}/2
+            {b.shrines.filter((s) => shrineOwner(s) !== undefined && allied(b, side, shrineOwner(s)!)).length}/
+            {b.shrines.length}
           </button>
         )}
         {[...c.groups.keys()].sort().map((key) => {
@@ -280,7 +316,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               key={key}
               className="squad"
               aria-pressed={active}
-              title={'Group ' + key + ' · ' + group.length + ' selected on recall · Press again to center'}
+              title={'Group ' + key + ' · ' + group.length + ' selected on recall · Press twice to center'}
               onClick={() => c.recall(key)}
             >
               <strong>{key}</strong>
@@ -302,14 +338,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <div className="message">
           {action}
           {v.placing && (
-            <button
-              className="repeatBuild"
-              aria-pressed={!!v.repeatBuild}
-              onClick={() => {
-                v.repeatBuild = !v.repeatBuild
-                c.render()
-              }}
-            >
+            <button className="repeatBuild" aria-pressed={!!v.repeatBuild} onClick={() => c.toggleRepeat()}>
               Place multiple
             </button>
           )}
@@ -325,6 +354,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
           {'key' in hover
             ? (['Stag', 'Sheep', 'Boar'][hover.sprite - 6] ?? hover.key) + ' · ' + Math.ceil(remaining(b, hover))
             : pieceName(b, hover) +
+              (hover.side === neutral ? ' · Level ' + worth(hover.kind) : '') +
               (!allied(b, hover.side, side) && unit?.side === side && stats[unit.kind].power
                 ? ' · ' + damage(b, unit, hover) + ' damage / hit'
                 : '')}
@@ -334,10 +364,12 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
         <canvas
           ref={mini}
           width="360"
-          height="288"
+          // A tall map needs a taller minimap.
+          height={worldHeight(b) / worldWidth(b) >= 1.2 ? 480 : 288}
           aria-label="Minimap"
           onPointerDown={(e) => {
-            if (e.button !== 2 && !v.march && !v.mapAction) e.currentTarget.setPointerCapture(e.pointerId)
+            if (!locked() && e.button !== 2 && !v.march && !v.mapAction)
+              e.currentTarget.setPointerCapture(e.pointerId)
             mapMove(e)
           }}
           onPointerMove={mapMove}
@@ -359,7 +391,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                     : unit.kind === 'cart'
                       ? 'Link two markets · Longer journeys earn more gold'
                       : isTroop(unit.kind)
-                        ? 'V to move · X to stop · M to attack-move · Shift + F for troops in view'
+                        ? 'Right-click an ally to guard  ·  A to attack-move  ·  S to stop  ·  H to hold  ·  Shift + F for troops in view'
                         : unit.kind === 'tower'
                           ? 'Right-click an enemy in range to focus fire'
                           : gathersAtRally(unit)
@@ -380,7 +412,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
                 <Castle className="iconLarge" />
                 <h2>{allied(b, b.winner!, side) ? 'Victory' : 'Defeat'}</h2>
                 <p>
-                  {maps[b.options.map]} · {time(b.tick / 10)} · {ages[f.age]} Age
+                  {placeName(b.options)} · {time(b.tick / 10)} · {ages[f.age]} Age
                 </p>
                 <p className="hint">
                   {b.victory === 'mission'
@@ -453,7 +485,7 @@ export function Match({ initial, sound, toggleSound, fullscreen, exit }: Props) 
               <>
                 <h2>{online ? 'Match in progress' : 'Game paused'}</h2>
                 <p>
-                  {houses[f.house ?? 0].name} · {maps[b.options.map]} ·{' '}
+                  {houses[f.house ?? 0].name} · {placeName(b.options)} ·{' '}
                   {online ? 'Room ' + initial.seat?.code : b.options.difficulty}
                 </p>
                 <p className="hint">{houses[f.house ?? 0].bonus}</p>
